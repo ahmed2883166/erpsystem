@@ -281,19 +281,10 @@ def initialize_management_dashboard_schema(conn, activity):
         id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL DEFAULT 0)""")
     execute_compat(conn, "INSERT INTO management_dashboard_data_version(id,version) VALUES(1,0) ON CONFLICT(id) DO NOTHING")
     trigger_tables = ["journal_entries", "journal_lines", "accounts"]
-    # Cached cash forecasts also depend on dated subledger movements and approved
-    # commitments. Invalidate on source mutations even when no GL entry is posted
-    # (for example, approving an employee grant or creating a cash commitment).
-    forecast_source_tables = (
-        "sales_invoices", "supplier_bills", "sales_credit_notes", "supplier_credit_notes",
-        "customer_receipts", "customer_receipt_batches", "customer_receipt_allocations",
-        "customer_advance_allocations", "customer_advance_reversals", "customer_refunds",
-        "supplier_payments", "supplier_payment_allocations",
-        "payroll_runs", "payroll_lines", "payroll_payments",
-        "employee_grants", "employee_grant_lines", "employee_grant_payments",
-        "cash_commitments", "cash_commitment_payments",
-    )
-    trigger_tables.extend(table for table in forecast_source_tables if table_exists(conn, table))
+    # Forecast balances depend on open sales and supplier invoices as well as the GL.
+    # These tables are initialized before this schema in app.initialize_database().
+    trigger_tables.extend(table for table in ("sales_invoices", "supplier_bills")
+                          if table_exists(conn, table))
     if database_dialect(conn) == "postgresql":
         execute_compat(conn, """
             CREATE OR REPLACE FUNCTION nexus_bump_management_dashboard_version()
@@ -460,9 +451,9 @@ def cached_management_snapshot(conn, start, end, dimensions=None):
                 return deepcopy(cached)
         snapshot = build_management_snapshot(conn, start, end, dimensions)
         # Cache the expensive dashboard sections too, not only the headline KPIs.
-        # Data-version triggers cover GL, subledger, payroll, grant and commitment mutations.
+        # Data-version triggers cover GL mutations and open-invoice changes.
         snapshot["cash_forecast"] = cash_forecast(conn, dashboard_today, 8)
-        snapshot["unusual_entries"] = unusual_journal_entries(conn, start, end, dimensions=dimensions)
+        snapshot["unusual_entries"] = unusual_journal_entries(conn, start, end)
         if started_transaction:
             conn.commit()
         with _SNAPSHOT_CACHE_LOCK:
@@ -739,7 +730,7 @@ def cash_forecast(conn, today=None, weeks=8):
     }
 
 
-def unusual_journal_entries(conn, period_start, period_end, multiplier=Decimal("3"), dimensions=None):
+def unusual_journal_entries(conn, period_start, period_end, multiplier=Decimal("3")):
     """Find unusual posted entries without per-entry or per-line SQL queries.
 
     Historical averages are calculated with Decimal prefix sums in Python.
@@ -755,35 +746,15 @@ def unusual_journal_entries(conn, period_start, period_end, multiplier=Decimal("
     ref_expr = "je.reference" if "reference" in columns else "''"
     desc_expr = "je.description" if "description" in columns else "''"
     closing_filter = _closing_entry_condition(conn)
-    dimensions = dimensions or {}
-    requested_dimensions = [
-        (key, dimensions.get(key))
-        for key in ("branch_id", "cost_center_id", "project_id", "customer_id", "salesperson_id")
-        if dimensions.get(key) not in (None, "")
-    ]
-    # Keep the normal unfiltered dashboard on its original three-query path.
-    available_line_columns = set(table_columns(conn, "journal_lines")) if requested_dimensions else set()
-    dimension_values = []
-    for key, value in requested_dimensions:
-        if key not in available_line_columns:
-            raise ValueError("مخطط الأبعاد التحليلية غير محدث. أعد تشغيل البرنامج لإكمال التحديث.")
-        dimension_values.append((key, int(value)))
-    candidate_dimension_sql = "".join(
-        f" AND jl.{key}=?" for key, _ in dimension_values
-    )
-    history_dimension_sql = "".join(
-        f" AND h.{key}=?" for key, _ in dimension_values
-    )
-    dimension_params = tuple(value for _, value in dimension_values)
     entries = execute_compat(conn, f"""SELECT je.id,je.entry_date,{ref_expr} reference,{desc_expr} description,
         {decimal_sum_expression(conn, "jl.debit")} debit,
         {decimal_sum_expression(conn, "jl.credit")} credit
         FROM journal_entries je JOIN journal_lines jl ON jl.entry_id=je.id
         WHERE je.status='posted' AND je.entry_date BETWEEN ? AND ?
-          AND ({closing_filter}){candidate_dimension_sql}
+          AND ({closing_filter})
         GROUP BY je.id,je.entry_date,{ref_expr},{desc_expr}
         ORDER BY je.entry_date DESC,je.id DESC""",
-        (period_start.isoformat(),period_end.isoformat(),*dimension_params)).fetchall()
+        (period_start.isoformat(),period_end.isoformat())).fetchall()
     if not entries:
         return []
 
@@ -793,9 +764,9 @@ def unusual_journal_entries(conn, period_start, period_end, multiplier=Decimal("
         JOIN journal_entries je ON je.id=jl.entry_id
         JOIN accounts a ON a.id=jl.account_id
         WHERE je.status='posted' AND je.entry_date BETWEEN ? AND ?
-          AND ({closing_filter}){candidate_dimension_sql}
+          AND ({closing_filter})
         ORDER BY jl.entry_id,jl.id""",
-        (period_start.isoformat(),period_end.isoformat(),*dimension_params)).fetchall()
+        (period_start.isoformat(),period_end.isoformat())).fetchall()
     account_ids = sorted({row["account_id"] for row in candidate_lines})
     history_by_account = {}
     if account_ids:
@@ -807,9 +778,9 @@ def unusual_journal_entries(conn, period_start, period_end, multiplier=Decimal("
             JOIN journal_entries e ON e.id=h.entry_id
             WHERE e.status='posted' AND h.account_id IN ({placeholders})
               AND e.entry_date>=? AND e.entry_date<?
-              AND ({closing_filter.replace("je.", "e.")}){history_dimension_sql}
+              AND ({closing_filter.replace("je.", "e.")})
             ORDER BY h.account_id,e.entry_date,h.id""",
-            (*account_ids, history_start.isoformat(), history_end.isoformat(),*dimension_params)).fetchall()
+            (*account_ids, history_start.isoformat(), history_end.isoformat())).fetchall()
         for row in history_rows:
             bucket = history_by_account.setdefault(row["account_id"], {"dates": [], "prefix": [Decimal("0")]})
             amount = max(_decimal(row["debit"]), _decimal(row["credit"]))
