@@ -136,15 +136,18 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
     {error && <div className="error-banner">{error}</div>}
     {!companyId && <div className="empty-state">اختر شركة لعرض المؤشرات المالية.</div>}
     {companyId && !filtersMatch && !busy && !error && <div className="empty-state">تم تغيير الفلاتر. اضغط «تحديث المؤشرات» لعرض الأرقام المطابقة للاختيارات الجديدة.</div>}
-    {filtersMatch && <div className="metrics-grid finance-kpi-grid">
-      {cards.map(card => <button type="button" className="metric-card finance-kpi" key={card.label} onClick={card.action}>
-        <div className="metric-top"><span>{card.label}</span><i className={`metric-icon ${card.tone}`}>↗</i></div>
-        <strong className="metric-value">{busy ? "…" : money(card.value, currency)}</strong>
-        {card.previous !== undefined && <small>الفترة المقارنة ({prior.from} إلى {prior.to}): {money(card.previous, currency)} · التغير {changePercent(card.value, card.previous)}</small>}
-        {card.note && <small>{card.note}</small>}
-        {card.previous === undefined && !card.note && <small>اضغط لفتح التفاصيل</small>}
-      </button>)}
-    </div>
+    {filtersMatch && <div className="table-wrap">
+      <table className="financial-summary-table">
+        <thead><tr><th>المؤشر</th><th>القيمة الحالية</th><th>الفترة المقارنة / الملاحظة</th><th>التغير</th><th>التفاصيل</th></tr></thead>
+        <tbody>{cards.map(card => <tr key={card.label}>
+          <td>{card.label}</td>
+          <td>{busy ? "…" : money(card.value, currency)}</td>
+          <td>{card.previous !== undefined ? money(card.previous, currency) : card.note || "—"}</td>
+          <td>{card.previous !== undefined ? changePercent(card.value, card.previous) : "—"}</td>
+          <td><button className="subtle-button" type="button" disabled={(card.label === "النقدية والبنوك" && !liquidity) || (card.label === "قيمة المخزون الحالية" && !inventory)} onClick={card.action}>فتح التفاصيل</button></td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
     {filtersMatch && balance && <div className="finance-balance-strip">
       <div><span>حقوق الملكية</span><strong>{money(balance.total_equity, currency)}</strong></div>
       <div><span>الالتزامات وحقوق الملكية</span><strong>{money(balance.liabilities_and_equity, currency)}</strong></div>
