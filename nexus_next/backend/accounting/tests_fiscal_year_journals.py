@@ -561,3 +561,45 @@ class AccountPeriodBalancePostingTests(APITestCase):
                 period_start="2026-04-01", source_type=JournalEntry.Source.MANUAL,
             )
             self.assertEqual(row.debit_total, row.credit_total)
+
+
+    def test_rebuild_requires_verification_before_reports_can_use_rollups(self):
+        from django.core.management import call_command
+        from accounting.models import AccountPeriodBalance, AccountPeriodBalanceBuildState
+
+        self._post("ROLLUP-REBUILD", "2026-03-12", JournalEntry.Source.MANUAL)
+        AccountPeriodBalanceBuildState.objects.update_or_create(
+            company=self.company, defaults={"is_complete": True}
+        )
+
+        call_command("rebuild_account_period_balances", company=self.company.pk)
+        state = AccountPeriodBalanceBuildState.objects.get(company=self.company)
+        self.assertFalse(state.is_complete)
+        self.assertIsNone(state.verified_at)
+        self.assertEqual(AccountPeriodBalance.objects.filter(company=self.company).count(), 2)
+
+        call_command("verify_account_period_balances", company=self.company.pk)
+        state.refresh_from_db()
+        self.assertTrue(state.is_complete)
+        self.assertIsNotNone(state.verified_at)
+
+    def test_failed_rollup_verification_keeps_company_rollups_inactive(self):
+        from django.core.management import call_command, CommandError
+        from accounting.models import AccountPeriodBalance, AccountPeriodBalanceBuildState
+
+        self._post("ROLLUP-CORRUPT", "2026-03-12", JournalEntry.Source.MANUAL)
+        call_command("rebuild_account_period_balances", company=self.company.pk)
+        call_command("verify_account_period_balances", company=self.company.pk)
+
+        state = AccountPeriodBalanceBuildState.objects.get(company=self.company)
+        self.assertTrue(state.is_complete)
+        row = AccountPeriodBalance.objects.filter(company=self.company).first()
+        row.debit_total += Decimal("1.0000")
+        row.save(update_fields=("debit_total",))
+
+        with self.assertRaises(CommandError):
+            call_command("verify_account_period_balances", company=self.company.pk)
+
+        state.refresh_from_db()
+        self.assertFalse(state.is_complete)
+        self.assertIsNone(state.verified_at)
