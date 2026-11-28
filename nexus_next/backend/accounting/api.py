@@ -20,7 +20,7 @@ from rest_framework.views import APIView
 from rest_framework.pagination import PageNumberPagination
 
 from companies.access import accessible_branches, accessible_companies, can_access_branch, can_access_company, ensure_fiscal_period_open, has_company_role, is_platform_owner
-from companies.models import Company, FiscalYear
+from companies.models import Branch, Company, FiscalYear
 from purchasing.models import PurchaseInvoiceLine
 from sales.models import SalesInvoiceLine
 from .models import AccountRole, ChartOfAccount, CostCenter, FxSubledgerRevaluation, JournalEntry, JournalLine, TaxCode
@@ -36,8 +36,8 @@ def _accounting_report_profile():
     """Return a validated, opt-in PostgreSQL report profile; defaults stay unchanged."""
     work_mem = os.environ.get("ADMRAIL_REPORT_WORK_MEM", "32MB").upper()
     parallel_workers = os.environ.get("ADMRAIL_REPORT_PARALLEL_WORKERS", "0")
-    if work_mem not in {"8MB", "16MB", "32MB"}:
-        raise ValueError("ADMRAIL_REPORT_WORK_MEM must be 8MB, 16MB, or 32MB.")
+    if work_mem not in {"8MB", "16MB", "32MB", "64MB", "128MB"}:
+        raise ValueError("ADMRAIL_REPORT_WORK_MEM must be 8MB, 16MB, 32MB, 64MB, or 128MB.")
     if parallel_workers not in {"0", "1", "2"}:
         raise ValueError("ADMRAIL_REPORT_PARALLEL_WORKERS must be 0, 1, or 2.")
     return work_mem, int(parallel_workers)
@@ -812,7 +812,7 @@ class JournalEntryViewSet(AccountingViewSet):
             branch_ids = list(accessible_branches(request.user, int(company_id)).values_list("pk", flat=True))
             date_filter &= Q(entry__branch_id__in=branch_ids)
         else:
-            branch_ids = list(JournalEntry.objects.filter(company_id=company_id).values_list("branch_id", flat=True).distinct())
+            branch_ids = list(Branch.objects.filter(company_id=company_id).values_list("pk", flat=True))
 
         opening_filter = date_filter
         if date_from:
