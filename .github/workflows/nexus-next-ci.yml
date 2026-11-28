@@ -257,7 +257,6 @@ jobs:
         shell: pwsh
         run: ./nexus_next/scripts/package-portable-windows.ps1 -OutputDirectory "$env:RUNNER_TEMP/nexus-portable"
 
-      - admrail-v2
       - name: Upload portable Windows package
         uses: actions/upload-artifact@v4
         with:
