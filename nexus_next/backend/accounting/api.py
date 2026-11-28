@@ -62,6 +62,76 @@ def _accounting_report_work_mem():
         yield
 
 
+
+def _aggregate_general_ledger_opening_totals(
+    base_lines, company_id, branch_ids, snapshot_branch_ids, cutoff, fiscal_year_start,
+):
+    """Use verified monthly totals for complete opening months and ledger lines for boundaries."""
+    snapshot_ids = set(snapshot_branch_ids or ())
+    carry_forward_ids = set(branch_ids or ()) - snapshot_ids
+    cutoff_month = cutoff.replace(day=1)
+    first_full_snapshot_month = (
+        fiscal_year_start.replace(day=monthrange(fiscal_year_start.year, fiscal_year_start.month)[1])
+        + timedelta(days=1)
+    ).replace(day=1)
+    totals = {"debit": Decimal("0"), "credit": Decimal("0")}
+
+    def add_direct(queryset):
+        row = queryset.aggregate(debit=Sum("debit"), credit=Sum("credit"))
+        totals["debit"] += row["debit"] or Decimal("0")
+        totals["credit"] += row["credit"] or Decimal("0")
+
+    def add_rollups(branch_scope, *, month_start=None):
+        rollups = AccountPeriodBalance.objects.filter(
+            company_id=company_id,
+            branch_id__in=branch_scope,
+            period_start__lt=cutoff_month,
+        )
+        if month_start:
+            rollups = rollups.filter(period_start__gte=month_start)
+        row = rollups.order_by().aggregate(
+            debit=Sum("debit_total"), credit=Sum("credit_total"),
+        )
+        totals["debit"] += row["debit"] or Decimal("0")
+        totals["credit"] += row["credit"] or Decimal("0")
+
+    if snapshot_ids:
+        add_rollups(snapshot_ids, month_start=first_full_snapshot_month)
+        snapshot_boundaries = (
+            Q(entry__branch_id__in=snapshot_ids)
+            & (
+                Q(
+                    entry__entry_date__gte=fiscal_year_start,
+                    entry__entry_date__lt=first_full_snapshot_month,
+                )
+                | Q(
+                    entry__entry_date__gte=cutoff_month,
+                    entry__entry_date__lt=cutoff,
+                )
+                | Q(
+                    entry__entry_date=cutoff,
+                    entry__source_type=JournalEntry.Source.OPENING,
+                )
+            )
+        )
+        add_direct(base_lines.filter(snapshot_boundaries))
+
+    if carry_forward_ids:
+        add_rollups(carry_forward_ids)
+        carry_boundaries = (
+            Q(entry__branch_id__in=carry_forward_ids)
+            & (
+                Q(entry__entry_date__gte=cutoff_month, entry__entry_date__lt=cutoff)
+                | Q(
+                    entry__entry_date=cutoff,
+                    entry__source_type=JournalEntry.Source.OPENING,
+                )
+            )
+        )
+        add_direct(base_lines.filter(carry_boundaries))
+
+    return totals
+
 def _branch_aware_opening_filter(branch_ids, snapshot_branch_ids, cutoff, fiscal_year_start, *, prefix="entry__"):
     """Build opening-balance scope independently for branches with/without a fiscal-year snapshot."""
     snapshot_ids = set(snapshot_branch_ids or ())
@@ -1266,7 +1336,13 @@ class JournalEntryViewSet(AccountingViewSet):
             fiscal_year.start_date if fiscal_year else date_from,
         )
         opening_lines = base.filter(opening_scope)
-        opening_totals = opening_lines.aggregate(debit=Sum("debit"), credit=Sum("credit"))
+        if AccountPeriodBalanceBuildState.objects.filter(company_id=company_id, is_complete=True).exists():
+            opening_totals = _aggregate_general_ledger_opening_totals(
+                base, company_id, branch_ids, snapshot_branch_ids, date_from,
+                fiscal_year.start_date if fiscal_year else date_from,
+            )
+        else:
+            opening_totals = opening_lines.aggregate(debit=Sum("debit"), credit=Sum("credit"))
         debit_nature = account.nature in (ChartOfAccount.Nature.ASSET, ChartOfAccount.Nature.EXPENSE)
         balance_sign = Decimal("1") if debit_nature else Decimal("-1")
         opening_balance = ((opening_totals["debit"] or Decimal("0")) - (opening_totals["credit"] or Decimal("0"))) * balance_sign

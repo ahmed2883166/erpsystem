@@ -1576,8 +1576,29 @@ class FinancialStatementsApiTests(TestCase):
         result = client.get(
             f"/api/accounting/journal-entries/balance-sheet/?company={company.pk}&as_of=2026-01-31"
         )
+        ledger_url = (
+            f"/api/accounting/journal-entries/general-ledger/?company={company.pk}"
+            f"&account={cash.pk}&date_from=2026-01-01&date_to=2026-01-31"
+        )
+        direct_ledger = client.get(ledger_url)
 
         self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(direct_ledger.status_code, 200, direct_ledger.data)
+        self.assertEqual(direct_ledger.data["opening_balance"], Decimal("175.0000"))
+        from django.core.management import call_command
+        call_command("rebuild_account_period_balances", company=company.pk, verbosity=0)
+        call_command("verify_account_period_balances", company=company.pk, verbosity=0)
+        rollup_ledger = client.get(ledger_url)
+        self.assertEqual(rollup_ledger.status_code, 200, rollup_ledger.data)
+        self.assertEqual(
+            rollup_ledger.data["opening_balance"], direct_ledger.data["opening_balance"],
+        )
+        self.assertEqual(
+            rollup_ledger.data["closing_balance"], direct_ledger.data["closing_balance"],
+        )
+        self.assertEqual(rollup_ledger.data["rows"], direct_ledger.data["rows"])
+        self.assertEqual(rollup_ledger.data["pagination"], direct_ledger.data["pagination"])
+
         self.assertEqual(result.data["total_assets"], Decimal("175.0000"))
         self.assertEqual(result.data["total_equity"], Decimal("175.0000"))
         self.assertEqual(result.data["difference"], Decimal("0.0000"))
