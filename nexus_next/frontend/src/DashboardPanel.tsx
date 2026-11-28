@@ -139,7 +139,7 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
         {card.previous === undefined && !card.note && <small>اضغط لفتح التفاصيل</small>}
       </button>)}
     </div>
-    {balance && <div className="finance-balance-strip">
+    {filtersMatch && balance && <div className="finance-balance-strip">
       <div><span>حقوق الملكية</span><strong>{money(balance.total_equity, currency)}</strong></div>
       <div><span>الالتزامات وحقوق الملكية</span><strong>{money(balance.liabilities_and_equity, currency)}</strong></div>
       <div><span>فرق الميزانية</span><strong>{money(balance.difference, currency)}</strong></div>
