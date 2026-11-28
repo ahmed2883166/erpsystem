@@ -1,9 +1,10 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.utils import timezone
 from django.db.models import Sum
 from django.db.models.functions import TruncMonth
 
-from accounting.models import AccountPeriodBalance, JournalEntry, JournalLine
+from accounting.models import AccountPeriodBalance, AccountPeriodBalanceBuildState, JournalEntry, JournalLine
 
 
 class Command(BaseCommand):
@@ -27,6 +28,13 @@ class Command(BaseCommand):
             if company_id:
                 balances = balances.filter(company_id=company_id)
                 lines = lines.filter(entry__company_id=company_id)
+            if company_id:
+                state, _ = AccountPeriodBalanceBuildState.objects.get_or_create(company_id=company_id)
+                state.is_complete = False
+                state.verified_at = None
+                state.save(update_fields=("is_complete", "verified_at"))
+            else:
+                AccountPeriodBalanceBuildState.objects.update(is_complete=False, verified_at=None)
             deleted, _ = balances.delete()
             grouped = (
                 lines.order_by()
@@ -57,6 +65,18 @@ class Command(BaseCommand):
             if batch:
                 AccountPeriodBalance.objects.bulk_create(batch, batch_size=1000)
                 created += len(batch)
+            if company_id:
+                AccountPeriodBalanceBuildState.objects.update_or_create(
+                    company_id=company_id,
+                    defaults={"is_complete": True, "verified_at": timezone.now()},
+                )
+            else:
+                from companies.models import Company
+                for company in Company.objects.iterator(chunk_size=500):
+                    AccountPeriodBalanceBuildState.objects.update_or_create(
+                        company=company,
+                        defaults={"is_complete": True, "verified_at": timezone.now()},
+                    )
         self.stdout.write(self.style.SUCCESS(
             f"Rebuilt {created} monthly balance rows; removed {deleted} previous rows."
         ))
