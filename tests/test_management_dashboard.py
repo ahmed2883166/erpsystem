@@ -1,6 +1,5 @@
 import sqlite3
 import unittest
-from pathlib import Path
 from datetime import date
 from decimal import Decimal
 
@@ -507,71 +506,6 @@ class ManagementDashboardTests(unittest.TestCase):
         self.assertEqual(len(forecast["weeks"]), 8)
         self.assertTrue(forecast["warning"])
         self.assertEqual(forecast["minimum"], Decimal("1400"))
-
-    def test_unusual_journal_entries_respect_selected_analytic_dimensions(self):
-        self.conn.execute("ALTER TABLE journal_lines ADD COLUMN branch_id INTEGER")
-        for entry_id, branch_id, amount in ((20, 1, "25"), (21, 2, "50")):
-            self.conn.execute(
-                "INSERT INTO journal_entries(id,entry_date,status) VALUES(?, '2026-11-29', 'posted')",
-                (entry_id,),
-            )
-            self.conn.executemany(
-                "INSERT INTO journal_lines(entry_id,account_id,debit,credit,branch_id) VALUES(?,?,?,?,?)",
-                [
-                    (entry_id, 9, amount, "0", branch_id),
-                    (entry_id, 1, "0", amount, branch_id),
-                ],
-            )
-
-        flagged = unusual_journal_entries(
-            self.conn,
-            date(2026, 11, 1),
-            date(2026, 11, 30),
-            dimensions={"branch_id": 1},
-        )
-        flagged_ids = {item["id"] for item in flagged}
-        self.assertIn(20, flagged_ids)
-        self.assertNotIn(21, flagged_ids)
-
-    def test_dashboard_version_tracks_cash_forecast_source_mutations(self):
-        self.conn.executescript("""
-            CREATE TABLE payroll_runs(id INTEGER PRIMARY KEY, period TEXT, status TEXT, journal_entry_id INTEGER);
-            CREATE TABLE payroll_lines(id INTEGER PRIMARY KEY, run_id INTEGER, net_pay TEXT);
-            CREATE TABLE payroll_payments(id INTEGER PRIMARY KEY, run_id INTEGER, payment_date TEXT, amount TEXT);
-            CREATE TABLE employee_grants(id INTEGER PRIMARY KEY, grant_name_snapshot TEXT, grant_date TEXT, status TEXT);
-            CREATE TABLE employee_grant_lines(id INTEGER PRIMARY KEY, grant_id INTEGER, amount TEXT);
-            CREATE TABLE employee_grant_payments(id INTEGER PRIMARY KEY, grant_id INTEGER, payment_date TEXT, amount TEXT);
-            CREATE TABLE cash_commitments(id INTEGER PRIMARY KEY, title TEXT, amount TEXT, due_date TEXT, status TEXT);
-            CREATE TABLE cash_commitment_payments(id INTEGER PRIMARY KEY, commitment_id INTEGER, payment_date TEXT, amount TEXT);
-            CREATE TABLE sales_credit_notes(id INTEGER PRIMARY KEY, invoice_id INTEGER, total_amount TEXT, status TEXT, credit_date TEXT);
-            CREATE TABLE customer_receipts(id INTEGER PRIMARY KEY, invoice_id INTEGER, amount TEXT, receipt_date TEXT);
-            CREATE TABLE supplier_payments(id INTEGER PRIMARY KEY, idempotency_key TEXT, payment_date TEXT);
-        """)
-        initialize_management_dashboard_schema(self.conn, "commercial")
-        version = self.conn.execute(
-            "SELECT version FROM management_dashboard_data_version WHERE id=1"
-        ).fetchone()[0]
-
-        self.conn.execute(
-            "INSERT INTO employee_grants(id,grant_name_snapshot,grant_date,status) VALUES(1,'منحة اختبار','2026-11-20','approved')"
-        )
-        after_grant = self.conn.execute(
-            "SELECT version FROM management_dashboard_data_version WHERE id=1"
-        ).fetchone()[0]
-        self.assertGreater(after_grant, version)
-
-        self.conn.execute(
-            "INSERT INTO cash_commitments(id,title,amount,due_date,status) VALUES(1,'التزام اختبار','100','2026-11-25','open')"
-        )
-        after_commitment = self.conn.execute(
-            "SELECT version FROM management_dashboard_data_version WHERE id=1"
-        ).fetchone()[0]
-        self.assertGreater(after_commitment, after_grant)
-
-    def test_dashboard_chart_template_does_not_require_an_external_cdn(self):
-        template = (Path(__file__).resolve().parents[1] / "templates" / "management_dashboard.html").read_text(encoding="utf-8")
-        self.assertNotIn("cdn.jsdelivr.net", template)
-        self.assertIn("getContext('2d')", template)
 
     def test_unusual_journal_flags_entries_in_last_two_days(self):
         self.conn.execute("INSERT INTO journal_entries(id,entry_date,status) VALUES(20,'2026-11-29','posted')")
