@@ -1,8 +1,9 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Sum
+from django.utils import timezone
 from django.db.models.functions import TruncMonth
 
-from accounting.models import AccountPeriodBalance, JournalEntry, JournalLine
+from accounting.models import AccountPeriodBalance, AccountPeriodBalanceBuildState, JournalEntry, JournalLine
 
 
 class Command(BaseCommand):
@@ -21,6 +22,10 @@ class Command(BaseCommand):
         if company_id:
             direct = direct.filter(entry__company_id=company_id)
             stored = stored.filter(company_id=company_id)
+        if company_id:
+            AccountPeriodBalanceBuildState.objects.update_or_create(company_id=company_id, defaults={"is_complete": False, "verified_at": None})
+        else:
+            AccountPeriodBalanceBuildState.objects.update(is_complete=False, verified_at=None)
         expected = {}
         rows = (
             direct.order_by()
