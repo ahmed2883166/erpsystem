@@ -10,7 +10,7 @@ on:
       - fix/audit-performance-and-owner-toolkit-2026-11
       - fix/purchasing-partial-invoices-safe
       - work/admrail-owner-toolkit-integration-2026-11-26
-      - feature/inventory-purchasing-complete-acceptance-2026-11-28
+      - feature/inventory-purchasing-complete-acceptance-2026-11-28      - admrail-v2
   pull_request:
     branches:
       - main
