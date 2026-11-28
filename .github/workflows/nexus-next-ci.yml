@@ -132,6 +132,40 @@ jobs:
       - name: Run real pg_dump and pg_restore round-trip
         run: python -m unittest discover -s tests -p 'test_postgres_backup.py' -v
 
+  legacy-dashboard-tests:
+    name: Legacy management dashboard SQLite and PostgreSQL tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: nexus_dashboard_test
+          POSTGRES_USER: nexus_dashboard_test
+          POSTGRES_PASSWORD: dashboard_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexus_dashboard_test -d nexus_dashboard_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NEXUS_TEST_POSTGRES_DSN: postgresql://nexus_dashboard_test:dashboard_test_password@127.0.0.1:5432/nexus_dashboard_test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install legacy application test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Run management dashboard SQLite regressions
+        run: python -m unittest discover -s tests -p 'test_management_dashboard.py' -v
+      - name: Run reporting PostgreSQL integration regressions
+        run: python -m unittest discover -s tests -p 'test_postgres_reporting_integration.py' -v
+
   frontend:
     runs-on: ubuntu-latest
     permissions:
