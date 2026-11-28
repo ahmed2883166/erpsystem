@@ -447,11 +447,11 @@ class AccountPeriodBalancePostingTests(APITestCase):
         )
         self.JournalLine = JournalLine
 
-    def _post(self, number, date, source, reversal_of=None, reverse=False, branch=None):
+    def _post(self, number, date, source, reversal_of=None, reverse=False, branch=None, fiscal_year=None):
         from accounting.services import post_journal
 
         entry = JournalEntry.objects.create(
-            company=self.company, branch=branch or self.branch, fiscal_year=self.year,
+            company=self.company, branch=branch or self.branch, fiscal_year=fiscal_year or self.year,
             entry_number=number, entry_date=date, description=number,
             source_type=source, reversal_of=reversal_of,
         )
@@ -655,6 +655,55 @@ class AccountPeriodBalancePostingTests(APITestCase):
         rollup_with_closing = self.client.get(with_closing_url)
         self.assertEqual(rollup_with_closing.status_code, 200, rollup_with_closing.data)
         self.assertEqual(rollup_with_closing.data, direct_with_closing.data)
+
+    def test_cross_fiscal_year_rollup_range_matches_direct_trial_balance_and_ledger(self):
+        from accounting.models import AccountPeriodBalanceBuildState
+        from django.core.management import call_command
+
+        next_year = FiscalYear.objects.create(
+            company=self.company, name="2027",
+            start_date="2027-01-01", end_date="2027-12-31",
+        )
+        self._post("CROSS-DEC-2026", "2026-12-20", JournalEntry.Source.MANUAL)
+        self._post(
+            "CROSS-OPEN-2027", "2027-01-01", JournalEntry.Source.OPENING,
+            fiscal_year=next_year,
+        )
+        self._post(
+            "CROSS-JAN-2027", "2027-01-15", JournalEntry.Source.MANUAL,
+            fiscal_year=next_year,
+        )
+        self._post(
+            "CROSS-FEB-2027", "2027-02-10", JournalEntry.Source.MANUAL,
+            fiscal_year=next_year,
+        )
+
+        trial_url = (
+            f"/api/accounting/journal-entries/trial-balance/?company={self.company.pk}"
+            f"&branch={self.branch.pk}&date_from=2026-12-15&date_to=2027-02-15"
+        )
+        ledger_url = (
+            f"/api/accounting/journal-entries/general-ledger/?company={self.company.pk}"
+            f"&account={self.debit_account.pk}&branch={self.branch.pk}"
+            "&date_from=2026-12-15&date_to=2027-02-15&page=1&page_size=100"
+        )
+        direct_trial = self.client.get(trial_url)
+        direct_ledger = self.client.get(ledger_url)
+        self.assertEqual(direct_trial.status_code, 200, direct_trial.data)
+        self.assertEqual(direct_ledger.status_code, 200, direct_ledger.data)
+
+        call_command("rebuild_account_period_balances", company=self.company.pk)
+        call_command("verify_account_period_balances", company=self.company.pk)
+        self.assertTrue(
+            AccountPeriodBalanceBuildState.objects.get(company=self.company).is_complete
+        )
+
+        rollup_trial = self.client.get(trial_url)
+        rollup_ledger = self.client.get(ledger_url)
+        self.assertEqual(rollup_trial.status_code, 200, rollup_trial.data)
+        self.assertEqual(rollup_ledger.status_code, 200, rollup_ledger.data)
+        self.assertEqual(rollup_trial.data, direct_trial.data)
+        self.assertEqual(rollup_ledger.data, direct_ledger.data)
 
     def test_posting_same_journal_twice_does_not_double_accumulate_rollup(self):
         from accounting.models import AccountPeriodBalance
