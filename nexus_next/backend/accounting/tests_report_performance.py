@@ -2,12 +2,14 @@ import os
 import statistics
 import time
 import unittest
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.db import connection
+from django.db import close_old_connections, connection
 from django.test import TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -83,6 +85,16 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
         )
         self.client = APIClient()
         self.client.force_authenticate(self.user)
+        self.concurrent_users = [self.user]
+        for index in range(1, 10):
+            concurrent_user = get_user_model().objects.create_user(
+                username=f"accounting-reports-500k-concurrent-{index}",
+                password="benchmark-only-password",
+            )
+            CompanyMembership.objects.create(
+                user=concurrent_user, company=self.company, role="admin", all_branches=True,
+            )
+            self.concurrent_users.append(concurrent_user)
         self._create_journal_lines()
 
         self.trial_balance_url = (
@@ -165,6 +177,48 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
             query_counts.append(query_count)
         return statistics.median(timings), expected, statistics.median(query_counts)
 
+
+    def _concurrent_measurement(self, url, verified, expected_payload):
+        """Run three simultaneous ten-user bursts and validate every response."""
+        AccountPeriodBalanceBuildState.objects.update_or_create(
+            company=self.company,
+            defaults={"is_complete": verified},
+        )
+        request_latencies = []
+        burst_latencies = []
+        for _ in range(self.repetitions):
+            barrier = threading.Barrier(len(self.concurrent_users))
+
+            def request_as(user):
+                close_old_connections()
+                try:
+                    client = APIClient()
+                    client.force_authenticate(user)
+                    barrier.wait(timeout=30)
+                    started = time.perf_counter()
+                    response = client.get(url)
+                    elapsed = time.perf_counter() - started
+                    return response.status_code, response.data, elapsed
+                finally:
+                    close_old_connections()
+
+            burst_started = time.perf_counter()
+            with ThreadPoolExecutor(max_workers=len(self.concurrent_users)) as executor:
+                results = list(executor.map(request_as, self.concurrent_users))
+            burst_latencies.append(time.perf_counter() - burst_started)
+            for status_code, payload, elapsed in results:
+                self.assertEqual(status_code, 200, payload)
+                self.assertEqual(payload, expected_payload)
+                request_latencies.append(elapsed)
+
+        ordered = sorted(request_latencies)
+        p95_index = min(len(ordered) - 1, int(len(ordered) * 0.95))
+        return {
+            "request_median_s": statistics.median(request_latencies),
+            "request_p95_s": ordered[p95_index],
+            "burst_median_s": statistics.median(burst_latencies),
+        }
+
     def test_trial_balance_and_general_ledger_match_and_benchmark_500k_lines(self):
         direct_tb_time, direct_tb, direct_tb_queries = self._median_measurement(
             self.trial_balance_url, verified=False
@@ -190,6 +244,20 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
         # The API payloads must remain byte-for-byte equivalent at the data level.
         self.assertEqual(direct_tb, rollup_tb)
         self.assertEqual(direct_gl, rollup_gl)
+
+        # Ten independently authenticated users hit each report at the same time.
+        direct_tb_concurrent = self._concurrent_measurement(
+            self.trial_balance_url, verified=False, expected_payload=direct_tb
+        )
+        rollup_tb_concurrent = self._concurrent_measurement(
+            self.trial_balance_url, verified=True, expected_payload=rollup_tb
+        )
+        direct_gl_concurrent = self._concurrent_measurement(
+            self.general_ledger_url, verified=False, expected_payload=direct_gl
+        )
+        rollup_gl_concurrent = self._concurrent_measurement(
+            self.general_ledger_url, verified=True, expected_payload=rollup_gl
+        )
         self.assertEqual(
             Decimal(str(direct_gl["closing_balance"])),
             Decimal("2500000.0000"),
@@ -220,6 +288,19 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
             f"general_ledger_rollup_median_s={rollup_gl_time:.4f} "
             f"general_ledger_speedup={direct_gl_time / rollup_gl_time:.2f}x "
             f"general_ledger_queries_direct={direct_gl_queries} "
-            f"general_ledger_queries_rollup={rollup_gl_queries}",
+            f"general_ledger_queries_rollup={rollup_gl_queries} "
+            f"concurrent_users={len(self.concurrent_users)} "
+            f"tb_concurrent_direct_request_median_s={direct_tb_concurrent['request_median_s']:.4f} "
+            f"tb_concurrent_direct_request_p95_s={direct_tb_concurrent['request_p95_s']:.4f} "
+            f"tb_concurrent_direct_burst_median_s={direct_tb_concurrent['burst_median_s']:.4f} "
+            f"tb_concurrent_rollup_request_median_s={rollup_tb_concurrent['request_median_s']:.4f} "
+            f"tb_concurrent_rollup_request_p95_s={rollup_tb_concurrent['request_p95_s']:.4f} "
+            f"tb_concurrent_rollup_burst_median_s={rollup_tb_concurrent['burst_median_s']:.4f} "
+            f"gl_concurrent_direct_request_median_s={direct_gl_concurrent['request_median_s']:.4f} "
+            f"gl_concurrent_direct_request_p95_s={direct_gl_concurrent['request_p95_s']:.4f} "
+            f"gl_concurrent_direct_burst_median_s={direct_gl_concurrent['burst_median_s']:.4f} "
+            f"gl_concurrent_rollup_request_median_s={rollup_gl_concurrent['request_median_s']:.4f} "
+            f"gl_concurrent_rollup_request_p95_s={rollup_gl_concurrent['request_p95_s']:.4f} "
+            f"gl_concurrent_rollup_burst_median_s={rollup_gl_concurrent['burst_median_s']:.4f}",
             flush=True,
         )
