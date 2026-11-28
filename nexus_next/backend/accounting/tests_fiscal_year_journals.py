@@ -430,6 +430,13 @@ class AccountPeriodBalancePostingTests(APITestCase):
             company=self.company, name="2026",
             start_date="2026-01-01", end_date="2026-12-31",
         )
+        self.admin = get_user_model().objects.create_user(
+            username="account-period-balance-admin", password="test-password"
+        )
+        CompanyMembership.objects.create(
+            user=self.admin, company=self.company, role="admin", all_branches=True,
+        )
+        self.client.force_authenticate(self.admin)
         self.debit_account = ChartOfAccount.objects.create(
             company=self.company, code="1000", name_ar="نقدية", nature="asset",
             is_group=False, allow_posting=True,
