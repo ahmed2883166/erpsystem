@@ -4,6 +4,8 @@
 
 from contextlib import contextmanager
 from io import BytesIO
+from calendar import monthrange
+from datetime import timedelta
 from decimal import Decimal
 import os
 
@@ -23,7 +25,7 @@ from companies.access import accessible_branches, accessible_companies, can_acce
 from companies.models import Branch, Company, FiscalYear
 from purchasing.models import PurchaseInvoiceLine
 from sales.models import SalesInvoiceLine
-from .models import AccountRole, ChartOfAccount, CostCenter, FxSubledgerRevaluation, JournalEntry, JournalLine, TaxCode
+from .models import AccountPeriodBalance, AccountRole, ChartOfAccount, CostCenter, FxSubledgerRevaluation, JournalEntry, JournalLine, TaxCode
 from .permissions import CompanyRolePermission
 from .serializers import AccountRoleSerializer, ChartOfAccountSerializer, CostCenterSerializer, JournalEntrySerializer, TaxCodeSerializer
 from .services import post_journal
@@ -174,6 +176,83 @@ def _ensure_period_open(fiscal_year, entry_date):
     except DjangoValidationError as exc:
         detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
         raise ValidationError(detail) from exc
+
+
+def _aggregate_trial_balance_period_totals(company_lines, company_id, branch_ids, date_from, date_to, exclude_closing):
+    """Use monthly rollups for complete interior months and ledger lines for boundaries."""
+    start = parse_date(str(date_from)) if date_from else None
+    end = parse_date(str(date_to)) if date_to else None
+    if not start or not end or start > end:
+        return None
+
+    def next_month(value):
+        return value.replace(year=value.year + (value.month == 12), month=1 if value.month == 12 else value.month + 1, day=1)
+
+    first_rollup_month = next_month(start)
+    end_is_month_end = end.day == monthrange(end.year, end.month)[1]
+    last_rollup_month = end.replace(day=1) if end_is_month_end else (
+        end.replace(day=1) - timedelta(days=1)
+    ).replace(day=1)
+
+    base = company_lines.filter(
+        entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
+        entry__company_id=company_id,
+        entry__branch_id__in=branch_ids,
+    )
+    if exclude_closing:
+        base = base.exclude(entry__source_type=JournalEntry.Source.CLOSING)
+
+    totals = {}
+
+    def add_rows(rows, debit_key="debit_total", credit_key="credit_total"):
+        for row in rows:
+            account_id = row["account_id"]
+            current = totals.setdefault(account_id, {"debit_total": Decimal("0"), "credit_total": Decimal("0")})
+            current["debit_total"] += row[debit_key] or Decimal("0")
+            current["credit_total"] += row[credit_key] or Decimal("0")
+
+    def aggregate_direct(queryset):
+        add_rows(queryset.order_by().values("account_id").annotate(
+            debit_total=Sum("debit"), credit_total=Sum("credit")
+        ))
+
+    if first_rollup_month > last_rollup_month:
+        boundary = base.filter(entry__entry_date__gte=start, entry__entry_date__lte=end)
+        boundary = boundary.exclude(
+            entry__source_type=JournalEntry.Source.OPENING, entry__entry_date=start
+        )
+        aggregate_direct(boundary)
+        return totals
+
+    rollups = AccountPeriodBalance.objects.filter(
+        company_id=company_id,
+        branch_id__in=branch_ids,
+        period_start__gte=first_rollup_month,
+        period_start__lte=last_rollup_month,
+    )
+    if exclude_closing:
+        rollups = rollups.exclude(source_type=JournalEntry.Source.CLOSING)
+    add_rows(rollups.order_by().values("account_id").annotate(
+        debit_total=Sum("debit_total"), credit_total=Sum("credit_total")
+    ))
+
+    left_boundary = base.filter(
+        entry__entry_date__gte=start,
+        entry__entry_date__lt=first_rollup_month,
+    ).exclude(entry__source_type=JournalEntry.Source.OPENING, entry__entry_date=start)
+    aggregate_direct(left_boundary)
+
+    after_last_month = last_rollup_month.replace(
+        day=monthrange(last_rollup_month.year, last_rollup_month.month)[1]
+    ) + timedelta(days=1)
+    if after_last_month <= end:
+        right_boundary = base.filter(
+            entry__entry_date__gte=after_last_month,
+            entry__entry_date__lte=end,
+        )
+        aggregate_direct(right_boundary)
+
+    return totals
 
 
 class AccountingViewSet(viewsets.ModelViewSet):
@@ -847,12 +926,17 @@ class JournalEntryViewSet(AccountingViewSet):
         # under concurrent report traffic.
         company_lines = JournalLine.objects.filter(entry__company_id=company_id)
         with _accounting_report_work_mem():
-            period_totals = {
-                item["account_id"]: item
-                for item in company_lines.filter(date_filter)
-                .values("account_id")
-                .annotate(debit_total=Sum("debit"), credit_total=Sum("credit"))
-            }
+            period_totals = _aggregate_trial_balance_period_totals(
+                company_lines, int(company_id), branch_ids, date_from, date_to,
+                exclude_closing=exclude_closing and not include_closing,
+            )
+            if period_totals is None:
+                period_totals = {
+                    item["account_id"]: item
+                    for item in company_lines.filter(date_filter)
+                    .values("account_id")
+                    .annotate(debit_total=Sum("debit"), credit_total=Sum("credit"))
+                }
             opening_totals = {
                 item["account_id"]: item
                 for item in company_lines.filter(opening_filter)
