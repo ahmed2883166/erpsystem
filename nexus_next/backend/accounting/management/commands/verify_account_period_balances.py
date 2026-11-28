@@ -18,10 +18,21 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         company_id = options["company"]
         from django.db import transaction
-        with transaction.atomic():
-            company_ids = [company_id] if company_id else list(
-                Company.objects.order_by("pk").values_list("pk", flat=True)
+
+        company_ids = [company_id] if company_id else list(
+            Company.objects.order_by("pk").values_list("pk", flat=True)
+        )
+        # Disable rollup reads before waiting for the exclusive maintenance lock.
+        # If verification hits an unexpected database error, reports still fall back.
+        if company_id:
+            AccountPeriodBalanceBuildState.objects.update_or_create(
+                company_id=company_id,
+                defaults={"is_complete": False, "verified_at": None},
             )
+        else:
+            AccountPeriodBalanceBuildState.objects.update(is_complete=False, verified_at=None)
+
+        with transaction.atomic():
             for locked_company_id in company_ids:
                 acquire_company_rollup_lock(locked_company_id, shared=False)
             mismatch_count = self._verify_locked(company_id, options)
