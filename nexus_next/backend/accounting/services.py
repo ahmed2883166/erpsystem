@@ -3,13 +3,45 @@
 from collections import defaultdict
 from decimal import Decimal, ROUND_HALF_UP
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from companies.models import FiscalYear
 from companies.access import acquire_fiscal_year_lock, ensure_fiscal_period_open
 from audit.models import AuditEvent
 from .models import ChartOfAccount, JournalEntry
+
+
+
+def _accumulate_journal_period_balances(entry: JournalEntry) -> None:
+    """Atomically add one posted journal's account totals to its monthly rollup."""
+    grouped = entry.lines.order_by().values("account_id").annotate(
+        debit_total=Sum("debit"),
+        credit_total=Sum("credit"),
+    )
+    period_start = entry.entry_date.replace(day=1)
+    table = "accounting_accountperiodbalance"
+    with connection.cursor() as cursor:
+        for row in grouped.iterator(chunk_size=500):
+            cursor.execute(
+                f"""
+                INSERT INTO {table}
+                    (company_id, branch_id, account_id, period_start, source_type,
+                     debit_total, credit_total, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+                ON CONFLICT (company_id, branch_id, account_id, period_start, source_type)
+                DO UPDATE SET
+                    debit_total = {table}.debit_total + EXCLUDED.debit_total,
+                    credit_total = {table}.credit_total + EXCLUDED.credit_total,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                [
+                    entry.company_id, entry.branch_id, row["account_id"], period_start,
+                    entry.source_type, row["debit_total"], row["credit_total"],
+                ],
+            )
+
 
 ACCOUNT_ROLE_NATURES = {
     "cash": {"asset"}, "bank": {"asset"}, "accounts_receivable": {"asset"},
@@ -172,6 +204,7 @@ def post_journal(entry_id: int, actor=None) -> JournalEntry:
     entry.status = JournalEntry.Status.POSTED
     entry.posted_at = timezone.now()
     entry.save(update_fields=["status", "posted_at"])
+    _accumulate_journal_period_balances(entry)
     AuditEvent.objects.create(
         actor=actor or entry.created_by,
         company=entry.company,
