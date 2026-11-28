@@ -201,14 +201,13 @@
 
 {% endblock %}
 {% block scripts %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" crossorigin="anonymous"></script>
 <script>
 (() => {
   const read = id => { try { return JSON.parse(document.getElementById(id)?.textContent || '{}'); } catch (_) { return {}; } };
   const values=read('managementChartData'), labels=read('managementChartLabels'), names=read('managementChartNames'), links=read('managementChartLinks');
   const canvas=document.getElementById('managementChart'), table=document.getElementById('managementChartRows');
   if(!canvas || !table) return;
-  let metric='revenue', chart=null;
+  let metric='revenue';
   const currency={{ s.base_currency|tojson }};
   const format=n=>new Intl.NumberFormat('ar-EG',{maximumFractionDigits:2}).format(Number(n)||0)+' '+currency;
   const rows=()=> (values[metric]||[]).map((v,i)=>({value:Number(v)||0,code:(labels[metric]||[])[i]||'',name:(names[metric]||[])[i]||'',id:(links[metric]||[])[i]||''})).filter(x=>x.value!==0).sort((a,b)=>b.value-a.value);
@@ -219,10 +218,51 @@
     data.forEach(x=>{const tr=document.createElement('tr');[x.code+' — '+x.name,format(x.value),(total?((x.value/total)*100).toFixed(1):'0.0')+'%'].forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.append(td);});const td=document.createElement('td'),a=document.createElement('a');a.href='/reports/ledger?account_id='+encodeURIComponent(x.id)+'&date_from='+encodeURIComponent({{ date_from|tojson }})+'&date_to='+encodeURIComponent({{ date_to|tojson }});a.textContent='كشف الحساب';td.append(a);tr.append(td);table.append(tr);});
     const legend=document.getElementById('managementChartLegend');legend.replaceChildren();
     data.slice(0,8).forEach(x=>{const row=document.createElement('div'),label=document.createElement('span'),amount=document.createElement('b');row.className='chart-legend-row';label.textContent=x.code+' — '+x.name;amount.textContent=format(x.value);row.append(label,amount);legend.append(row);});
-    if(!window.Chart){canvas.replaceWith(Object.assign(document.createElement('p'),{className:'muted',textContent:'تعذر تحميل مكتبة الرسم البياني. يمكنك مراجعة جدول البيانات التفصيلي أسفل الرسم.'}));return;}
-    if(chart) chart.destroy();
     const kind=document.getElementById('chartKind').value;
-    chart=new Chart(canvas,{type:kind,data:{labels:data.map(x=>x.code+' — '+x.name),datasets:[{label:metric==='revenue'?'الإيرادات':'المصروفات',data:data.map(x=>x.value),backgroundColor:kind==='doughnut'?data.map((_,i)=>'hsl('+(165+i*37)%360+' 58% '+(48+(i%3)*7)+'%)'):'rgba(15,155,142,.72)',borderColor:'rgba(15,155,142,1)',borderWidth:1,borderRadius:kind==='bar'?7:0}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:kind==='doughnut',position:'bottom'},tooltip:{callbacks:{label:c=>format(c.raw)}}},scales:kind==='bar'?{x:{beginAtZero:true,grid:{color:'rgba(130,145,165,.14)'},ticks:{callback:v=>new Intl.NumberFormat('ar-EG',{notation:'compact'}).format(v)}},y:{grid:{display:false}}}:{}}});
+    const width=Math.max(320,Math.floor(canvas.getBoundingClientRect().width||720));
+    const visible=kind==='bar'?data.slice(0,10):data;
+    const height=kind==='bar'?Math.max(260,visible.length*38+36):320;
+    const dpr=window.devicePixelRatio||1;
+    canvas.width=Math.round(width*dpr); canvas.height=Math.round(height*dpr);
+    canvas.style.height=height+'px';
+    const ctx=canvas.getContext('2d');
+    if(!ctx){return;}
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,width,height);
+    ctx.font='12px system-ui, sans-serif';
+    ctx.fillStyle=getComputedStyle(document.body).color||'#334155';
+    ctx.direction='rtl';
+    if(kind==='doughnut'){
+      const total=visible.reduce((sum,x)=>sum+Math.abs(x.value),0);
+      if(total>0){
+        const cx=width/2,cy=height/2,radius=Math.min(width,height)*0.31;
+        let angle=-Math.PI/2;
+        visible.forEach((item,index)=>{
+          const sweep=Math.abs(item.value)/total*Math.PI*2;
+          ctx.beginPath();ctx.arc(cx,cy,radius,angle,angle+sweep);
+          ctx.strokeStyle='hsl('+(165+index*37)%360+' 58% '+(48+(index%3)*7)+'%)';
+          ctx.lineWidth=34;ctx.stroke();angle+=sweep;
+        });
+        ctx.textAlign='center';ctx.font='bold 16px system-ui, sans-serif';
+        ctx.fillText(format(total),cx,cy+4);
+        ctx.font='12px system-ui, sans-serif';ctx.fillText('الإجمالي',cx,cy+25);
+      }else{
+        ctx.textAlign='center';ctx.fillText('لا توجد بيانات للفترة المحددة',width/2,height/2);
+      }
+    }else{
+      const labelWidth=Math.min(width*0.40,260),barLeft=12,barRight=labelWidth+100;
+      const barWidth=Math.max(50,width-barRight-12);
+      const max=Math.max(...visible.map(x=>Math.abs(x.value)),1);
+      visible.forEach((item,index)=>{
+        const y=22+index*38,barY=y-10;
+        const amountWidth=Math.max(2,Math.abs(item.value)/max*barWidth);
+        ctx.fillStyle='rgba(15,155,142,.16)';ctx.fillRect(barLeft,barY,barWidth,14);
+        ctx.fillStyle='rgba(15,155,142,.82)';ctx.fillRect(barLeft,barY,amountWidth,14);
+        ctx.fillStyle=getComputedStyle(document.body).color||'#334155';
+        ctx.textAlign='right';ctx.fillText((item.code+' — '+item.name).slice(0,34),width-12,y+2);
+        ctx.textAlign='left';ctx.fillText(format(item.value),barLeft+barWidth+8,y+2);
+      });
+    }
   }
   document.querySelectorAll('.chart-switch').forEach(b=>b.addEventListener('click',()=>{metric=b.dataset.metric;document.querySelectorAll('.chart-switch').forEach(x=>x.classList.toggle('active',x===b));render();}));
   document.getElementById('chartKind').addEventListener('change',render);
