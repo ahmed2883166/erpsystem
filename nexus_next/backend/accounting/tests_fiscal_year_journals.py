@@ -24,6 +24,10 @@ class FiscalYearJournalSafetyTests(APITestCase):
             company=self.company, name="2026",
             start_date="2026-01-01", end_date="2026-12-31",
         )
+        self.admin = get_user_model().objects.create_superuser(
+            username="rollup-report-admin", email="rollup-report@example.test", password="test-password"
+        )
+        self.client.force_authenticate(self.admin)
         self.admin = get_user_model().objects.create_user(
             username="fiscal-journal-admin", password="test-password"
         )
@@ -411,6 +415,7 @@ class AccountingReportPostgresProfileTests(APITestCase):
 
 class AccountPeriodBalancePostingTests(APITestCase):
     def setUp(self):
+        from django.contrib.auth import get_user_model
         from accounting.models import JournalLine
         from companies.models import Branch, Company, Currency, FiscalYear
 
@@ -472,6 +477,39 @@ class AccountPeriodBalancePostingTests(APITestCase):
         )
         self.assertEqual(manual_debit.period_start.isoformat(), "2026-03-01")
         self.assertEqual(manual_debit.debit_total, Decimal("125.0000"))
+
+
+    def test_trial_balance_uses_rollups_for_full_months_and_direct_totals_for_boundaries(self):
+        self._post("ROLLUP-OPENING", "2026-01-01", JournalEntry.Source.OPENING)
+        self._post("ROLLUP-FEB", "2026-02-10", JournalEntry.Source.MANUAL)
+        self._post("ROLLUP-MAR", "2026-03-12", JournalEntry.Source.MANUAL)
+        self._post("ROLLUP-APR", "2026-04-05", JournalEntry.Source.MANUAL)
+        self._post("ROLLUP-CLOSING", "2026-12-31", JournalEntry.Source.CLOSING)
+
+        response = self.client.get(
+            f"/api/accounting/journal-entries/trial-balance/?company={self.company.pk}"
+            "&date_from=2026-01-01&date_to=2026-04-15"
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        debit_row = next(
+            row for row in response.data["accounts"]
+            if row["account_id"] == self.debit_account.pk
+        )
+        self.assertEqual(Decimal(str(debit_row["opening_debit"])), Decimal("125.0000"))
+        self.assertEqual(Decimal(str(debit_row["debit_total"])), Decimal("375.0000"))
+        self.assertEqual(Decimal(str(debit_row["closing_balance"])), Decimal("500.0000"))
+
+        full_year = self.client.get(
+            f"/api/accounting/journal-entries/trial-balance/?company={self.company.pk}"
+            "&date_from=2026-01-01&date_to=2026-12-31"
+        )
+        self.assertEqual(full_year.status_code, 200, full_year.data)
+        full_year_debit = next(
+            row for row in full_year.data["accounts"]
+            if row["account_id"] == self.debit_account.pk
+        )
+        self.assertEqual(Decimal(str(full_year_debit["debit_total"])), Decimal("375.0000"))
+
 
     def test_reversal_is_accumulated_as_a_second_posted_entry(self):
         from accounting.models import AccountPeriodBalance
