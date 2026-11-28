@@ -1,6 +1,5 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from django.utils import timezone
 from django.db.models import Sum
 from django.db.models.functions import TruncMonth
 
