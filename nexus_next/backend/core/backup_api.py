@@ -169,8 +169,10 @@ class BackupConfigurationView(APIView):
             raise ValidationError({"detail": "ملف تشغيل النسخ الاحتياطي غير موجود."})
         try:
             with _backup_execution_lock():
+                # The executable is resolved from the Windows SystemRoot; neither it nor the fixed script path comes from request data.
+                powershell = _powershell_executable()
                 result = subprocess.run(
-                    [_powershell_executable(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+                    [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
                     cwd=str(settings.BASE_DIR.parent),
                     capture_output=True,
                     text=True,
