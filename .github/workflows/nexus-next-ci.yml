@@ -80,6 +80,11 @@ jobs:
           RUN_INVENTORY_500K_BENCHMARK: "1"
         run: python manage.py test inventory.tests_performance --verbosity 2
 
+      - name: Benchmark accounting reports with 500,000 posted journal lines
+        env:
+          RUN_ACCOUNTING_REPORT_500K_BENCHMARK: "1"
+        run: python manage.py test accounting.tests_report_performance --verbosity 2
+
 
   postgres-backup-roundtrip:
     name: PostgreSQL backup and isolated restore integration
