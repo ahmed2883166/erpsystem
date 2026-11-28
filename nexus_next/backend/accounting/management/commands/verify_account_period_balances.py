@@ -61,6 +61,18 @@ class Command(BaseCommand):
                     f"MISMATCH {key}: direct={expected_amounts}, rollup={actual_amounts}"
                 )
             raise CommandError(f"Rollup verification failed: {len(mismatches)} mismatched buckets.")
+        if company_id:
+            AccountPeriodBalanceBuildState.objects.update_or_create(
+                company_id=company_id,
+                defaults={"is_complete": True, "verified_at": timezone.now()},
+            )
+        else:
+            from companies.models import Company
+            for company in Company.objects.iterator(chunk_size=500):
+                AccountPeriodBalanceBuildState.objects.update_or_create(
+                    company=company,
+                    defaults={"is_complete": True, "verified_at": timezone.now()},
+                )
         self.stdout.write(self.style.SUCCESS(
             f"Rollup verified: {len(expected)} monthly buckets match direct ledger aggregation exactly."
         ))
