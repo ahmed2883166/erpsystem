@@ -253,6 +253,56 @@ class ManagementReportsPostgreSQLIntegrationTests(unittest.TestCase):
             connection.commit()
             connection.close()
 
+    def test_unusual_journal_entries_respect_branch_filter_on_postgresql(self):
+        from datetime import date
+        from management_dashboard import unusual_journal_entries
+
+        schema = "nexus_anomaly_branch_" + uuid.uuid4().hex[:12]
+        connection = psycopg.connect(
+            os.environ["NEXUS_TEST_POSTGRES_DSN"],
+            row_factory=psycopg.rows.dict_row,
+        )
+        try:
+            connection.execute(f'CREATE SCHEMA "{schema}"')
+            connection.execute(f'SET search_path TO "{schema}"')
+            connection.execute("""CREATE TABLE accounts(
+                id BIGINT PRIMARY KEY, code TEXT, name_ar TEXT
+            )""")
+            connection.execute("""CREATE TABLE journal_entries(
+                id BIGINT PRIMARY KEY, entry_date DATE, status TEXT,
+                entry_type TEXT, reference TEXT, description TEXT
+            )""")
+            connection.execute("""CREATE TABLE journal_lines(
+                id BIGINT PRIMARY KEY, entry_id BIGINT, account_id BIGINT,
+                debit NUMERIC(20,2), credit NUMERIC(20,2), branch_id BIGINT
+            )""")
+            connection.execute("INSERT INTO accounts VALUES(1,'1110','Cash'),(2,'4100','Sales')")
+            connection.execute(
+                "INSERT INTO journal_entries VALUES"
+                "(1,'2026-11-29','posted','general','B-1','Branch one'),"
+                "(2,'2026-11-29','posted','general','B-2','Branch two')"
+            )
+            connection.execute(
+                "INSERT INTO journal_lines VALUES"
+                "(1,1,1,25,0,1),(2,1,2,0,25,1),"
+                "(3,2,1,50,0,2),(4,2,2,0,50,2)"
+            )
+            rows = unusual_journal_entries(
+                connection,
+                date(2026, 11, 1),
+                date(2026, 11, 30),
+                dimensions={"branch_id": 1},
+            )
+            flagged_ids = {row["id"] for row in rows}
+            self.assertIn(1, flagged_ids)
+            self.assertNotIn(2, flagged_ids)
+        finally:
+            connection.rollback()
+            connection.execute("SET search_path TO public")
+            connection.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+            connection.commit()
+            connection.close()
+
     def test_unusual_journal_entries_uses_postgresql_queries(self):
         from datetime import date
         from management_dashboard import unusual_journal_entries
