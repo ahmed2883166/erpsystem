@@ -756,14 +756,18 @@ def unusual_journal_entries(conn, period_start, period_end, multiplier=Decimal("
     desc_expr = "je.description" if "description" in columns else "''"
     closing_filter = _closing_entry_condition(conn)
     dimensions = dimensions or {}
-    available_line_columns = set(table_columns(conn, "journal_lines"))
+    requested_dimensions = [
+        (key, dimensions.get(key))
+        for key in ("branch_id", "cost_center_id", "project_id", "customer_id", "salesperson_id")
+        if dimensions.get(key) not in (None, "")
+    ]
+    # Keep the normal unfiltered dashboard on its original three-query path.
+    available_line_columns = set(table_columns(conn, "journal_lines")) if requested_dimensions else set()
     dimension_values = []
-    for key in ("branch_id", "cost_center_id", "project_id", "customer_id", "salesperson_id"):
-        value = dimensions.get(key)
-        if value not in (None, ""):
-            if key not in available_line_columns:
-                raise ValueError("مخطط الأبعاد التحليلية غير محدث. أعد تشغيل البرنامج لإكمال التحديث.")
-            dimension_values.append((key, int(value)))
+    for key, value in requested_dimensions:
+        if key not in available_line_columns:
+            raise ValueError("مخطط الأبعاد التحليلية غير محدث. أعد تشغيل البرنامج لإكمال التحديث.")
+        dimension_values.append((key, int(value)))
     candidate_dimension_sql = "".join(
         f" AND jl.{key}=?" for key, _ in dimension_values
     )
