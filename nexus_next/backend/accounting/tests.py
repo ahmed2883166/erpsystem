@@ -1625,7 +1625,16 @@ class FinancialStatementsApiTests(TestCase):
         self.assertEqual(rollup_ledger.data["rows"], direct_ledger.data["rows"])
         self.assertEqual(rollup_ledger.data["pagination"], direct_ledger.data["pagination"])
 
-        self.assertEqual(result.data["total_assets"], Decimal("175.0000"))
+        self.assertEqual(
+            result.data["total_assets"], Decimal("175.0000"),
+            "Balance-sheet account breakdown omitted the carry-forward branch: "
+            f"assets={result.data.get('assets')!r}; "
+            f"liabilities={result.data.get('liabilities')!r}; "
+            f"equity={result.data.get('equity')!r}; "
+            f"visible_branches={sorted(visible_branch_ids)!r}; "
+            f"snapshot_branches={sorted(opening_snapshot_branch_ids)!r}; "
+            f"carry_branch={carry_branch.pk!r}; cash_account={cash.pk!r}",
+        )
         self.assertEqual(result.data["total_equity"], Decimal("175.0000"))
         self.assertEqual(result.data["difference"], Decimal("0.0000"))
 
