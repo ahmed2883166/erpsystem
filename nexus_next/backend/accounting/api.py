@@ -65,6 +65,7 @@ def _accounting_report_work_mem():
 
 def _aggregate_general_ledger_opening_totals(
     base_lines, company_id, branch_ids, snapshot_branch_ids, cutoff, fiscal_year_start,
+    *, exclude_closing=True,
 ):
     """Use verified monthly totals for complete opening months and ledger lines for boundaries."""
     snapshot_ids = set(snapshot_branch_ids or ())
@@ -89,6 +90,8 @@ def _aggregate_general_ledger_opening_totals(
         )
         if month_start:
             rollups = rollups.filter(period_start__gte=month_start)
+        if exclude_closing:
+            rollups = rollups.exclude(source_type=JournalEntry.Source.CLOSING)
         row = rollups.order_by().aggregate(
             debit=Sum("debit_total"), credit=Sum("credit_total"),
         )
@@ -102,7 +105,7 @@ def _aggregate_general_ledger_opening_totals(
             & (
                 Q(
                     entry__entry_date__gte=fiscal_year_start,
-                    entry__entry_date__lt=first_full_snapshot_month,
+                    entry__entry_date__lt=min(first_full_snapshot_month, cutoff),
                 )
                 | Q(
                     entry__entry_date__gte=cutoff_month,
@@ -1340,6 +1343,7 @@ class JournalEntryViewSet(AccountingViewSet):
             opening_totals = _aggregate_general_ledger_opening_totals(
                 base, company_id, branch_ids, snapshot_branch_ids, date_from,
                 fiscal_year.start_date if fiscal_year else date_from,
+                exclude_closing=not include_closing,
             )
         else:
             opening_totals = opening_lines.aggregate(debit=Sum("debit"), credit=Sum("credit"))
