@@ -1,0 +1,61 @@
+from django.core.management.base import BaseCommand, CommandError
+from django.db.models import Sum
+from django.db.models.functions import TruncMonth
+
+from accounting.models import AccountPeriodBalance, JournalEntry, JournalLine
+
+
+class Command(BaseCommand):
+    help = "Compare every monthly rollup bucket with a direct aggregation of posted/reversed journal lines."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--company", type=int, help="Verify one company only.")
+        parser.add_argument("--limit", type=int, default=20, help="Maximum mismatches to print.")
+
+    def handle(self, *args, **options):
+        company_id = options["company"]
+        direct = JournalLine.objects.filter(
+            entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED)
+        )
+        stored = AccountPeriodBalance.objects.all()
+        if company_id:
+            direct = direct.filter(entry__company_id=company_id)
+            stored = stored.filter(company_id=company_id)
+        expected = {}
+        rows = (
+            direct.order_by()
+            .annotate(period_start=TruncMonth("entry__entry_date"))
+            .values(
+                "entry__company_id", "entry__branch_id", "account_id",
+                "period_start", "entry__source_type",
+            )
+            .annotate(debit_total=Sum("debit"), credit_total=Sum("credit"))
+            .iterator(chunk_size=2000)
+        )
+        for row in rows:
+            key = (
+                row["entry__company_id"], row["entry__branch_id"], row["account_id"],
+                row["period_start"], row["entry__source_type"],
+            )
+            expected[key] = (row["debit_total"] or 0, row["credit_total"] or 0)
+
+        actual = {}
+        for row in stored.iterator(chunk_size=2000):
+            key = (row.company_id, row.branch_id, row.account_id, row.period_start, row.source_type)
+            actual[key] = (row.debit_total, row.credit_total)
+
+        mismatches = []
+        for key in expected.keys() | actual.keys():
+            expected_amounts = expected.get(key, (0, 0))
+            actual_amounts = actual.get(key, (0, 0))
+            if expected_amounts != actual_amounts:
+                mismatches.append((key, expected_amounts, actual_amounts))
+        if mismatches:
+            for key, expected_amounts, actual_amounts in mismatches[:options["limit"]]:
+                self.stdout.write(
+                    f"MISMATCH {key}: direct={expected_amounts}, rollup={actual_amounts}"
+                )
+            raise CommandError(f"Rollup verification failed: {len(mismatches)} mismatched buckets.")
+        self.stdout.write(self.style.SUCCESS(
+            f"Rollup verified: {len(expected)} monthly buckets match direct ledger aggregation exactly."
+        ))
