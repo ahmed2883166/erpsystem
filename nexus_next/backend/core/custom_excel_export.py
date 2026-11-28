@@ -106,8 +106,8 @@ FIELD_LABELS = {
     "contract_end_date": "تاريخ نهاية العقد", "termination_date": "تاريخ انتهاء الخدمة",
     "basic_salary": "الراتب الأساسي", "currency": "العملة",
     "payment_method": "طريقة صرف الراتب", "bank_account": "الحساب البنكي",
-    "cost_center": "مركز التكلفة", "updated_at": "آخر تعديل", "discount_approval_limit": "حد الخصم دون موافقة",
-    "notes": "ملاحظات", "opening_foreign_amount": "الرصيد الافتتاحي الأجنبي",
+    "cost_center": "مركز التكلفة", "discount_approval_limit": "حد الخصم دون موافقة",
+    "opening_foreign_amount": "الرصيد الافتتاحي الأجنبي",
     "opening_exchange_rate": "سعر صرف الرصيد الافتتاحي", "opening_exchange_rate_date": "تاريخ سعر الصرف",
     "manager": "المدير المباشر", "document_number": "رقم المستند",
     "transaction_date": "تاريخ الحركة", "amount": "المبلغ بالعملة الأساسية",
@@ -162,7 +162,7 @@ def _queryset_for(resource, company_id, user):
 
 
 def _excel_value(value):
-    if isinstance(value, str) and value.lstrip(" \\t\\r\\n")[:1] in ("=", "+", "-", "@"):
+    if isinstance(value, str) and value.lstrip():
         return "'" + value
     return value
 
