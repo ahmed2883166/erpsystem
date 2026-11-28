@@ -131,8 +131,53 @@ jobs:
           "$tool_dir/pg_restore" --version
           python -m pip install --upgrade pip
           python -m pip install "psycopg[binary,pool]>=3.2,<4"
-      - name: Run real pg_dump and pg_restore round-trip
-        run: python -m unittest discover -s tests -p 'test_postgres_backup.py' -v
+      - name: Create an isolated PostgreSQL backup fixture
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+
+          with psycopg.connect(os.environ["NEXUS_TEST_POSTGRES_DSN"], autocommit=True) as conn:
+              conn.execute("DROP TABLE IF EXISTS admrail_backup_roundtrip_probe")
+              conn.execute("CREATE TABLE admrail_backup_roundtrip_probe (id integer PRIMARY KEY, payload text NOT NULL)")
+              conn.execute(
+                  "INSERT INTO admrail_backup_roundtrip_probe (id, payload) VALUES (%s, %s), (%s, %s)",
+                  (1, "AdmRail backup fixture A", 2, "AdmRail backup fixture B"),
+              )
+          PY
+      - name: Create a real PostgreSQL custom-format dump
+        run: pg_dump --format=custom --no-owner --file="$GITHUB_WORKSPACE/backup-roundtrip.dump" "$NEXUS_TEST_POSTGRES_DSN"
+      - name: Create isolated restore database
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+
+          source = os.environ["NEXUS_TEST_POSTGRES_DSN"]
+          admin_dsn = source.rsplit("/", 1)[0] + "/postgres"
+          with psycopg.connect(admin_dsn, autocommit=True) as conn:
+              conn.execute("CREATE DATABASE nexus_backup_restore")
+          PY
+      - name: Restore the PostgreSQL dump into a separate database
+        run: |
+          restore_dsn="${NEXUS_TEST_POSTGRES_DSN%/*}/nexus_backup_restore"
+          pg_restore --no-owner --dbname="$restore_dsn" "$GITHUB_WORKSPACE/backup-roundtrip.dump"
+          echo "RESTORE_DSN=$restore_dsn" >> "$GITHUB_ENV"
+      - name: Verify restored rows and remove temporary dump
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+
+          with psycopg.connect(os.environ["RESTORE_DSN"]) as conn:
+              rows = conn.execute(
+                  "SELECT id, payload FROM admrail_backup_roundtrip_probe ORDER BY id"
+              ).fetchall()
+          expected = [(1, "AdmRail backup fixture A"), (2, "AdmRail backup fixture B")]
+          assert rows == expected, f"Restored data mismatch: {rows!r}"
+          print("PostgreSQL pg_dump/pg_restore round-trip verified.")
+          PY
+          rm -f "$GITHUB_WORKSPACE/backup-roundtrip.dump"
 
   frontend:
     runs-on: ubuntu-latest
