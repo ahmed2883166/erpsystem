@@ -39,7 +39,7 @@ def _collect_ids(querysets, fields):
     """Return linked journal IDs as a database subquery, never a Python ID set."""
     predicate = Q()
     has_fields = False
-    for queryset, field_names in zip(querysets, fields):
+    for queryset, field_names in zip(querysets, fields, strict=True):
         for field_name in field_names:
             predicate |= Q(
                 pk__in=queryset.exclude(**{f"{field_name}__isnull": True}).values(field_name)
