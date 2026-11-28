@@ -189,12 +189,12 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
         for _ in range(self.repetitions):
             barrier = threading.Barrier(len(self.concurrent_users))
 
-            def request_as(user):
+            def request_as(user, current_barrier=barrier):
                 close_old_connections()
                 try:
                     client = APIClient()
                     client.force_authenticate(user)
-                    barrier.wait(timeout=30)
+                    current_barrier.wait(timeout=30)
                     started = time.perf_counter()
                     response = client.get(url)
                     elapsed = time.perf_counter() - started
