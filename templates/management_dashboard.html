@@ -266,6 +266,7 @@
   }
   document.querySelectorAll('.chart-switch').forEach(b=>b.addEventListener('click',()=>{metric=b.dataset.metric;document.querySelectorAll('.chart-switch').forEach(x=>x.classList.toggle('active',x===b));render();}));
   document.getElementById('chartKind').addEventListener('change',render);
+  window.addEventListener('resize',render);
   render();
 })();
 </script>
