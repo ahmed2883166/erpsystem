@@ -25,7 +25,7 @@ from companies.access import accessible_branches, accessible_companies, can_acce
 from companies.models import Branch, Company, FiscalYear
 from purchasing.models import PurchaseInvoiceLine
 from sales.models import SalesInvoiceLine
-from .models import AccountPeriodBalance, AccountRole, ChartOfAccount, CostCenter, FxSubledgerRevaluation, JournalEntry, JournalLine, TaxCode
+from .models import AccountPeriodBalance, AccountPeriodBalanceBuildState, AccountRole, ChartOfAccount, CostCenter, FxSubledgerRevaluation, JournalEntry, JournalLine, TaxCode
 from .permissions import CompanyRolePermission
 from .serializers import AccountRoleSerializer, ChartOfAccountSerializer, CostCenterSerializer, JournalEntrySerializer, TaxCodeSerializer
 from .services import post_journal
@@ -187,6 +187,28 @@ def _aggregate_trial_balance_period_totals(company_lines, company_id, branch_ids
 
     def next_month(value):
         return value.replace(year=value.year + (value.month == 12), month=1 if value.month == 12 else value.month + 1, day=1)
+
+    # Never trust a partially populated rollup. Until a rebuild and exact verification
+    # succeed, use the original ledger aggregation for this company.
+    if not AccountPeriodBalanceBuildState.objects.filter(company_id=company_id, is_complete=True).exists():
+        base = company_lines.filter(
+            entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
+            entry__company_id=company_id,
+            entry__branch_id__in=branch_ids,
+        )
+        if exclude_closing:
+            base = base.exclude(entry__source_type=JournalEntry.Source.CLOSING)
+        boundary = base.filter(entry__entry_date__gte=start, entry__entry_date__lte=end)
+        boundary = boundary.exclude(entry__source_type=JournalEntry.Source.OPENING, entry__entry_date=start)
+        result = {}
+        for row in boundary.order_by().values("account_id").annotate(
+            debit_total=Sum("debit"), credit_total=Sum("credit")
+        ):
+            result[row["account_id"]] = {
+                "debit_total": row["debit_total"] or Decimal("0"),
+                "credit_total": row["credit_total"] or Decimal("0"),
+            }
+        return result
 
     first_rollup_month = next_month(start)
     end_is_month_end = end.day == monthrange(end.year, end.month)[1]
@@ -1261,18 +1283,22 @@ class JournalEntryViewSet(AccountingViewSet):
             entry__source_type=JournalEntry.Source.OPENING, entry__entry_date=date_from
         )
         with _accounting_report_work_mem():
-            # COUNT and SUM previously scanned the same period ledger separately.
-            # Keep exact pagination totals and accounting totals, but calculate both
-            # in one PostgreSQL aggregate pass.
-            period_stats = period_scope.aggregate(
-                total_rows=Count("pk"),
-                total=Sum(ExpressionWrapper(
-                    F("debit") - F("credit"),
-                    output_field=DecimalField(max_digits=20, decimal_places=4),
-                )),
-            )
-            total_rows = period_stats["total_rows"]
-            period_total = period_stats["total"]
+            total_rows = period_scope.count()
+            if AccountPeriodBalanceBuildState.objects.filter(company_id=company_id, is_complete=True).exists():
+                # Monthly rollups replace the full-period SUM; exact movement rows
+                # and pagination still come from the journal-line ledger.
+                account_totals = _aggregate_trial_balance_period_totals(
+                    base, company_id, branch_ids, date_from, date_to, not include_closing
+                ).get(account_id, {"debit_total": Decimal("0"), "credit_total": Decimal("0")})
+                period_total = account_totals["debit_total"] - account_totals["credit_total"]
+            else:
+                period_stats = period_scope.aggregate(
+                    total=Sum(ExpressionWrapper(
+                        F("debit") - F("credit"),
+                        output_field=DecimalField(max_digits=20, decimal_places=4),
+                    )),
+                )
+                period_total = period_stats["total"]
             # Fetch the requested page first; aggregate only the movements before
             # that page instead of evaluating a window over the entire ledger.
             offset = (page - 1) * page_size
