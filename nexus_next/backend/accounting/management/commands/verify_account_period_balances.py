@@ -4,6 +4,8 @@ from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
 from accounting.models import AccountPeriodBalance, AccountPeriodBalanceBuildState, JournalEntry, JournalLine
+from accounting.services import acquire_company_rollup_lock
+from companies.models import Company
 
 
 class Command(BaseCommand):
@@ -15,6 +17,16 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         company_id = options["company"]
+        from django.db import transaction
+        with transaction.atomic():
+            company_ids = [company_id] if company_id else list(
+                Company.objects.order_by("pk").values_list("pk", flat=True)
+            )
+            for locked_company_id in company_ids:
+                acquire_company_rollup_lock(locked_company_id, shared=False)
+            self._verify_locked(company_id, options)
+
+    def _verify_locked(self, company_id, options):
         direct = JournalLine.objects.filter(
             entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED)
         )
