@@ -47,8 +47,8 @@ def _accumulate_journal_period_balances(entry: JournalEntry) -> None:
                 VALUES (%s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
                 ON CONFLICT (company_id, branch_id, account_id, period_start, source_type)
                 DO UPDATE SET
-                    debit_total = {table}.debit_total + EXCLUDED.debit_total,
-                    credit_total = {table}.credit_total + EXCLUDED.credit_total,
+                    debit_total = debit_total + EXCLUDED.debit_total,
+                    credit_total = credit_total + EXCLUDED.credit_total,
                     updated_at = CURRENT_TIMESTAMP
                 """,
                 [
