@@ -24,7 +24,11 @@ class Command(BaseCommand):
             )
             for locked_company_id in company_ids:
                 acquire_company_rollup_lock(locked_company_id, shared=False)
-            self._verify_locked(company_id, options)
+            mismatch_count = self._verify_locked(company_id, options)
+        # Commit the inactive state before reporting a mismatch; otherwise the
+        # exception would roll back the safety flag and leave bad rollups active.
+        if mismatch_count:
+            raise CommandError(f"Rollup verification failed: {mismatch_count} mismatched buckets.")
 
     def _verify_locked(self, company_id, options):
         direct = JournalLine.objects.filter(
@@ -72,7 +76,7 @@ class Command(BaseCommand):
                 self.stdout.write(
                     f"MISMATCH {key}: direct={expected_amounts}, rollup={actual_amounts}"
                 )
-            raise CommandError(f"Rollup verification failed: {len(mismatches)} mismatched buckets.")
+            return len(mismatches)
         if company_id:
             AccountPeriodBalanceBuildState.objects.update_or_create(
                 company_id=company_id,
@@ -88,3 +92,4 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(
             f"Rollup verified: {len(expected)} monthly buckets match direct ledger aggregation exactly."
         ))
+        return 0
