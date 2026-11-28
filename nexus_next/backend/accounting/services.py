@@ -10,8 +10,23 @@ from django.utils import timezone
 from companies.models import FiscalYear
 from companies.access import acquire_fiscal_year_lock, ensure_fiscal_period_open
 from audit.models import AuditEvent
-from .models import ChartOfAccount, JournalEntry
+from .models import AccountPeriodBalance, ChartOfAccount, JournalEntry
 
+
+ROLLUP_ADVISORY_LOCK_NAMESPACE = 1094997330  # ASCII "ADMR"; separate from fiscal-year locks.
+
+
+def acquire_company_rollup_lock(company_id: int, shared: bool = False) -> bool:
+    """Coordinate posting with rebuild/verification without serializing normal postings."""
+    if connection.vendor != "postgresql":
+        return False
+    lock_function = "pg_advisory_xact_lock_shared" if shared else "pg_advisory_xact_lock"
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"SELECT {lock_function}(%s, %s)",
+            [ROLLUP_ADVISORY_LOCK_NAMESPACE, int(company_id)],
+        )
+    return True
 
 
 def _accumulate_journal_period_balances(entry: JournalEntry) -> None:
@@ -21,7 +36,7 @@ def _accumulate_journal_period_balances(entry: JournalEntry) -> None:
         credit_total=Sum("credit"),
     )
     period_start = entry.entry_date.replace(day=1)
-    table = "accounting_accountperiodbalance"
+    table = connection.ops.quote_name(AccountPeriodBalance._meta.db_table)
     with connection.cursor() as cursor:
         for row in grouped.iterator(chunk_size=500):
             cursor.execute(
@@ -101,6 +116,9 @@ def post_journal(entry_id: int, actor=None) -> JournalEntry:
     entry = JournalEntry.objects.select_for_update(of=("self",)).select_related(
         "company", "company__base_currency", "branch", "fiscal_year"
     ).get(pk=entry_id)
+    # Shared company lock allows independent postings to proceed together, while
+    # rebuild/verification takes the exclusive lock and sees a stable ledger.
+    acquire_company_rollup_lock(entry.company_id, shared=True)
     # Shared transaction lock allows independent postings to proceed together,
     # while fiscal-year/period closure takes the matching exclusive lock.
     fiscal_year = FiscalYear.objects.get(pk=entry.fiscal_year_id)
