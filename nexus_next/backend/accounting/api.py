@@ -1120,29 +1120,55 @@ class JournalEntryViewSet(AccountingViewSet):
                 source_type=JournalEntry.Source.OPENING,
                 entry_date__lte=as_of, branch_id__in=balance_branch_ids,
             ).values_list("branch_id", flat=True).distinct())
-        # Opening snapshots are branch-specific: a branch without an opening
-        # journal must continue carrying its prior-year posted balances forward.
-        balance_scope = _branch_aware_balance_filter(
-            balance_branch_ids, opening_snapshot_branch_ids, as_of,
-            current_year.start_date if current_year else as_of,
-            prefix="journal_lines__entry__",
+
+        # Aggregate each branch population independently. A branch with a
+        # current-year opening snapshot starts at the fiscal-year boundary;
+        # every other branch carries all posted history forward to the cutoff.
+        # Keeping these as separate grouped queries avoids a compound reverse-
+        # relation Q filter silently dropping the carry-forward population.
+        balance_lines = JournalLine.objects.filter(
+            entry__company_id=company_id,
+            entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
+            entry__branch_id__in=balance_branch_ids,
+            entry__entry_date__lte=as_of,
         )
-        posted_filter = (
-            Q(
-                journal_lines__entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
-                journal_lines__entry__branch__in=visible_branches,
+        if current_year:
+            snapshot_branch_ids = list(opening_snapshot_branch_ids)
+            carry_forward_branch_ids = [
+                branch_id for branch_id in balance_branch_ids
+                if branch_id not in opening_snapshot_branch_ids
+            ]
+            snapshot_lines = balance_lines.filter(
+                entry__branch_id__in=snapshot_branch_ids,
+                entry__entry_date__gte=current_year.start_date,
             )
-            & balance_scope
-        )
-        accounts = ChartOfAccount.objects.filter(company_id=company_id).annotate(
-            debit_total=Sum("journal_lines__debit", filter=posted_filter),
-            credit_total=Sum("journal_lines__credit", filter=posted_filter),
-        ).order_by("nature", "code")
+            carry_forward_lines = balance_lines.filter(
+                entry__branch_id__in=carry_forward_branch_ids,
+            )
+            balance_line_groups = (snapshot_lines, carry_forward_lines)
+        else:
+            balance_line_groups = (balance_lines,)
+
+        account_totals = {}
+        for scoped_lines in balance_line_groups:
+            grouped_totals = scoped_lines.order_by().values("account_id").annotate(
+                debit_total=Sum("debit"),
+                credit_total=Sum("credit"),
+            )
+            for row in grouped_totals:
+                totals_for_account = account_totals.setdefault(row["account_id"], {
+                    "debit": Decimal("0"), "credit": Decimal("0"),
+                })
+                totals_for_account["debit"] += row["debit_total"] or Decimal("0")
+                totals_for_account["credit"] += row["credit_total"] or Decimal("0")
+
+        accounts = ChartOfAccount.objects.filter(company_id=company_id).order_by("nature", "code")
         sections = {key: [] for key in ("asset", "liability", "equity")}
         totals = {key: Decimal("0") for key in sections}
         for account in accounts:
-            debit = account.debit_total or Decimal("0")
-            credit = account.credit_total or Decimal("0")
+            account_totals_for_account = account_totals.get(account.pk, {})
+            debit = account_totals_for_account.get("debit", Decimal("0"))
+            credit = account_totals_for_account.get("credit", Decimal("0"))
             balance = debit - credit if account.nature == ChartOfAccount.Nature.ASSET else credit - debit
             if account.nature not in sections or balance == 0:
                 continue
