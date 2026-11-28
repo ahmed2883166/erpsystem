@@ -5,8 +5,11 @@ on:
     branches:
       - work/nexus-django-react-rebuild
       - fix/audit-performance-and-owner-toolkit-2026-11
+      - admrail-v2
     paths:
       - "nexus_next/backend/scripts/benchmark_million_journals.py"
+      - "nexus_next/backend/scripts/benchmark_concurrent_users.py"
+      - "nexus_next/backend/scripts/benchmark_posting_concurrency.py"
       - ".github/workflows/admrail-million-journal-benchmark.yml"
   workflow_dispatch:
 
@@ -51,6 +54,23 @@ jobs:
       - run: python manage.py migrate --noinput
       - name: Load one million balanced journal entries and two million lines
         run: python scripts/benchmark_million_journals.py --entries 1000000 --batch-size 5000
+      - name: Start isolated Django API for concurrent HTTP benchmarks
+        run: |
+          nohup python manage.py runserver --noreload 127.0.0.1:8000 > "$RUNNER_TEMP/admrail-benchmark-server.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/admrail-benchmark-server.pid"
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/api/csrf/ >/dev/null; then
+              echo "Django benchmark API is ready."
+              exit 0
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/admrail-benchmark-server.log"
+          exit 1
+      - name: Benchmark accounting report APIs with 10, 20, 30 and 50 concurrent users
+        run: python scripts/benchmark_concurrent_users.py
+      - name: Benchmark concurrent journal creation and posting with 10, 20, 30 and 50 users
+        run: python scripts/benchmark_posting_concurrency.py
       - name: Capture real API EXPLAIN ANALYZE plans
         run: python scripts/explain_accounting_reports.py
       - name: Upload benchmark measurements
@@ -61,5 +81,8 @@ jobs:
           path: |
             nexus_next/backend/million-journal-benchmark.json
             nexus_next/backend/accounting-report-explain.json
+            nexus_next/backend/concurrent-load-test.json
+            nexus_next/backend/concurrent-posting-load-test.json
+            ${{ runner.temp }}/admrail-benchmark-server.log
           if-no-files-found: warn
           retention-days: 14
