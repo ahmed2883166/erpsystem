@@ -1,4 +1,5 @@
 from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
 from django.db.models import Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
@@ -17,8 +18,6 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         company_id = options["company"]
-        from django.db import transaction
-
         company_ids = [company_id] if company_id else list(
             Company.objects.order_by("pk").values_list("pk", flat=True)
         )
@@ -94,7 +93,6 @@ class Command(BaseCommand):
                 defaults={"is_complete": True, "verified_at": timezone.now()},
             )
         else:
-            from companies.models import Company
             for company in Company.objects.iterator(chunk_size=500):
                 AccountPeriodBalanceBuildState.objects.update_or_create(
                     company=company,
