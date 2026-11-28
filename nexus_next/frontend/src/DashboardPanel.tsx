@@ -56,10 +56,16 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
   // تحميل القوائم والسيولة والمخزون وأعمار الديون بنفس الشركة والفرع.
   const load = async () => {
     const requestId = ++requestSequence.current;
-    if (!companyId || !from || !to || from > to) {
+    if (!companyId) {
       setAppliedFilters(null);
       setBusy(false);
-      setError("راجع الشركة ونطاق التاريخ قبل تحديث المؤشرات.");
+      setError("");
+      return;
+    }
+    if (!from || !to || from > to) {
+      setAppliedFilters(null);
+      setBusy(false);
+      setError("راجع نطاق التاريخ قبل تحديث المؤشرات.");
       return;
     }
     const branch = branchId ? Number(branchId) : undefined;
