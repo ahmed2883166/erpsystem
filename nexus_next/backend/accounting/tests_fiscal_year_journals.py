@@ -460,7 +460,7 @@ class AccountPeriodBalancePostingTests(APITestCase):
         from accounting.models import AccountPeriodBalance
 
         self._post("ROLLUP-MANUAL", "2026-03-12", JournalEntry.Source.MANUAL)
-        self._post("ROLLUP-CLOSING", "2026-03-31", JournalEntry.Source.CLOSING)
+        self._post("ROLLUP-CLOSING", "2026-12-31", JournalEntry.Source.CLOSING)
         rows = AccountPeriodBalance.objects.filter(company=self.company)
         self.assertEqual(rows.count(), 4)
         self.assertEqual(
