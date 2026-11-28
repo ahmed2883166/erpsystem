@@ -460,7 +460,7 @@ def cached_management_snapshot(conn, start, end, dimensions=None):
                 return deepcopy(cached)
         snapshot = build_management_snapshot(conn, start, end, dimensions)
         # Cache the expensive dashboard sections too, not only the headline KPIs.
-        # Data-version triggers cover GL mutations and open-invoice changes.
+        # Data-version triggers cover GL, subledger, payroll, grant and commitment mutations.
         snapshot["cash_forecast"] = cash_forecast(conn, dashboard_today, 8)
         snapshot["unusual_entries"] = unusual_journal_entries(conn, start, end, dimensions=dimensions)
         if started_transaction:
