@@ -169,7 +169,7 @@ class PurchaseReceiptSerializer(serializers.ModelSerializer):
             ) for line in lines
         ])
         receipt = PurchaseReceipt.objects.create(**validated_data, stock_movement=movement, created_by=user)
-        for movement_line, line in zip(movement_lines, lines):
+        for movement_line, line in zip(movement_lines, lines, strict=True):
             if line.get("purchase_order_line_obj"):
                 PurchaseOrderReceiptLine.objects.create(
                     receipt_line=movement_line, order_line=line["purchase_order_line_obj"],
@@ -197,7 +197,7 @@ class PurchaseReceiptSerializer(serializers.ModelSerializer):
                     expiry_date=line.get("expiry_date"),
                 ) for line in lines
             ])
-            for movement_line, line in zip(movement_lines, lines):
+            for movement_line, line in zip(movement_lines, lines, strict=True):
                 order_line = line.get("purchase_order_line_obj")
                 if order_line:
                     PurchaseOrderReceiptLine.objects.create(
@@ -1019,7 +1019,7 @@ class SupplierReturnSerializer(serializers.ModelSerializer):
                 invoice_line=line["invoice_line"],
                 movement_line=movement_line,
                 quantity=line["quantity"],
-            ) for movement_line, line in zip(movement_lines, lines)
+            ) for movement_line, line in zip(movement_lines, lines, strict=True)
         ])
         return document
 
@@ -1460,7 +1460,7 @@ class LandedCostDocumentSerializer(serializers.ModelSerializer):
                 if sum(shares, Decimal("0")) != amount:
                     raise serializers.ValidationError({"allocations": "تعذر توزيع المبلغ بدقة؛ تحقق من قيمة المصروف وأوزان بنود الاستلام."})
 
-            for receipt_line, share in zip(receipt_lines, shares):
+            for receipt_line, share in zip(receipt_lines, shares, strict=True):
                 if share <= 0:
                     continue
                 if receipt_line.movement.company_id != company.pk or receipt_line.movement.status != StockMovement.Status.POSTED:
