@@ -169,7 +169,7 @@ def receive_stock_transfer(transfer_id, user, *, receipt_date, lines):
         movement=movement,
         received_by=user,
     )
-    for (transfer_line, quantity), movement_line in zip(selected, movement_lines):
+    for (transfer_line, quantity), movement_line in zip(selected, movement_lines, strict=True):
         StockTransferReceiptLine.objects.create(
             receipt=receipt,
             transfer_line=transfer_line,
