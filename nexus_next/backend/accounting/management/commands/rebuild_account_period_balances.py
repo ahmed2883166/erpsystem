@@ -4,6 +4,8 @@ from django.db.models import Sum
 from django.db.models.functions import TruncMonth
 
 from accounting.models import AccountPeriodBalance, AccountPeriodBalanceBuildState, JournalEntry, JournalLine
+from accounting.services import acquire_company_rollup_lock
+from companies.models import Company
 
 
 class Command(BaseCommand):
@@ -20,6 +22,11 @@ class Command(BaseCommand):
         if not connection_vendor_is_supported():
             raise CommandError("Monthly rollup rebuild requires PostgreSQL or SQLite.")
         with transaction.atomic():
+            company_ids = [company_id] if company_id else list(
+                Company.objects.order_by("pk").values_list("pk", flat=True)
+            )
+            for locked_company_id in company_ids:
+                acquire_company_rollup_lock(locked_company_id, shared=False)
             balances = AccountPeriodBalance.objects.all()
             lines = JournalLine.objects.filter(
                 entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED)
