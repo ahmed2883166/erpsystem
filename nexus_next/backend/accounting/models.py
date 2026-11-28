@@ -449,3 +449,36 @@ class FxSubledgerRevaluation(models.Model):
     def __str__(self):
         invoice_number = self.sales_invoice.invoice_number if self.sales_invoice_id else self.purchase_invoice.invoice_number
         return f"{invoice_number} - {self.revaluation_date}"
+
+
+class AccountPeriodBalance(models.Model):
+    """Atomic monthly account totals used by high-volume financial reports."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="account_period_balances")
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="account_period_balances")
+    account = models.ForeignKey(ChartOfAccount, on_delete=models.CASCADE, related_name="period_balances")
+    period_start = models.DateField()
+    source_type = models.CharField(max_length=16, choices=JournalEntry.Source.choices)
+    debit_total = models.DecimalField(max_digits=24, decimal_places=4, default=0)
+    credit_total = models.DecimalField(max_digits=24, decimal_places=4, default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("company", "branch", "account", "period_start", "source_type"),
+                name="uq_acct_period_balance_scope",
+            ),
+            models.CheckConstraint(
+                condition=Q(debit_total__gte=0) & Q(credit_total__gte=0),
+                name="ck_acct_period_balance_nonnegative",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("company", "period_start", "branch", "account"),
+                name="acct_period_balance_lookup_idx",
+            ),
+        ]
+        verbose_name = "رصيد حساب مجمع شهري"
+        verbose_name_plural = "الأرصدة الحسابية المجمعة شهريًا"
