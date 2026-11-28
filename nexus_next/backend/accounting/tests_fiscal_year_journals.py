@@ -491,6 +491,8 @@ class AccountPeriodBalancePostingTests(APITestCase):
         self._post("ROLLUP-MAR", "2026-03-12", JournalEntry.Source.MANUAL)
         self._post("ROLLUP-APR", "2026-04-05", JournalEntry.Source.MANUAL)
         self._post("ROLLUP-CLOSING", "2026-12-31", JournalEntry.Source.CLOSING)
+        from accounting.models import AccountPeriodBalanceBuildState
+        AccountPeriodBalanceBuildState.objects.create(company=self.company, is_complete=True)
 
         response = self.client.get(
             f"/api/accounting/journal-entries/trial-balance/?company={self.company.pk}"
@@ -516,6 +518,31 @@ class AccountPeriodBalancePostingTests(APITestCase):
         )
         self.assertEqual(Decimal(str(full_year_debit["debit_total"])), Decimal("375.0000"))
 
+
+    def test_general_ledger_uses_verified_rollup_for_period_total_and_keeps_detail_pages(self):
+        from accounting.models import AccountPeriodBalanceBuildState
+        self._post("GL-FEB", "2026-02-10", JournalEntry.Source.MANUAL)
+        self._post("GL-MAR", "2026-03-12", JournalEntry.Source.MANUAL)
+        self._post("GL-APR", "2026-04-05", JournalEntry.Source.MANUAL)
+        AccountPeriodBalanceBuildState.objects.create(company=self.company, is_complete=True)
+        result = self.client.get(
+            f"/api/accounting/journal-entries/general-ledger/?company={self.company.pk}"
+            f"&account={self.debit_account.pk}&date_from=2026-02-01&date_to=2026-04-30&page=1&page_size=2"
+        )
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(len(result.data["rows"]), 2)
+        self.assertEqual(result.data["pagination"]["total_rows"], 3)
+        self.assertTrue(result.data["pagination"]["has_next"])
+        self.assertEqual(Decimal(str(result.data["closing_balance"])), Decimal("375.0000"))
+
+    def test_general_ledger_falls_back_to_direct_totals_until_rollup_is_verified(self):
+        self._post("GL-DIRECT-FEB", "2026-02-10", JournalEntry.Source.MANUAL)
+        result = self.client.get(
+            f"/api/accounting/journal-entries/general-ledger/?company={self.company.pk}"
+            f"&account={self.debit_account.pk}&date_from=2026-02-01&date_to=2026-02-28"
+        )
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(Decimal(str(result.data["closing_balance"])), Decimal("125.0000"))
 
     def test_reversal_is_accumulated_as_a_second_posted_entry(self):
         from accounting.models import AccountPeriodBalance
