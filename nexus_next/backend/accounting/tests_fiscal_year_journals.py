@@ -407,3 +407,86 @@ class AccountingReportPostgresProfileTests(APITestCase):
         self.assertIn("SET LOCAL WORK_MEM", sql)
         self.assertIn("SET LOCAL MAX_PARALLEL_WORKERS_PER_GATHER", sql)
         self.assertIn("SET LOCAL JIT", sql)
+
+
+class AccountPeriodBalancePostingTests(APITestCase):
+    def setUp(self):
+        from accounting.models import JournalLine
+        from companies.models import Branch, Company, Currency, FiscalYear
+
+        currency = Currency.objects.create(code="EGP", name_ar="جنيه مصري")
+        self.company = Company.objects.create(
+            code="ROLLUP-TEST", name_ar="اختبار التجميع", country="EG",
+            activity="commercial", base_currency=currency,
+        )
+        self.branch = Branch.objects.create(
+            company=self.company, code="MAIN", name_ar="الفرع الرئيسي"
+        )
+        self.year = FiscalYear.objects.create(
+            company=self.company, name="2026",
+            start_date="2026-01-01", end_date="2026-12-31",
+        )
+        self.debit_account = ChartOfAccount.objects.create(
+            company=self.company, code="1000", name_ar="نقدية", nature="asset",
+            is_group=False, allow_posting=True,
+        )
+        self.credit_account = ChartOfAccount.objects.create(
+            company=self.company, code="3000", name_ar="حقوق ملكية", nature="equity",
+            is_group=False, allow_posting=True,
+        )
+        self.JournalLine = JournalLine
+
+    def _post(self, number, date, source, reversal_of=None, reverse=False):
+        from accounting.services import post_journal
+
+        entry = JournalEntry.objects.create(
+            company=self.company, branch=self.branch, fiscal_year=self.year,
+            entry_number=number, entry_date=date, description=number,
+            source_type=source, reversal_of=reversal_of,
+        )
+        debit, credit = (
+            (self.credit_account, self.debit_account) if reverse
+            else (self.debit_account, self.credit_account)
+        )
+        self.JournalLine.objects.create(
+            entry=entry, account=debit, debit="125.0000", credit="0",
+        )
+        self.JournalLine.objects.create(
+            entry=entry, account=credit, debit="0", credit="125.0000",
+        )
+        return post_journal(entry.pk)
+
+    def test_posting_updates_monthly_rollup_and_keeps_closing_separate(self):
+        from accounting.models import AccountPeriodBalance
+
+        self._post("ROLLUP-MANUAL", "2026-03-12", JournalEntry.Source.MANUAL)
+        self._post("ROLLUP-CLOSING", "2026-03-31", JournalEntry.Source.CLOSING)
+        rows = AccountPeriodBalance.objects.filter(company=self.company)
+        self.assertEqual(rows.count(), 4)
+        self.assertEqual(
+            set(rows.values_list("source_type", flat=True)),
+            {JournalEntry.Source.MANUAL, JournalEntry.Source.CLOSING},
+        )
+        manual_debit = rows.get(
+            account=self.debit_account, source_type=JournalEntry.Source.MANUAL
+        )
+        self.assertEqual(manual_debit.period_start.isoformat(), "2026-03-01")
+        self.assertEqual(manual_debit.debit_total, Decimal("125.0000"))
+
+    def test_reversal_is_accumulated_as_a_second_posted_entry(self):
+        from accounting.models import AccountPeriodBalance
+
+        original = self._post("ROLLUP-ORIGINAL", "2026-04-10", JournalEntry.Source.MANUAL)
+        reversal = self._post(
+            "ROLLUP-REVERSAL", "2026-04-20", JournalEntry.Source.MANUAL,
+            reversal_of=original, reverse=True,
+        )
+        original.refresh_from_db()
+        self.assertEqual(original.status, JournalEntry.Status.REVERSED)
+        self.assertEqual(reversal.status, JournalEntry.Status.POSTED)
+        for account in (self.debit_account, self.credit_account):
+            row = AccountPeriodBalance.objects.get(
+                company=self.company, branch=self.branch, account=account,
+                period_start="2026-04-01", source_type=JournalEntry.Source.MANUAL,
+            )
+            self.assertEqual(row.debit_total, row.credit_total)
