@@ -281,10 +281,19 @@ def initialize_management_dashboard_schema(conn, activity):
         id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL DEFAULT 0)""")
     execute_compat(conn, "INSERT INTO management_dashboard_data_version(id,version) VALUES(1,0) ON CONFLICT(id) DO NOTHING")
     trigger_tables = ["journal_entries", "journal_lines", "accounts"]
-    # Forecast balances depend on open sales and supplier invoices as well as the GL.
-    # These tables are initialized before this schema in app.initialize_database().
-    trigger_tables.extend(table for table in ("sales_invoices", "supplier_bills")
-                          if table_exists(conn, table))
+    # Cached cash forecasts also depend on dated subledger movements and approved
+    # commitments. Invalidate on source mutations even when no GL entry is posted
+    # (for example, approving an employee grant or creating a cash commitment).
+    forecast_source_tables = (
+        "sales_invoices", "supplier_bills", "sales_credit_notes", "supplier_credit_notes",
+        "customer_receipts", "customer_receipt_batches", "customer_receipt_allocations",
+        "customer_advance_allocations", "customer_advance_reversals", "customer_refunds",
+        "supplier_payments", "supplier_payment_allocations",
+        "payroll_runs", "payroll_lines", "payroll_payments",
+        "employee_grants", "employee_grant_lines", "employee_grant_payments",
+        "cash_commitments", "cash_commitment_payments",
+    )
+    trigger_tables.extend(table for table in forecast_source_tables if table_exists(conn, table))
     if database_dialect(conn) == "postgresql":
         execute_compat(conn, """
             CREATE OR REPLACE FUNCTION nexus_bump_management_dashboard_version()
