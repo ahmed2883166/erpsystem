@@ -451,6 +451,16 @@ class FxSubledgerRevaluation(models.Model):
         return f"{invoice_number} - {self.revaluation_date}"
 
 
+class AccountPeriodBalanceBuildState(models.Model):
+    """Records whether monthly rollups cover a company's complete posted history."""
+
+    company = models.OneToOneField(
+        Company, on_delete=models.CASCADE, related_name="account_period_balance_build_state"
+    )
+    is_complete = models.BooleanField(default=False)
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+
 class AccountPeriodBalance(models.Model):
     """Atomic monthly account totals used by high-volume financial reports."""
 
