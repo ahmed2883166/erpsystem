@@ -447,11 +447,11 @@ class AccountPeriodBalancePostingTests(APITestCase):
         )
         self.JournalLine = JournalLine
 
-    def _post(self, number, date, source, reversal_of=None, reverse=False):
+    def _post(self, number, date, source, reversal_of=None, reverse=False, branch=None):
         from accounting.services import post_journal
 
         entry = JournalEntry.objects.create(
-            company=self.company, branch=self.branch, fiscal_year=self.year,
+            company=self.company, branch=branch or self.branch, fiscal_year=self.year,
             entry_number=number, entry_date=date, description=number,
             source_type=source, reversal_of=reversal_of,
         )
@@ -582,6 +582,101 @@ class AccountPeriodBalancePostingTests(APITestCase):
         state.refresh_from_db()
         self.assertTrue(state.is_complete)
         self.assertIsNotNone(state.verified_at)
+
+    def test_rollup_acceptance_matrix_matches_direct_reports_for_branch_boundaries_reversal_and_closing(self):
+        from accounting.models import AccountPeriodBalanceBuildState
+        from django.core.management import call_command
+
+        other_branch = Branch.objects.create(
+            company=self.company, code="BR-OTHER", name_ar="فرع الاختبار الآخر"
+        )
+        self._post("MATRIX-OPEN", "2026-01-01", JournalEntry.Source.OPENING)
+        self._post("MATRIX-BEFORE", "2026-02-10", JournalEntry.Source.MANUAL)
+        original = self._post("MATRIX-ORIGINAL", "2026-03-12", JournalEntry.Source.MANUAL)
+        self._post(
+            "MATRIX-REVERSAL", "2026-04-02", JournalEntry.Source.MANUAL,
+            reversal_of=original, reverse=True,
+        )
+        self._post("MATRIX-APRIL", "2026-04-05", JournalEntry.Source.MANUAL)
+        self._post("MATRIX-CLOSING", "2026-12-31", JournalEntry.Source.CLOSING)
+        self._post(
+            "MATRIX-OTHER-BRANCH", "2026-03-15", JournalEntry.Source.MANUAL,
+            branch=other_branch,
+        )
+
+        partial_tb_url = (
+            f"/api/accounting/journal-entries/trial-balance/?company={self.company.pk}"
+            f"&branch={self.branch.pk}&date_from=2026-02-15&date_to=2026-04-15"
+        )
+        direct_tb = self.client.get(partial_tb_url)
+        self.assertEqual(direct_tb.status_code, 200, direct_tb.data)
+
+        partial_gl_url = (
+            f"/api/accounting/journal-entries/general-ledger/?company={self.company.pk}"
+            f"&account={self.debit_account.pk}&branch={self.branch.pk}"
+            "&date_from=2026-02-15&date_to=2026-04-15&page=1&page_size=2"
+        )
+        direct_gl = self.client.get(partial_gl_url)
+        self.assertEqual(direct_gl.status_code, 200, direct_gl.data)
+
+        call_command("rebuild_account_period_balances", company=self.company.pk)
+        call_command("verify_account_period_balances", company=self.company.pk)
+        state = AccountPeriodBalanceBuildState.objects.get(company=self.company)
+        self.assertTrue(state.is_complete)
+
+        rollup_tb = self.client.get(partial_tb_url)
+        self.assertEqual(rollup_tb.status_code, 200, rollup_tb.data)
+        self.assertEqual(rollup_tb.data, direct_tb.data)
+
+        rollup_gl = self.client.get(partial_gl_url)
+        self.assertEqual(rollup_gl.status_code, 200, rollup_gl.data)
+        self.assertEqual(rollup_gl.data, direct_gl.data)
+        self.assertEqual(rollup_gl.data["pagination"]["total_rows"], 3)
+
+        # Closing journals remain excluded by default and are included only on request.
+        full_year_url = (
+            f"/api/accounting/journal-entries/trial-balance/?company={self.company.pk}"
+            f"&branch={self.branch.pk}&date_from=2026-01-01&date_to=2026-12-31"
+        )
+        direct_excluding_closing = self.client.get(full_year_url)
+        self.assertEqual(direct_excluding_closing.status_code, 200, direct_excluding_closing.data)
+        call_command("rebuild_account_period_balances", company=self.company.pk)
+        call_command("verify_account_period_balances", company=self.company.pk)
+        rollup_excluding_closing = self.client.get(full_year_url)
+        self.assertEqual(rollup_excluding_closing.data, direct_excluding_closing.data)
+
+        with_closing_url = full_year_url + "&include_closing=1"
+        direct_with_closing = self.client.get(with_closing_url)
+        self.assertEqual(direct_with_closing.status_code, 200, direct_with_closing.data)
+        rollup_with_closing = self.client.get(with_closing_url)
+        self.assertEqual(rollup_with_closing.status_code, 200, rollup_with_closing.data)
+        self.assertEqual(rollup_with_closing.data, direct_with_closing.data)
+
+    def test_posting_same_journal_twice_does_not_double_accumulate_rollup(self):
+        from accounting.models import AccountPeriodBalance
+        from accounting.services import post_journal
+        from django.core.exceptions import ValidationError
+
+        entry = JournalEntry.objects.create(
+            company=self.company, branch=self.branch, fiscal_year=self.year,
+            entry_number="ROLLUP-IDEMPOTENT", entry_date="2026-05-10",
+            description="اختبار منع تكرار الترحيل", source_type=JournalEntry.Source.MANUAL,
+        )
+        self.JournalLine.objects.create(
+            entry=entry, account=self.debit_account, debit="125.0000", credit="0",
+        )
+        self.JournalLine.objects.create(
+            entry=entry, account=self.credit_account, debit="0", credit="125.0000",
+        )
+        posted = post_journal(entry.pk)
+        self.assertEqual(posted.status, JournalEntry.Status.POSTED)
+        with self.assertRaises(ValidationError):
+            post_journal(entry.pk)
+        balance = AccountPeriodBalance.objects.get(
+            company=self.company, branch=self.branch, account=self.debit_account,
+            period_start="2026-05-01", source_type=JournalEntry.Source.MANUAL,
+        )
+        self.assertEqual(balance.debit_total, Decimal("125.0000"))
 
     def test_failed_rollup_verification_keeps_company_rollups_inactive(self):
         from django.core.management import call_command, CommandError
