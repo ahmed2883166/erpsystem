@@ -176,7 +176,7 @@ def _capitalize_nonrecoverable_stock_tax(invoice_line):
     allocations = defaultdict(lambda: {
         "inventory": Decimal("0"), "cogs": Decimal("0"), "loss": Decimal("0"),
     })
-    for bucket, amount in zip(buckets, rounded):
+    for bucket, amount in zip(buckets, rounded, strict=True):
         if amount < 0:
             raise ValidationError("نتج توزيع ضريبي سالب؛ أوقف الترحيل لمراجعة تكلفة المخزون.")
         allocations[bucket["branch_id"]][bucket["kind"]] += amount
@@ -1594,7 +1594,7 @@ def _allocate_landed_cost_to_stock(allocation):
     result = defaultdict(lambda: {
         "inventory": Decimal("0"), "cogs": Decimal("0"), "loss": Decimal("0"),
     })
-    for bucket, value in zip(buckets, rounded):
+    for bucket, value in zip(buckets, rounded, strict=True):
         result[bucket["branch"].pk][bucket["kind"]] += value
         if bucket["kind"] == "inventory" and value:
             balance = bucket["balance"]
