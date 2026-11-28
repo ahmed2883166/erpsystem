@@ -65,20 +65,8 @@ class Command(BaseCommand):
             if batch:
                 AccountPeriodBalance.objects.bulk_create(batch, batch_size=1000)
                 created += len(batch)
-            if company_id:
-                AccountPeriodBalanceBuildState.objects.update_or_create(
-                    company_id=company_id,
-                    defaults={"is_complete": True, "verified_at": timezone.now()},
-                )
-            else:
-                from companies.models import Company
-                for company in Company.objects.iterator(chunk_size=500):
-                    AccountPeriodBalanceBuildState.objects.update_or_create(
-                        company=company,
-                        defaults={"is_complete": True, "verified_at": timezone.now()},
-                    )
         self.stdout.write(self.style.SUCCESS(
-            f"Rebuilt {created} monthly balance rows; removed {deleted} previous rows."
+            f"Rebuilt {created} monthly balance rows; removed {deleted} previous rows. Run verify_account_period_balances before reports use rollups."
         ))
 
 
