@@ -184,6 +184,18 @@ Never expose ports 8000 or 5432 to employee devices.
     Where-Object { $_.Extension -in @(".pyc", ".pyo") } |
     Remove-Item -Force
 
+  if (-not (Test-Path (Join-Path $Stage "backend/manage.py")) -or
+      -not (Test-Path (Join-Path $Stage "frontend/dist/index.html"))) {
+    throw "The portable package is missing the Admrail ERP v2 backend or built frontend."
+  }
+  foreach ($LegacyEntryPoint in @("app.py", "run_local.bat", "setup_windows.bat", "requirements.txt")) {
+    if (Test-Path (Join-Path $Stage $LegacyEntryPoint)) {
+      throw "Legacy Flask entry point leaked into the Admrail ERP v2 package: $LegacyEntryPoint"
+    }
+  }
+  if (Test-Path (Join-Path $Stage "data")) {
+    throw "Legacy application data directory must never be included in the Admrail ERP v2 package."
+  }
   foreach ($Name in @("runtime/python.exe", "backend/manage.py", "frontend/dist/index.html", "initialize-admrail.cmd", "Setup-Admrail.cmd", "Remove-Old-Admrail-Database.cmd", "Admrail-Database-Manager.cmd", "Admrail-Control-Center.ps1", "Admrail-Control-Center.cmd", "Admrail-Owner-Toolkit/Admrail-Owner-Toolkit.ps1", "Admrail-Owner-Toolkit/Start-Owner-Toolkit.cmd", "Admrail-Owner-Toolkit/README.md", "DATABASE-MANAGER-AR.md", "Remove-Old-Admrail-Database.ps1", "scripts/Admrail-Database-Manager.ps1", "setup-admrail.ps1", "run-admrail.cmd", "run-admrail-lan.cmd", "run-admrail-lan.ps1", "configure-admrail-lan.ps1", "Configure-Admrail-LAN.cmd", "PORTABLE-README.txt")) {
     if (-not (Test-Path (Join-Path $Stage $Name))) { throw "Portable package is missing required item: $Name" }
   }
