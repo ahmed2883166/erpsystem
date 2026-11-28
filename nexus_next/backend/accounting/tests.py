@@ -1573,6 +1573,32 @@ class FinancialStatementsApiTests(TestCase):
         client = APIClient()
         client.force_authenticate(user=user)
 
+        # Diagnostic regression guards: distinguish branch authorization and
+        # posted source data from the balance-sheet aggregation itself.
+        from companies.access import accessible_branches
+        from django.db.models import Sum
+
+        visible_branch_ids = set(
+            accessible_branches(user, company.pk).values_list("pk", flat=True)
+        )
+        self.assertSetEqual(
+            visible_branch_ids, {snapshot_branch.pk, carry_branch.pk},
+            "The balance-sheet reader must see both branches before aggregation.",
+        )
+        prior_entry.refresh_from_db()
+        self.assertEqual(prior_entry.status, JournalEntry.Status.POSTED)
+        carry_cash = JournalLine.objects.filter(
+            entry__company_id=company.pk,
+            entry__branch_id=carry_branch.pk,
+            entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
+            entry__entry_date__lte=date(2026, 1, 31),
+            account_id=cash.pk,
+        ).aggregate(debit=Sum("debit"))["debit"]
+        self.assertEqual(
+            carry_cash, Decimal("75.0000"),
+            "The prior-year CARRY branch journal must exist as posted ledger data.",
+        )
+
         result = client.get(
             f"/api/accounting/journal-entries/balance-sheet/?company={company.pk}&as_of=2026-01-31"
         )
