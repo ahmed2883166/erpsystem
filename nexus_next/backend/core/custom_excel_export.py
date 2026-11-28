@@ -162,7 +162,8 @@ def _queryset_for(resource, company_id, user):
 
 
 def _excel_value(value):
-    if isinstance(value, str) and value.lstrip():
+    # Escape only formula-like text; ordinary names and codes must remain unchanged.
+    if isinstance(value, str) and value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
         return "'" + value
     return value
 
