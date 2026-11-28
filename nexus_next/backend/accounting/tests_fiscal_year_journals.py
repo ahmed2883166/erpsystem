@@ -415,7 +415,6 @@ class AccountingReportPostgresProfileTests(APITestCase):
 
 class AccountPeriodBalancePostingTests(APITestCase):
     def setUp(self):
-        from django.contrib.auth import get_user_model
         from accounting.models import JournalLine
         from companies.models import Branch, Company, Currency, FiscalYear
 
