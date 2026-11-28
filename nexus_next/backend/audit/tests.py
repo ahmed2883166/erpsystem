@@ -1,5 +1,7 @@
 import json
 
+from django.conf import settings
+
 from django.contrib.auth import get_user_model
 from django.contrib.admin.models import ADDITION, CHANGE, DELETION, LogEntry
 from django.contrib.auth.signals import user_logged_in, user_logged_out, user_login_failed
@@ -343,3 +345,9 @@ class AuthenticationAndAdminAuditSignalTests(TestCase):
                 self.assertTrue(event.succeeded)
                 self.assertEqual(event.metadata["event"], "admin_change")
 
+
+
+class SessionCookieSecuritySettingsTests(TestCase):
+    def test_sessions_have_eight_hour_limit_and_expire_when_browser_closes(self):
+        self.assertEqual(settings.SESSION_COOKIE_AGE, 8 * 60 * 60)
+        self.assertTrue(settings.SESSION_EXPIRE_AT_BROWSER_CLOSE)
