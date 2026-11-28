@@ -1,8 +1,9 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 from django.db import connection
+from django.test import TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 
 from companies.models import Branch, Company, CompanyMembership, Currency, FiscalYear
@@ -413,7 +414,7 @@ class AccountingReportPostgresProfileTests(APITestCase):
         self.assertIn("SET LOCAL JIT", sql)
 
 
-class AccountPeriodBalancePostingTests(APITestCase):
+class AccountPeriodBalancePostingTests(TransactionTestCase):
     def setUp(self):
         from accounting.models import JournalLine
         from companies.models import Branch, Company, Currency, FiscalYear
@@ -436,6 +437,7 @@ class AccountPeriodBalancePostingTests(APITestCase):
         CompanyMembership.objects.create(
             user=self.admin, company=self.company, role="admin", all_branches=True,
         )
+        self.client = APIClient()
         self.client.force_authenticate(self.admin)
         self.debit_account = ChartOfAccount.objects.create(
             company=self.company, code="1000", name_ar="نقدية", nature="asset",
