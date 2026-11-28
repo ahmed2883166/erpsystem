@@ -9,7 +9,7 @@ From the `nexus_next` directory, run:
 ```
 The helper requires an already installed and running PostgreSQL 16 Windows service, installs backend/frontend dependencies, applies pending migrations, seeds reference currencies, and starts both development servers. It does not install or start Docker, create a PostgreSQL role/database, reset data, or connect to the legacy SQLite database.
 
-The connection is read from `backend/.env`. Keep that file private and never commit it. The application servers bind to `127.0.0.1` by default.
+The connection is read from `backend/.env`. On first local setup, `start-local.ps1` creates this file from `.env.example` when needed and generates a unique random `DJANGO_SECRET_KEY` on the machine; you only need to configure the PostgreSQL connection values. Keep `.env` private and never commit it. The application servers bind to `127.0.0.1` by default.
 
 If no administrator exists, the startup helper opens a separate PowerShell window and runs the administrator creation prompt.
 
