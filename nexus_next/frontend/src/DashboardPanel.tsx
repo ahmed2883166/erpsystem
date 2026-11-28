@@ -107,17 +107,17 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
   }, [companyId]);
 
   const filtersMatch = appliedFilters?.from === from && appliedFilters?.to === to && appliedFilters?.branchId === branchId;
-  const cards: { label: string; value?: string | number | null; previous?: string | number | null; tone: string; note?: string; action: () => void }[] = [
-    { label: "إيرادات الفترة", value: income?.revenue_total, previous: priorIncome?.revenue_total, tone: "blue", action: () => onNavigate("reports") },
-    { label: "مجمل الربح", value: income?.gross_profit, previous: priorIncome?.gross_profit, tone: "green", action: () => onNavigate("reports") },
-    { label: "صافي الربح", value: income?.net_profit, previous: priorIncome?.net_profit, tone: "violet", action: () => onNavigate("reports") },
-    { label: "مصروفات الفترة", value: income?.expenses_total, previous: priorIncome?.expenses_total, tone: "orange", action: () => onNavigate("reports") },
-    { label: "النقدية والبنوك", value: liquidity?.total_base_balance, tone: "cyan", note: "الرصيد الدفتري حتى تاريخ نهاية الفترة", action: () => onNavigate("treasury") },
-    { label: "قيمة المخزون الحالية", value: inventory?.stock_value, tone: "green", note: inventory ? (inventory.is_reconciled ? "متطابق مع حساب المخزون" : "فرق يحتاج مراجعة") : "غير متاح", action: () => onNavigate("inventory") },
-    { label: "إجمالي الأصول", value: balance?.total_assets, tone: "cyan", action: () => onNavigate("reports") },
-    { label: "الالتزامات", value: balance?.total_liabilities, tone: "rose", action: () => onNavigate("reports") },
-    { label: "مديونية العملاء", value: customers?.totals.total_due, tone: "violet", action: () => onNavigate("sales-workflow") },
-    { label: "مستحقات الموردين", value: suppliers?.totals.total_due, tone: "orange", action: () => onNavigate("purchasing") },
+  const cards: { label: string; value?: string | number | null; previous?: string | number | null; note?: string; action: () => void }[] = [
+    { label: "إيرادات الفترة", value: income?.revenue_total, previous: priorIncome?.revenue_total, action: () => onNavigate("reports") },
+    { label: "مجمل الربح", value: income?.gross_profit, previous: priorIncome?.gross_profit, action: () => onNavigate("reports") },
+    { label: "صافي الربح", value: income?.net_profit, previous: priorIncome?.net_profit, action: () => onNavigate("reports") },
+    { label: "مصروفات الفترة", value: income?.expenses_total, previous: priorIncome?.expenses_total, action: () => onNavigate("reports") },
+    { label: "النقدية والبنوك", value: liquidity?.total_base_balance, note: "الرصيد الدفتري حتى تاريخ نهاية الفترة", action: () => onNavigate("treasury") },
+    { label: "قيمة المخزون الحالية", value: inventory?.stock_value, note: inventory ? (inventory.is_reconciled ? "متطابق مع حساب المخزون" : `فرق المطابقة: ${money(inventory.difference, currency)}`) : "غير متاح", action: () => onNavigate("inventory") },
+    { label: "إجمالي الأصول", value: balance?.total_assets, action: () => onNavigate("reports") },
+    { label: "الالتزامات", value: balance?.total_liabilities, action: () => onNavigate("reports") },
+    { label: "مديونية العملاء", value: customers?.totals.total_due, action: () => onNavigate("sales-workflow") },
+    { label: "مستحقات الموردين", value: suppliers?.totals.total_due, action: () => onNavigate("purchasing") },
   ];
   const changePercent = (current?: string | number | null, previous?: string | number | null) => {
     if (current === undefined || current === null || previous === undefined || previous === null || Number(previous) === 0) return "—";
