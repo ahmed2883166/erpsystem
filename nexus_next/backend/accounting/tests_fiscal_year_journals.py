@@ -638,16 +638,20 @@ class AccountPeriodBalancePostingTests(APITestCase):
             f"/api/accounting/journal-entries/trial-balance/?company={self.company.pk}"
             f"&branch={self.branch.pk}&date_from=2026-01-01&date_to=2026-12-31"
         )
+        AccountPeriodBalanceBuildState.objects.filter(company=self.company).update(
+            is_complete=False, verified_at=None
+        )
         direct_excluding_closing = self.client.get(full_year_url)
         self.assertEqual(direct_excluding_closing.status_code, 200, direct_excluding_closing.data)
-        call_command("rebuild_account_period_balances", company=self.company.pk)
-        call_command("verify_account_period_balances", company=self.company.pk)
-        rollup_excluding_closing = self.client.get(full_year_url)
-        self.assertEqual(rollup_excluding_closing.data, direct_excluding_closing.data)
 
         with_closing_url = full_year_url + "&include_closing=1"
         direct_with_closing = self.client.get(with_closing_url)
         self.assertEqual(direct_with_closing.status_code, 200, direct_with_closing.data)
+
+        call_command("rebuild_account_period_balances", company=self.company.pk)
+        call_command("verify_account_period_balances", company=self.company.pk)
+        rollup_excluding_closing = self.client.get(full_year_url)
+        self.assertEqual(rollup_excluding_closing.data, direct_excluding_closing.data)
         rollup_with_closing = self.client.get(with_closing_url)
         self.assertEqual(rollup_with_closing.status_code, 200, rollup_with_closing.data)
         self.assertEqual(rollup_with_closing.data, direct_with_closing.data)
