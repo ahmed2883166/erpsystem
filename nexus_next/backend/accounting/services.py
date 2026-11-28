@@ -37,6 +37,8 @@ def _accumulate_journal_period_balances(entry: JournalEntry) -> None:
     )
     period_start = entry.entry_date.replace(day=1)
     table = connection.ops.quote_name(AccountPeriodBalance._meta.db_table)
+    debit_target = f"{table}.debit_total" if connection.vendor == "postgresql" else "debit_total"
+    credit_target = f"{table}.credit_total" if connection.vendor == "postgresql" else "credit_total"
     with connection.cursor() as cursor:
         for row in grouped.iterator(chunk_size=500):
             cursor.execute(
@@ -47,8 +49,8 @@ def _accumulate_journal_period_balances(entry: JournalEntry) -> None:
                 VALUES (%s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
                 ON CONFLICT (company_id, branch_id, account_id, period_start, source_type)
                 DO UPDATE SET
-                    debit_total = debit_total + EXCLUDED.debit_total,
-                    credit_total = credit_total + EXCLUDED.credit_total,
+                    debit_total = {debit_target} + EXCLUDED.debit_total,
+                    credit_total = {credit_target} + EXCLUDED.credit_total,
                     updated_at = CURRENT_TIMESTAMP
                 """,
                 [
