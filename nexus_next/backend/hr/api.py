@@ -126,7 +126,7 @@ class JobPositionViewSet(CompanyScopedViewSet):
 
 
 class EmployeeViewSet(CompanyScopedViewSet):
-    queryset = Employee.objects.select_related("company", "branch", "department", "position", "currency").all()
+    queryset = Employee.objects.select_related("company", "branch", "department", "position", "currency", "manager__user").all()
     serializer_class = EmployeeSerializer
     filterset_fields = ("company", "branch", "department", "position", "status", "contract_type")
     search_fields = ("code", "full_name_ar", "full_name_en", "phone")
