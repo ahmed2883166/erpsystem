@@ -4528,6 +4528,24 @@ class SupplierReturnTransactionBoundaryTests(TransactionTestCase):
         self.assertEqual(report.data["totals"]["purchase_net"], "220.0000")
         self.assertEqual(report.data["totals"]["net_purchases"], "220.0000")
         self.assertEqual(report.data["totals"]["tax_amount"], "28.0000")
+
+        # A foreign-country tax code is excluded from tax analysis without
+        # changing the invoice's net purchase value.
+        foreign_tax_code = TaxCode.objects.create(
+            company=self.company, country="SA", code="SA-FOREIGN-ANALYSIS",
+            name_ar="كود سعودي لاختبار العزل", category=TaxCode.Category.STANDARD,
+            rate=Decimal("15"), effective_from=date(2020, 7, 1),
+        )
+        PurchaseInvoiceLine.objects.filter(invoice_id=inventory_invoice.data["id"]).update(
+            tax_code=foreign_tax_code,
+        )
+        isolated_report = self.client.get(
+            f"/api/purchasing/invoices/analysis-report/?company={self.company.pk}",
+        )
+        self.assertEqual(isolated_report.status_code, 200, isolated_report.data)
+        self.assertEqual(isolated_report.data["totals"]["purchase_net"], "220.0000")
+        self.assertEqual(isolated_report.data["totals"]["tax_amount"], "0.0000")
+
         self.assertEqual(
             {row["kind"] for row in report.data["rows"]},
             {"inventory", "direct_expense"},
