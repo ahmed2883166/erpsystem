@@ -77,6 +77,9 @@ if ($CreatedEnvironmentFile) {
   }
 }
 $EnvironmentText = Get-Content -LiteralPath $EnvFile -Raw
+$ProtectSecretFile = Join-Path $Root "scripts\Protect-Admrail-SecretFile.ps1"
+if (-not (Test-Path -LiteralPath $ProtectSecretFile)) { throw "Secret-file protection script is missing." }
+& $ProtectSecretFile -Path $EnvFile
 
 # Fail closed: production must be served behind a trusted HTTPS-terminating proxy.
 $ProductionEnv = @{}
