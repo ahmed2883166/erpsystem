@@ -1,9 +1,9 @@
 import json
 
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
-from companies.models import PlatformOwner
+from companies.models import Company, CompanyMembership, Currency, PlatformOwner
 
 class HealthEndpointTests(TestCase):
     def test_health_reports_database_connection(self):
@@ -134,3 +134,106 @@ class PlatformOwnerSessionTests(TestCase):
         response = self.client.get("/admin/")
         self.assertEqual(response.status_code, 302)
         self.assertIn("/admin/login/", response.url)
+
+
+
+class TotpLoginSecurityTests(TestCase):
+    MFA_KEY = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
+
+    def setUp(self):
+        self.settings_override = override_settings(MFA_ENCRYPTION_KEY=self.MFA_KEY)
+        self.settings_override.enable()
+        self.addCleanup(self.settings_override.disable)
+        self.user = get_user_model().objects.create_user(
+            username="mfa-accountant", password="strong-mfa-password",
+        )
+        currency = Currency.objects.create(code="EGP", name_ar="جنيه")
+        company = Company.objects.create(
+            code="MFA-CO", name_ar="شركة اختبار MFA", country="EG",
+            activity="commercial", base_currency=currency,
+        )
+        CompanyMembership.objects.create(
+            user=self.user, company=company,
+            role=CompanyMembership.Role.ACCOUNTANT,
+        )
+
+    def _login(self):
+        return self.client.post(
+            "/api/auth/login/",
+            data=json.dumps({"username": self.user.username, "password": "strong-mfa-password"}),
+            content_type="application/json",
+        )
+
+    @staticmethod
+    def _code(secret, counter):
+        import base64
+        import hashlib
+        import hmac
+        import struct
+        key = base64.b32decode(secret + "=" * ((8 - len(secret) % 8) % 8))
+        digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+        offset = digest[-1] & 0x0F
+        number = (struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1_000_000
+        return f"{number:06d}"
+
+    def test_accountant_password_alone_never_creates_authenticated_session(self):
+        response = self._login()
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()["mfa_required"])
+        self.assertTrue(response.json()["enrollment_required"])
+        self.assertFalse(self.client.get("/api/auth/session/").json()["authenticated"])
+
+    def test_first_enrollment_requires_valid_totp_before_session_is_created(self):
+        import time
+        challenge = self._login().json()
+        secret = challenge["secret"]
+        counter = int(time.time() // 30)
+        valid_token = self._code(secret, counter)
+        invalid_token = "000000" if valid_token != "000000" else "000001"
+        invalid = self.client.post(
+            "/api/auth/mfa/verify/", data=json.dumps({"token": invalid_token}),
+            content_type="application/json",
+        )
+        self.assertEqual(invalid.status_code, 401)
+        verified = self.client.post(
+            "/api/auth/mfa/verify/", data=json.dumps({"token": valid_token}),
+            content_type="application/json",
+        )
+        self.assertEqual(verified.status_code, 200, verified.content)
+        self.assertTrue(verified.json()["authenticated"])
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.totp_enabled)
+        self.assertTrue(self.user.totp_secret_encrypted)
+        self.assertFalse(self.user.totp_pending_secret_encrypted)
+
+    def test_enabled_totp_rejects_replayed_code(self):
+        import time
+        from core.mfa import encrypt_totp_secret
+        secret = "JBSWY3DPEHPK3PXP"
+        counter = int(time.time() // 30)
+        self.user.totp_secret_encrypted = encrypt_totp_secret(secret)
+        self.user.totp_enabled = True
+        self.user.totp_last_counter = counter - 1
+        self.user.save(update_fields=["totp_secret_encrypted", "totp_enabled", "totp_last_counter"])
+        first = self._login()
+        self.assertTrue(first.json()["mfa_required"])
+        token = self._code(secret, counter)
+        accepted = self.client.post(
+            "/api/auth/mfa/verify/", data=json.dumps({"token": token}),
+            content_type="application/json",
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.content)
+        self.client.post("/api/auth/logout/", data="{}", content_type="application/json")
+        second = self._login()
+        self.assertTrue(second.json()["mfa_required"])
+        replayed = self.client.post(
+            "/api/auth/mfa/verify/", data=json.dumps({"token": token}),
+            content_type="application/json",
+        )
+        self.assertEqual(replayed.status_code, 401)
+
+    def test_viewer_does_not_require_totp(self):
+        self.user.company_memberships.update(role=CompanyMembership.Role.VIEWER)
+        response = self._login()
+        self.assertTrue(response.json()["authenticated"])
+        self.assertNotIn("mfa_required", response.json())
