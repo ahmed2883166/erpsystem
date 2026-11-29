@@ -612,6 +612,45 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
         self.assertEqual(rollup_trial.data, direct_trial.data)
 
 
+    def test_general_ledger_pagination_keeps_opening_balance_across_rollup_pages(self):
+        from django.core.management import call_command
+        from accounting.models import AccountPeriodBalanceBuildState
+
+        self._post("GL-OPEN-PAGE", "2026-01-01", JournalEntry.Source.OPENING)
+        self._post("GL-FEB-PAGE", "2026-02-10", JournalEntry.Source.MANUAL)
+        self._post("GL-MAR-PAGE", "2026-03-12", JournalEntry.Source.MANUAL)
+
+        ledger_url = (
+            f"/api/accounting/journal-entries/general-ledger/?company={self.company.pk}"
+            f"&account={self.debit_account.pk}&date_from=2026-02-01&date_to=2026-03-31"
+            "&page_size=1"
+        )
+        direct_pages = []
+        for page in (1, 2):
+            result = self.client.get(f"{ledger_url}&page={page}")
+            self.assertEqual(result.status_code, 200, result.data)
+            direct_pages.append(result.data)
+
+        self.assertEqual(direct_pages[0]["opening_balance"], Decimal("125.0000"))
+        self.assertEqual(direct_pages[0]["rows"][0]["running_balance"], Decimal("250.0000"))
+        self.assertEqual(direct_pages[1]["rows"][0]["running_balance"], Decimal("375.0000"))
+        self.assertEqual(direct_pages[1]["closing_balance"], Decimal("375.0000"))
+
+        call_command("rebuild_account_period_balances", company=self.company.pk, verbosity=0)
+        call_command("verify_account_period_balances", company=self.company.pk, verbosity=0)
+        self.assertTrue(
+            AccountPeriodBalanceBuildState.objects.get(company=self.company).is_complete
+        )
+
+        rollup_pages = []
+        for page in (1, 2):
+            result = self.client.get(f"{ledger_url}&page={page}")
+            self.assertEqual(result.status_code, 200, result.data)
+            rollup_pages.append(result.data)
+
+        self.assertEqual(rollup_pages, direct_pages)
+
+
     def test_general_ledger_excludes_closing_entries_by_default_with_verified_rollups(self):
         from accounting.models import AccountPeriodBalanceBuildState
 
