@@ -101,15 +101,44 @@ def main():
         raise SystemExit("Benchmark fiscal year, branch, or posting accounts are missing.")
     suffix = str(int(time.time()))
     user_records = []
+    authenticated_clients = {}
     atexit.register(deactivate_benchmark_users, user_records)
     for index in range(max(COUNTS)):
         username = f"posting-load-{suffix}-{index + 1:02d}"
         user = User.objects.create_user(username=username, password=PASSWORD)
         user_records.append(username)
+
+        # Authenticate once before assigning a protected company role. After the
+        # accountant membership is added, a fresh login correctly requires MFA.
+        # Keep this authenticated session and reuse it for every concurrency stage.
+        opener, jar = client()
+        status_code, _, _, error = call_once(opener, BASE + "/api/csrf/")
+        csrf = next((cookie.value for cookie in jar if cookie.name == "csrftoken"), None)
+        if status_code != 200 or not csrf:
+            raise RuntimeError(f"{username}: CSRF setup failed: HTTP {status_code}; {error or ''}")
+        headers = {
+            "Content-Type": "application/json",
+            "X-CSRFToken": csrf,
+            "Referer": BASE + "/",
+        }
+        status_code, _, body, error = call_once(
+            opener, BASE + "/api/auth/login/", "POST",
+            {"username": username, "password": PASSWORD}, headers,
+        )
+        if status_code != 200:
+            raise RuntimeError(
+                f"{username}: login failed: HTTP {status_code}; "
+                f"{error or body[:300].decode('utf-8', 'replace')}"
+            )
+        csrf = next((cookie.value for cookie in jar if cookie.name == "csrftoken"), None)
+        if not csrf:
+            raise RuntimeError(f"{username}: CSRF cookie missing after login.")
+        headers["X-CSRFToken"] = csrf
         CompanyMembership.objects.create(
             user=user, company=company, role=CompanyMembership.Role.ACCOUNTANT,
             all_branches=True,
         )
+        authenticated_clients[username] = (opener, headers)
 
     report = {
         "company_id": company.pk,
@@ -130,31 +159,9 @@ def main():
                 stage_errors.append(item)
 
         def worker(username, stage_barrier=barrier, stage_lock=lock, stage_create_samples=create_samples, stage_post_samples=post_samples, stage_prefix=prefix):
-            opener, jar = client()
+            opener, headers = authenticated_clients[username]
             drafts = []
             try:
-                status_code, _, _, error = call_once(opener, BASE + "/api/csrf/")
-                csrf = next((cookie.value for cookie in jar if cookie.name == "csrftoken"), None)
-                if status_code != 200 or not csrf:
-                    raise RuntimeError(f"CSRF setup failed: HTTP {status_code}; {error or ''}")
-                headers = {
-                    "Content-Type": "application/json",
-                    "X-CSRFToken": csrf,
-                    "Referer": BASE + "/",
-                }
-                status_code, _, body, error = call_once(
-                    opener, BASE + "/api/auth/login/", "POST",
-                    {"username": username, "password": PASSWORD}, headers,
-                )
-                if status_code != 200:
-                    raise RuntimeError(f"Login failed: HTTP {status_code}; {error or body[:300].decode('utf-8', 'replace')}")
-                # Django rotates the CSRF secret during login. Refresh the header
-                # from the cookie jar before authenticated write requests.
-                csrf = next((cookie.value for cookie in jar if cookie.name == "csrftoken"), None)
-                if not csrf:
-                    raise RuntimeError("CSRF cookie missing after successful login.")
-                headers["X-CSRFToken"] = csrf
-
                 for iteration in range(ENTRIES_PER_USER):
                     entry_number = f"{stage_prefix}{username.rsplit('-', 1)[-1]}-{iteration + 1:02d}"
                     payload = {
