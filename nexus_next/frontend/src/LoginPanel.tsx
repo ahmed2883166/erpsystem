@@ -1,5 +1,5 @@
 /*
- * شاشة دخول Admrail ERP v2: كلمة المرور ثم رمز TOTP للحسابات المحمية.
+ * شاشة دخول Admrail ERP v2: كلمة المرور ثم TOTP أو كود استرداد للحسابات المحمية.
  */
 import { useState, type FormEvent } from "react";
 import { authApi } from "./api";
@@ -10,11 +10,23 @@ export default function LoginPanel({ onLogin }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [token, setToken] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
   const [mfaStep, setMfaStep] = useState(false);
   const [enrollment, setEnrollment] = useState(false);
   const [secret, setSecret] = useState("");
+  const [qrDataUri, setQrDataUri] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [savedRecoveryCodes, setSavedRecoveryCodes] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const finishLogin = () => {
+    setPassword("");
+    setToken("");
+    setRecoveryCode("");
+    onLogin();
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -27,17 +39,23 @@ export default function LoginPanel({ onLogin }: Props) {
           setMfaStep(true);
           setEnrollment(Boolean(result.enrollment_required));
           setSecret(result.secret || "");
+          setQrDataUri(result.qr_data_uri || "");
           setPassword("");
           return;
         }
         if (!result.authenticated) throw new Error("تعذر إنشاء جلسة الدخول.");
       } else {
-        const result = await authApi.verifyMfa(token.trim());
+        const result = await authApi.verifyMfa(
+          useRecovery ? "" : token.trim(),
+          useRecovery ? recoveryCode.trim() : "",
+        );
         if (!result.authenticated) throw new Error("تعذر إكمال التحقق بخطوتين.");
+        if (result.recovery_codes?.length) {
+          setRecoveryCodes(result.recovery_codes);
+          return;
+        }
       }
-      setPassword("");
-      setToken("");
-      onLogin();
+      finishLogin();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "تعذر تسجيل الدخول.");
     } finally {
@@ -49,9 +67,56 @@ export default function LoginPanel({ onLogin }: Props) {
     setMfaStep(false);
     setEnrollment(false);
     setSecret("");
+    setQrDataUri("");
     setToken("");
+    setRecoveryCode("");
+    setUseRecovery(false);
     setError("");
   };
+
+  const copyRecoveryCodes = async () => {
+    try {
+      await navigator.clipboard.writeText(recoveryCodes.join("\n"));
+      setSavedRecoveryCodes(true);
+      setError("");
+    } catch {
+      setError("تعذر النسخ تلقائيًا؛ حدّد الأكواد وانسخها يدويًا.");
+    }
+  };
+
+  if (recoveryCodes.length > 0) {
+    return (
+      <main className="auth-screen" dir="rtl">
+        <section className="auth-card">
+          <div className="auth-brand-mark">N</div>
+          <p className="auth-eyebrow">Admrail ERP v2</p>
+          <h1>أكواد الاسترداد الاحتياطية</h1>
+          <p className="auth-description">
+            تم تفعيل التحقق بخطوتين. كل كود يُستخدم مرة واحدة فقط عند فقد الهاتف أو تعذر تطبيق المصادقة.
+          </p>
+          <div className="auth-description" role="alert">
+            <strong>احفظ الأكواد الآن — لن تظهر مرة أخرى.</strong>
+            <div dir="ltr" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 12 }}>
+              {recoveryCodes.map((code) => <code key={code}>{code}</code>)}
+            </div>
+          </div>
+          <button className="auth-submit" type="button" onClick={copyRecoveryCodes}>
+            نسخ الأكواد
+          </button>
+          <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input type="checkbox" checked={savedRecoveryCodes}
+              onChange={(event) => setSavedRecoveryCodes(event.target.checked)} />
+            حفظت الأكواد في مكان آمن
+          </label>
+          <button className="primary-button auth-submit" type="button"
+            disabled={!savedRecoveryCodes} onClick={finishLogin}>
+            متابعة إلى النظام
+          </button>
+          {error && <div className="error-banner" role="alert">{error}</div>}
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="auth-screen" dir="rtl">
@@ -75,29 +140,60 @@ export default function LoginPanel({ onLogin }: Props) {
           </>
         ) : (
           <>
-            <p className="auth-description">
-              {enrollment
-                ? "أضف المفتاح التالي يدويًا في تطبيق مصادقة يدعم TOTP، ثم أدخل الرمز المكوّن من 6 أرقام."
-                : "أدخل رمز التحقق المكوّن من 6 أرقام من تطبيق المصادقة."}
-            </p>
-            {enrollment && (
-              <div className="auth-description" role="note">
-                <strong>مفتاح الإعداد السري:</strong>
-                <code dir="ltr" style={{ display: "block", overflowWrap: "anywhere", marginTop: 8 }}>{secret}</code>
-                <small>احتفظ بالمفتاح في مكان آمن ولا تشاركه مع أي شخص.</small>
-              </div>
+            {enrollment ? (
+              <>
+                <p className="auth-description">
+                  امسح رمز QR بتطبيق المصادقة، أو أدخل المفتاح يدويًا إذا كان الهاتف بلا كاميرا. لا يحتاج الإعداد إلى إنترنت.
+                </p>
+                {qrDataUri && (
+                  <div style={{ textAlign: "center", padding: 12 }}>
+                    <img src={qrDataUri} alt="رمز QR لإعداد المصادقة" width="190" height="190" />
+                  </div>
+                )}
+                <div className="auth-description" role="note">
+                  <strong>مفتاح الإعداد اليدوي:</strong>
+                  <code dir="ltr" style={{ display: "block", overflowWrap: "anywhere", marginTop: 8 }}>{secret}</code>
+                  <small>في Google Authenticator اختر إضافة رمز ثم إدخال مفتاح إعداد. لا تشارك هذا المفتاح.</small>
+                </div>
+              </>
+            ) : (
+              <p className="auth-description">
+                {useRecovery
+                  ? "أدخل كود استرداد احتياطيًا لم تستخدمه من قبل."
+                  : "أدخل رمز التحقق المكوّن من 6 أرقام من تطبيق المصادقة."}
+              </p>
             )}
-            <label>
-              رمز التحقق
-              <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}"
-                maxLength={6} required value={token}
-                onChange={(event) => setToken(event.target.value.replace(/\D/g, ""))} disabled={busy} />
-            </label>
+            {useRecovery ? (
+              <label>
+                كود الاسترداد
+                <input dir="ltr" autoComplete="off" required value={recoveryCode}
+                  onChange={(event) => setRecoveryCode(event.target.value.toUpperCase().replace(/[^A-F0-9]/g, ""))}
+                  maxLength={10} disabled={busy} />
+              </label>
+            ) : (
+              <label>
+                رمز التحقق
+                <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}"
+                  maxLength={6} required value={token}
+                  onChange={(event) => setToken(event.target.value.replace(/\D/g, ""))} disabled={busy} />
+              </label>
+            )}
+            {!enrollment && (
+              <button type="button" className="auth-submit" onClick={() => {
+                setUseRecovery((value) => !value);
+                setToken("");
+                setRecoveryCode("");
+                setError("");
+              }} disabled={busy}>
+                {useRecovery ? "استخدام تطبيق المصادقة" : "استخدام كود استرداد بدل الهاتف"}
+              </button>
+            )}
           </>
         )}
         {error && <div className="error-banner" role="alert">{error}</div>}
         <button className="primary-button auth-submit" type="submit"
-          disabled={busy || (!mfaStep && (!username || !password)) || (mfaStep && token.length !== 6)}>
+          disabled={busy || (!mfaStep && (!username || !password)) ||
+            (mfaStep && (useRecovery ? recoveryCode.length !== 10 : token.length !== 6))}>
           {busy ? "جارٍ التحقق…" : mfaStep ? "تأكيد الرمز والدخول" : "دخول إلى النظام"}
         </button>
         {mfaStep && <button type="button" className="auth-submit" onClick={cancelMfa} disabled={busy}>إلغاء</button>}
