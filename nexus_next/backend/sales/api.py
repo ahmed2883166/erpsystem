@@ -694,7 +694,6 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
             raise ValidationError({"detail": "حدد الشركة والعميل لعرض كشف الحساب."}) from None
         if not can_access_company(request.user, company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة المحددة.")
-        company = Company.objects.only("country").get(pk=company_id)
 
         date_from_raw = request.query_params.get("date_from")
         date_to_raw = request.query_params.get("date_to")
