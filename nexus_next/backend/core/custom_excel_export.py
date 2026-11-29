@@ -21,6 +21,9 @@ from suppliers.models import Supplier
 from treasury.models import TreasuryAccount, TreasuryTransaction
 
 
+SENSITIVE_EMPLOYEE_FIELDS = {"national_id", "insurance_number", "bank_account"}
+
+
 EXPORTS = {
     "inventory": {
         "model": Product,
@@ -197,19 +200,24 @@ class CustomExcelExportView(APIView):
 
         spec = EXPORTS[resource]
         model = spec["model"]
+        export_fields = spec["fields"]
+        if resource == "employees" and not request.user.has_perm("hr.view_sensitive_employee_data"):
+            export_fields = tuple(name for name in export_fields if name not in SENSITIVE_EMPLOYEE_FIELDS)
         if request.query_params.get("mode") == "fields":
             response = Response({
                 "resource": resource,
                 "label": spec["label"],
-                "fields": [{"key": name, "label": _field_label(model, name)} for name in spec["fields"]],
+                "fields": [{"key": name, "label": _field_label(model, name)} for name in export_fields],
             })
             response["Cache-Control"] = "no-store"
             return response
 
         selected = [item for item in request.query_params.get("fields", "").split(",") if item]
-        if not selected or len(selected) > len(spec["fields"]) or len(set(selected)) != len(selected):
+        if not selected or len(selected) > len(export_fields) or len(set(selected)) != len(selected):
             raise ValidationError({"fields": "اختر عمودًا واحدًا على الأقل دون تكرار."})
-        invalid = set(selected) - set(spec["fields"])
+        invalid = set(selected) - set(export_fields)
+        if invalid & SENSITIVE_EMPLOYEE_FIELDS and resource == "employees":
+            raise PermissionDenied("تصدير الرقم القومي أو التأمين أو الحساب البنكي يحتاج صلاحية عرض بيانات الموظف الحساسة.")
         if invalid:
             raise ValidationError({"fields": "توجد أعمدة غير مسموح بتصديرها."})
 
