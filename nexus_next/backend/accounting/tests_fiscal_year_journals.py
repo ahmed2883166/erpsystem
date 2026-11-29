@@ -1313,3 +1313,49 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
         rolled_up_balance = self.client.get(balance_url)
         self.assertEqual(rolled_up_balance.status_code, 200, rolled_up_balance.data)
         self.assertEqual(rolled_up_balance.data, direct_balance.data)
+
+
+    def test_complete_first_month_uses_verified_rollups_for_trial_balance_and_general_ledger(self):
+        from django.core.management import call_command
+        from accounting.models import AccountPeriodBalanceBuildState
+
+        self._post("JAN-ROLLUP-01", "2026-01-05", JournalEntry.Source.MANUAL)
+        self._post("JAN-ROLLUP-02", "2026-01-20", JournalEntry.Source.MANUAL)
+
+        trial_url = (
+            f"/api/accounting/journal-entries/trial-balance/?company={self.company.pk}"
+            "&date_from=2026-01-01&date_to=2026-01-31"
+        )
+        ledger_url = (
+            f"/api/accounting/journal-entries/general-ledger/?company={self.company.pk}"
+            f"&account={self.debit_account.pk}&date_from=2026-01-01&date_to=2026-01-31"
+            "&page=1&page_size=50"
+        )
+        direct_trial = self.client.get(trial_url)
+        direct_ledger = self.client.get(ledger_url)
+        self.assertEqual(direct_trial.status_code, 200, direct_trial.data)
+        self.assertEqual(direct_ledger.status_code, 200, direct_ledger.data)
+
+        call_command("rebuild_account_period_balances", company=self.company.pk, verbosity=0)
+        call_command("verify_account_period_balances", company=self.company.pk, verbosity=0)
+        state = AccountPeriodBalanceBuildState.objects.get(company=self.company)
+        self.assertTrue(state.is_complete)
+        self.assertIsNotNone(state.verified_at)
+
+        with CaptureQueriesContext(connection) as trial_queries:
+            rolled_trial = self.client.get(trial_url)
+        with CaptureQueriesContext(connection) as ledger_queries:
+            rolled_ledger = self.client.get(ledger_url)
+
+        self.assertEqual(rolled_trial.status_code, 200, rolled_trial.data)
+        self.assertEqual(rolled_ledger.status_code, 200, rolled_ledger.data)
+        self.assertEqual(rolled_trial.data, direct_trial.data)
+        self.assertEqual(rolled_ledger.data, direct_ledger.data)
+        self.assertTrue(
+            any("accounting_accountperiodbalance" in query["sql"].lower() for query in trial_queries),
+            "Trial balance did not read the verified January rollup.",
+        )
+        self.assertTrue(
+            any("accounting_accountperiodbalance" in query["sql"].lower() for query in ledger_queries),
+            "General ledger did not read the verified January rollup.",
+        )
