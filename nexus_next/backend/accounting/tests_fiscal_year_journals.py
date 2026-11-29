@@ -612,6 +612,40 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
         self.assertEqual(rollup_trial.data, direct_trial.data)
 
 
+    def test_general_ledger_excludes_closing_entries_by_default_with_verified_rollups(self):
+        from accounting.models import AccountPeriodBalanceBuildState
+
+        self._post("GL-CLOSING-MANUAL", "2026-12-10", JournalEntry.Source.MANUAL)
+        self._post("GL-CLOSING-YEAR-END", "2026-12-31", JournalEntry.Source.CLOSING)
+        AccountPeriodBalanceBuildState.objects.create(company=self.company, is_complete=True)
+
+        base_url = (
+            f"/api/accounting/journal-entries/general-ledger/?company={self.company.pk}"
+            f"&account={self.debit_account.pk}&date_from=2026-12-01&date_to=2026-12-31"
+        )
+        default_result = self.client.get(base_url)
+        self.assertEqual(default_result.status_code, 200, default_result.data)
+        self.assertEqual(default_result.data["pagination"]["total_rows"], 1)
+        self.assertEqual(
+            Decimal(str(default_result.data["closing_balance"])), Decimal("125.0000"),
+        )
+        self.assertNotIn(
+            JournalEntry.Source.CLOSING,
+            [row["source_type"] for row in default_result.data["rows"]],
+        )
+
+        inclusive_result = self.client.get(f"{base_url}&include_closing=1")
+        self.assertEqual(inclusive_result.status_code, 200, inclusive_result.data)
+        self.assertEqual(inclusive_result.data["pagination"]["total_rows"], 2)
+        self.assertEqual(
+            Decimal(str(inclusive_result.data["closing_balance"])), Decimal("250.0000"),
+        )
+        self.assertIn(
+            JournalEntry.Source.CLOSING,
+            [row["source_type"] for row in inclusive_result.data["rows"]],
+        )
+
+
     def test_general_ledger_falls_back_to_direct_totals_until_rollup_is_verified(self):
         self._post("GL-DIRECT-FEB", "2026-02-10", JournalEntry.Source.MANUAL)
         result = self.client.get(
