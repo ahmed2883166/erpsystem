@@ -28,6 +28,7 @@ from .serializers import (
     PayrollResultSerializer, PayrollRuleSetSerializer,
 )
 from .services import calculate_payroll_cycle, post_payroll_cycle, prepare_payroll_payment, complete_payroll_payment, cancel_payroll_payment_preparation
+from .security import sensitive_value_hash
 
 
 class CompanyScopedViewSet(viewsets.ModelViewSet):
@@ -127,7 +128,7 @@ class EmployeeViewSet(CompanyScopedViewSet):
     queryset = Employee.objects.select_related("company", "branch", "department", "position", "currency").all()
     serializer_class = EmployeeSerializer
     filterset_fields = ("company", "branch", "department", "position", "status", "contract_type")
-    search_fields = ("code", "full_name_ar", "full_name_en", "national_id", "insurance_number", "phone")
+    search_fields = ("code", "full_name_ar", "full_name_en", "phone")
     ordering_fields = ("code", "full_name_ar", "hire_date", "basic_salary")
 
     def get_queryset(self):
@@ -135,6 +136,18 @@ class EmployeeViewSet(CompanyScopedViewSet):
         qs = super().get_queryset()
         if not self.request.user.is_superuser or is_platform_owner(self.request.user):
             qs = qs.filter(branch__in=accessible_branches(self.request.user))
+        sensitive_filters = (
+            ("national_id", "national_id_hash"),
+            ("insurance_number", "insurance_number_hash"),
+            ("bank_account", "bank_account_hash"),
+        )
+        can_view_all = self.request.user.has_perm("hr.view_sensitive_employee_data")
+        if not can_view_all:
+            qs = qs.filter(user=self.request.user)
+        for parameter, hash_field in sensitive_filters:
+            raw_value = self.request.query_params.get(parameter)
+            if raw_value:
+                qs = qs.filter(**{hash_field: sensitive_value_hash(raw_value)})
         return qs
 
     def perform_create(self, serializer):
