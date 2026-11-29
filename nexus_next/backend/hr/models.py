@@ -7,6 +7,9 @@ from django.db.models import Q
 
 from companies.models import Branch, Company
 
+from .fields import EncryptedCharField
+from .security import sensitive_value_hash
+
 
 class CompanyScopedModel(models.Model):
     """يوفر أساسًا مشتركًا للنماذج المرتبطة بالشركة."""
@@ -71,8 +74,10 @@ class Employee(CompanyScopedModel):
     code = models.CharField(max_length=30)
     full_name_ar = models.CharField(max_length=180)
     full_name_en = models.CharField(max_length=180, blank=True)
-    national_id = models.CharField(max_length=40, blank=True)
-    insurance_number = models.CharField(max_length=40, blank=True)
+    national_id = EncryptedCharField(max_length=512, blank=True)
+    national_id_hash = models.CharField(max_length=64, blank=True, editable=False, db_index=True)
+    insurance_number = EncryptedCharField(max_length=512, blank=True)
+    insurance_number_hash = models.CharField(max_length=64, blank=True, editable=False, db_index=True)
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=40, blank=True)
     address = models.TextField(blank=True)
@@ -89,7 +94,8 @@ class Employee(CompanyScopedModel):
     currency = models.ForeignKey("companies.Currency", on_delete=models.PROTECT)
     payment_method = models.CharField(max_length=12, choices=(("bank", "تحويل بنكي"), ("cash", "نقدي")), default="bank")
     bank_name = models.CharField(max_length=120, blank=True)
-    bank_account = models.CharField(max_length=80, blank=True)
+    bank_account = EncryptedCharField(max_length=512, blank=True)
+    bank_account_hash = models.CharField(max_length=64, blank=True, editable=False, db_index=True)
     cost_center = models.ForeignKey("accounting.CostCenter", null=True, blank=True, on_delete=models.PROTECT)
     notes = models.TextField(blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="hr_employees_created")
@@ -98,6 +104,7 @@ class Employee(CompanyScopedModel):
 
     class Meta:
         ordering = ("code",)
+        permissions = [("view_sensitive_employee_data", "Can view full sensitive employee identifiers")]
         constraints = [
             models.UniqueConstraint(fields=("company", "code"), name="uq_hr_employee_code"),
             models.UniqueConstraint(fields=("company", "user"), condition=Q(user__isnull=False), name="uq_hr_employee_company_user"),
@@ -108,6 +115,9 @@ class Employee(CompanyScopedModel):
         ]
 
     def save(self, *args, **kwargs):
+        self.national_id_hash = sensitive_value_hash(self.national_id)
+        self.insurance_number_hash = sensitive_value_hash(self.insurance_number)
+        self.bank_account_hash = sensitive_value_hash(self.bank_account)
         if not self.currency_id and self.company_id:
             self.currency_id = self.company.base_currency_id
         if self.pk:
