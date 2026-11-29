@@ -224,6 +224,48 @@ class PostingEngineTests(TestCase):
         entry.refresh_from_db()
         self.assertEqual(entry.status, JournalEntry.Status.DRAFT)
 
+    def test_closed_branch_period_blocks_only_the_selected_branch(self):
+        other_branch = Branch.objects.create(
+            company=self.company, code="BR-2", name_ar="فرع ثان",
+        )
+        FiscalPeriod.objects.create(
+            fiscal_year=self.year, branch=self.branch, name="2026-01",
+            start_date=date(2026, 1, 1), end_date=date(2026, 1, 31),
+            status=FiscalPeriod.Status.CLOSED,
+        )
+        blocked = self.make_entry()
+        with self.assertRaises(ValidationError):
+            post_journal(blocked.pk)
+        blocked.refresh_from_db()
+        self.assertEqual(blocked.status, JournalEntry.Status.DRAFT)
+
+        allowed = JournalEntry.objects.create(
+            company=self.company, branch=other_branch, fiscal_year=self.year,
+            entry_number="JV-BR-2", entry_date=date(2026, 1, 2), description="قيد الفرع الثاني",
+        )
+        JournalLine.objects.create(entry=allowed, account=self.cash, debit=Decimal("25"))
+        JournalLine.objects.create(entry=allowed, account=self.capital, credit=Decimal("25"))
+        post_journal(allowed.pk)
+        allowed.refresh_from_db()
+        self.assertEqual(allowed.status, JournalEntry.Status.POSTED)
+
+    def test_closed_company_period_cannot_be_overridden_by_open_branch_period(self):
+        FiscalPeriod.objects.create(
+            fiscal_year=self.year, name="2026-01",
+            start_date=date(2026, 1, 1), end_date=date(2026, 1, 31),
+            status=FiscalPeriod.Status.CLOSED,
+        )
+        FiscalPeriod.objects.create(
+            fiscal_year=self.year, branch=self.branch, name="2026-01",
+            start_date=date(2026, 1, 1), end_date=date(2026, 1, 31),
+            status=FiscalPeriod.Status.OPEN,
+        )
+        entry = self.make_entry()
+        with self.assertRaises(ValidationError):
+            post_journal(entry.pk)
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, JournalEntry.Status.DRAFT)
+
     def test_closed_year_rejects_posting(self):
         self.year.status = FiscalYear.Status.CLOSED
         self.year.save(update_fields=["status"])
