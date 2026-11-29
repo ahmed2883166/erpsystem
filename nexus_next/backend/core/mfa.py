@@ -132,13 +132,20 @@ def complete_mfa_challenge(request, token):
     counter = _matching_counter(decrypt_totp_secret(encrypted), token)
     if counter is None or counter <= user.totp_last_counter:
         raise ValueError("رمز التحقق غير صحيح أو سبق استخدامه.")
-    user.totp_last_counter = counter
+    # Conditional UPDATE makes replay prevention atomic even when two requests
+    # submit the same valid time-step concurrently.
+    from django.contrib.auth import get_user_model
+    updates = {"totp_last_counter": counter}
     if enrollment:
-        user.totp_secret_encrypted = user.totp_pending_secret_encrypted
-        user.totp_pending_secret_encrypted = ""
-        user.totp_enabled = True
-        user.save(update_fields=["totp_secret_encrypted", "totp_pending_secret_encrypted", "totp_enabled", "totp_last_counter"])
-    else:
-        user.save(update_fields=["totp_last_counter"])
+        updates.update({
+            "totp_secret_encrypted": user.totp_pending_secret_encrypted,
+            "totp_pending_secret_encrypted": "",
+            "totp_enabled": True,
+        })
+    changed = get_user_model().objects.filter(
+        pk=user.pk, totp_last_counter__lt=counter,
+    ).update(**updates)
+    if changed != 1:
+        raise ValueError("رمز التحقق غير صحيح أو سبق استخدامه.")
     _clear_challenge(request.session)
     return user, backend
