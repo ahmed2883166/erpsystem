@@ -421,9 +421,14 @@ class PayrollRuleSet(CompanyScopedModel):
         if self.pk:
             old = type(self).objects.filter(pk=self.pk).first()
             if old and old.payrollcycle_set.exists():
-                protected = ("company_id", "country", "name", "effective_from", "effective_to", "configuration")
+                protected = ("company_id", "country", "name", "effective_from", "configuration")
                 if any(getattr(old, field) != getattr(self, field) for field in protected):
-                    raise ValidationError("مجموعة القواعد مرتبطة بدورة مرتبات؛ لا يمكن تعديلها. أنشئ إصدارًا جديدًا بتاريخ سريان جديد.")
+                    raise ValidationError("مجموعة القواعد مرتبطة بدورة مرتبات؛ لا يمكن تعديل إعداداتها. أنشئ إصدارًا جديدًا بتاريخ سريان جديد.")
+                if old.effective_to != self.effective_to:
+                    if self.effective_to is None or (old.effective_to and self.effective_to > old.effective_to):
+                        raise ValidationError("يمكن إغلاق فترة القواعد أو تقصيرها فقط؛ لا يمكن إعادة فتحها أو تمديدها.")
+                    if old.payrollcycle_set.filter(period_end__gt=self.effective_to).exists():
+                        raise ValidationError("توجد دورة مرتبات بعد تاريخ الإغلاق المقترح؛ لا يمكن تغيير قواعدها بأثر رجعي.")
         return super().save(*args, **kwargs)
 
 
