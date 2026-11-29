@@ -1420,6 +1420,7 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
 
         return Response({
             "company": company_id,
+            "country": company.country,
             "date_from": date_from.isoformat(),
             "date_to": date_to.isoformat(),
             "branch": branch_id,
@@ -1479,6 +1480,7 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
         summary.sheet_view.rightToLeft = True
         summary.append(["تقرير أداء المبيعات"])
         summary.append(["الشركة", safe_text(company.name_ar)])
+        summary.append(["الدولة", "السعودية" if company.country == Company.Country.SAUDI_ARABIA else "مصر"])
         summary.append(["العملة الأساسية", currency_code])
         summary.append(["من تاريخ", report["date_from"], "إلى تاريخ", report["date_to"]])
         summary.append(["الفرع", safe_text(branch_label)])
