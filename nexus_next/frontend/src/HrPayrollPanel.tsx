@@ -67,6 +67,12 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [ruleSetDraft, setRuleSetDraft] = useState({name:"",effective_from:new Date().toISOString().slice(0,10),effective_to:"",monthly_daily_divisor:"30",min_base:"",max_base:"",employee_rate:"",employer_rate:"",annual_personal_exemption:"",annual_brackets:"[]"});
   const [cycleDraft, setCycleDraft] = useState({rule_set:"",period_start:new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10),period_end:new Date().toISOString().slice(0,10),payment_date:new Date().toISOString().slice(0,10)});
 
+  useEffect(() => {
+    if (country === "SA" && componentDraft.method === "progressive_tax") {
+      setComponentDraft(old => ({...old, method:"fixed", affects_taxable_base:false}));
+    }
+  }, [country, componentDraft.method]);
+
   // تحميل بيانات الموارد البشرية اللازمة للشركة: الموظفون والإعدادات والدورات والتقارير.
 const load = async () => {
     if (!companyId) return;
