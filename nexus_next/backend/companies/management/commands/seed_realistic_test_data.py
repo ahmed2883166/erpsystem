@@ -88,7 +88,9 @@ class Command(BaseCommand):
             name="2026",
             defaults={"start_date": "2026-01-01", "end_date": "2026-12-31"},
         )
-        if fiscal_year.start_date.isoformat() != "2026-01-01" or fiscal_year.end_date.isoformat() != "2026-12-31":
+        start_date = fiscal_year.start_date.isoformat() if hasattr(fiscal_year.start_date, "isoformat") else str(fiscal_year.start_date)
+        end_date = fiscal_year.end_date.isoformat() if hasattr(fiscal_year.end_date, "isoformat") else str(fiscal_year.end_date)
+        if start_date != "2026-01-01" or end_date != "2026-12-31":
             raise CommandError("The existing 2026 fiscal year has different dates; it was not changed.")
 
         # 5 nature roots + 10 subgroups + 135 posting accounts = exactly 150.
