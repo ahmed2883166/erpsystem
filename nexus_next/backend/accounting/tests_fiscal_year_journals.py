@@ -1072,6 +1072,61 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
         self.assertEqual(rollup_with_closing.status_code, 200, rollup_with_closing.data)
         self.assertEqual(rollup_with_closing.data, direct_with_closing.data)
 
+    def test_general_ledger_closing_balance_matches_trial_balance_for_each_account(self):
+        from accounting.models import AccountPeriodBalanceBuildState
+        from django.core.management import call_command
+
+        self._post("GL-TB-OPEN", "2026-01-01", JournalEntry.Source.OPENING)
+        self._post("GL-TB-MOVE", "2026-06-15", JournalEntry.Source.MANUAL)
+        self._post("GL-TB-CLOSING", "2026-12-31", JournalEntry.Source.CLOSING)
+
+        trial_url = (
+            f"/api/accounting/journal-entries/trial-balance/?company={self.company.pk}"
+            f"&branch={self.branch.pk}&date_from=2026-01-01&date_to=2026-12-31"
+        )
+
+        def assert_ledger_matches_trial_balance():
+            for include_closing in (False, True):
+                suffix = "&include_closing=1" if include_closing else ""
+                trial = self.client.get(trial_url + suffix)
+                self.assertEqual(trial.status_code, 200, trial.data)
+                trial_rows = {
+                    row["account_id"]: row for row in trial.data["accounts"]
+                }
+                for account in (self.debit_account, self.credit_account):
+                    ledger = self.client.get(
+                        f"/api/accounting/journal-entries/general-ledger/?company={self.company.pk}"
+                        f"&branch={self.branch.pk}&account={account.pk}"
+                        "&date_from=2026-01-01&date_to=2026-12-31&page_size=1"
+                        + suffix
+                    )
+                    self.assertEqual(ledger.status_code, 200, ledger.data)
+                    self.assertIn(account.pk, trial_rows)
+                    # General ledger displays a natural-sign balance; trial
+                    # balance keeps the debit-minus-credit accounting sign.
+                    sign = Decimal("1") if account.nature in (
+                        ChartOfAccount.Nature.ASSET, ChartOfAccount.Nature.EXPENSE,
+                    ) else Decimal("-1")
+                    self.assertEqual(
+                        Decimal(str(ledger.data["closing_balance"])),
+                        Decimal(str(trial_rows[account.pk]["closing_balance"])) * sign,
+                        msg=f"Ledger/TB mismatch for {account.code}, include_closing={include_closing}",
+                    )
+                    if not include_closing:
+                        self.assertNotIn(
+                            JournalEntry.Source.CLOSING,
+                            [row["source_type"] for row in ledger.data["rows"]],
+                        )
+
+        assert_ledger_matches_trial_balance()
+        call_command("rebuild_account_period_balances", company=self.company.pk, verbosity=0)
+        call_command("verify_account_period_balances", company=self.company.pk, verbosity=0)
+        self.assertTrue(
+            AccountPeriodBalanceBuildState.objects.get(company=self.company).is_complete
+        )
+        assert_ledger_matches_trial_balance()
+
+
     def test_cross_fiscal_year_rollup_range_matches_direct_trial_balance_and_ledger(self):
         from accounting.models import AccountPeriodBalanceBuildState
         from django.core.management import call_command
