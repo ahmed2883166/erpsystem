@@ -999,3 +999,80 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
         state.refresh_from_db()
         self.assertFalse(state.is_complete)
         self.assertIsNone(state.verified_at)
+
+    def test_income_statement_matches_direct_totals_after_verified_rollup(self):
+        from accounting.models import AccountPeriodBalanceBuildState, AccountRole
+        from accounting.services import post_journal
+        from django.core.management import call_command
+
+        revenue = ChartOfAccount.objects.create(
+            company=self.company, code="4000", name_ar="إيرادات", nature="revenue",
+            is_group=False, allow_posting=True,
+        )
+        cogs = ChartOfAccount.objects.create(
+            company=self.company, code="5000", name_ar="تكلفة المبيعات", nature="expense",
+            is_group=False, allow_posting=True,
+        )
+        operating_expense = ChartOfAccount.objects.create(
+            company=self.company, code="5100", name_ar="مصروف تشغيلي", nature="expense",
+            is_group=False, allow_posting=True,
+        )
+        inventory = ChartOfAccount.objects.create(
+            company=self.company, code="1200", name_ar="مخزون", nature="asset",
+            is_group=False, allow_posting=True,
+        )
+        AccountRole.objects.create(
+            company=self.company, role=AccountRole.Role.COGS, account=cogs,
+        )
+
+        sale = JournalEntry.objects.create(
+            company=self.company, branch=self.branch, fiscal_year=self.year,
+            entry_number="IS-ROLLUP-SALE", entry_date="2026-03-12",
+            description="اختبار قائمة الدخل مع التجميع", source_type=JournalEntry.Source.MANUAL,
+        )
+        for account, debit, credit in (
+            (self.debit_account, "100.0000", "0"),
+            (revenue, "0", "100.0000"),
+            (cogs, "40.0000", "0"),
+            (inventory, "0", "40.0000"),
+            (operating_expense, "10.0000", "0"),
+            (self.debit_account, "0", "10.0000"),
+        ):
+            self.JournalLine.objects.create(
+                entry=sale, account=account, debit=debit, credit=credit,
+            )
+        post_journal(sale.pk)
+
+        closing = JournalEntry.objects.create(
+            company=self.company, branch=self.branch, fiscal_year=self.year,
+            entry_number="IS-ROLLUP-CLOSE", entry_date="2026-12-31",
+            description="قيد إقفال لا يظهر في قائمة الدخل", source_type=JournalEntry.Source.CLOSING,
+        )
+        self.JournalLine.objects.create(
+            entry=closing, account=revenue, debit="100.0000", credit="0",
+        )
+        self.JournalLine.objects.create(
+            entry=closing, account=self.credit_account, debit="0", credit="100.0000",
+        )
+        post_journal(closing.pk)
+
+        url = (
+            f"/api/accounting/journal-entries/income-statement/?company={self.company.pk}"
+            "&date_from=2026-01-01&date_to=2026-12-31"
+        )
+        direct = self.client.get(url)
+        self.assertEqual(direct.status_code, 200, direct.data)
+        self.assertEqual(direct.data["revenue_total"], Decimal("100.0000"))
+        self.assertEqual(direct.data["cost_of_sales_total"], Decimal("40.0000"))
+        self.assertEqual(direct.data["expenses_total"], Decimal("10.0000"))
+        self.assertEqual(direct.data["net_profit"], Decimal("50.0000"))
+
+        call_command("rebuild_account_period_balances", company=self.company.pk, verbosity=0)
+        call_command("verify_account_period_balances", company=self.company.pk, verbosity=0)
+        self.assertTrue(
+            AccountPeriodBalanceBuildState.objects.get(company=self.company).is_complete
+        )
+
+        rolled_up = self.client.get(url)
+        self.assertEqual(rolled_up.status_code, 200, rolled_up.data)
+        self.assertEqual(rolled_up.data, direct.data)
