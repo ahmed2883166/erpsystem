@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.core.exceptions import ImproperlyConfigured, ValidationError as DjangoValidationError
@@ -459,6 +460,22 @@ class PayrollRuleSetViewSet(CompanyScopedViewSet):
     queryset = PayrollRuleSet.objects.select_related("company").all()
     serializer_class = PayrollRuleSetSerializer
     filterset_fields = ("company", "country", "is_active")
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        """إغلاق إصدار القواعد السابق وإنشاء إصدار جديد مع حماية الدورات التاريخية."""
+        company = serializer.validated_data["company"]
+        self.check_company_write(company.pk)
+        country = serializer.validated_data["country"]
+        effective_from = serializer.validated_data["effective_from"]
+        previous = PayrollRuleSet.objects.select_for_update().filter(
+            company=company, country=country, is_active=True,
+            effective_to__isnull=True, effective_from__lt=effective_from,
+        ).order_by("-effective_from").first()
+        if previous:
+            previous.effective_to = effective_from - timedelta(days=1)
+            previous.save(update_fields=("effective_to",))
+        serializer.save()
 
 
 class PayrollCycleViewSet(CompanyScopedViewSet):
