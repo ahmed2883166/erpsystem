@@ -57,7 +57,7 @@ export default function SalesReportsPanel({companyId,customers,products,branches
         <div className="stat-card"><small>تكلفة المبيعات الصافية</small><strong>{money(report.totals.net_cost)}</strong></div>
         <div className="stat-card"><small>مجمل الربح</small><strong>{money(report.totals.gross_profit)}</strong></div>
       </div>
-      <p className="muted">الفترة: {report.date_from} إلى {report.date_to} · الفواتير: {report.totals.invoice_count} · المرتجعات: {report.totals.return_count} · ضريبة المبيعات: {money(report.totals.sales_tax)} · ضريبة المرتجعات: {money(report.totals.return_tax)}</p>
+      <p className="muted">الدولة: {report.country === "SA" ? "السعودية" : "مصر"} · الفترة: {report.date_from} إلى {report.date_to} · الفواتير: {report.totals.invoice_count} · المرتجعات: {report.totals.return_count} · ضريبة المبيعات: {money(report.totals.sales_tax)} · ضريبة المرتجعات: {money(report.totals.return_tax)}</p>
       <h3>تحليل المبيعات حسب العميل</h3>
       <div className="data-table-wrap"><table><thead><tr><th>العميل</th><th>عدد الفواتير</th><th>صافي المبيعات</th><th>المرتجعات</th><th>الصافي بعد المرتجعات</th><th>مجمل الربح</th></tr></thead><tbody>
         {report.by_customer.map(row=><tr key={row.customer}><td>{row.customer_name}</td><td>{row.invoice_count}</td><td>{money(row.sales_net)}</td><td>{money(row.return_net)}</td><td>{money(row.net_sales)}</td><td>{money(row.gross_profit)}</td></tr>)}
