@@ -1,13 +1,19 @@
-"""Time-based one-time password helpers and short-lived pre-authentication challenges."""
+"""TOTP enrollment, recovery codes and short-lived pre-authentication challenges."""
+import base64
+import io
 import secrets
 import time
 from urllib.parse import quote
 
 from cryptography.fernet import Fernet, InvalidToken
 import pyotp
+import qrcode
+from qrcode.image.svg import SvgPathImage
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ImproperlyConfigured
+from django.db import transaction
 
 from companies.models import CompanyMembership, PlatformOwner
 
@@ -18,6 +24,7 @@ _SESSION_ATTEMPTS = "mfa_pending_attempts"
 _SESSION_ENROLLMENT = "mfa_pending_enrollment"
 _CHALLENGE_SECONDS = 300
 _MAX_ATTEMPTS = 5
+_RECOVERY_CODE_COUNT = 10
 
 
 def requires_mfa(user):
@@ -56,6 +63,22 @@ def _new_secret():
     return pyotp.random_base32()
 
 
+def _new_recovery_codes():
+    """Return one-time plaintext codes and their non-reversible password hashes."""
+    codes = [secrets.token_hex(5).upper() for _ in range(_RECOVERY_CODE_COUNT)]
+    return codes, [make_password(code) for code in codes]
+
+
+def _qr_data_uri(provisioning_uri):
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=5, border=3)
+    qr.add_data(provisioning_uri)
+    qr.make(fit=True)
+    output = io.BytesIO()
+    qr.make_image(image_factory=SvgPathImage).save(output)
+    encoded = base64.b64encode(output.getvalue()).decode("ascii")
+    return f"data:image/svg+xml;base64,{encoded}"
+
+
 def _matching_counter(secret, token, now=None):
     if len(token) != 6 or not token.isdigit():
         return None
@@ -90,14 +113,19 @@ def begin_mfa_challenge(request, user):
         secret = decrypt_totp_secret(user.totp_pending_secret_encrypted)
         label = quote(f"Admrail ERP:{user.get_username()}")
         issuer = quote("Admrail ERP")
+        provisioning_uri = (
+            f"otpauth://totp/{label}?secret={secret}&issuer={issuer}"
+            "&algorithm=SHA1&digits=6&period=30"
+        )
         response.update({
             "secret": secret,
-            "provisioning_uri": f"otpauth://totp/{label}?secret={secret}&issuer={issuer}&algorithm=SHA1&digits=6&period=30",
+            "provisioning_uri": provisioning_uri,
+            "qr_data_uri": _qr_data_uri(provisioning_uri),
         })
     return response
 
 
-def complete_mfa_challenge(request, token):
+def complete_mfa_challenge(request, token="", recovery_code=""):
     user_id = request.session.get(_SESSION_USER)
     started = request.session.get(_SESSION_STARTED)
     backend = request.session.get(_SESSION_BACKEND)
@@ -115,7 +143,28 @@ def complete_mfa_challenge(request, token):
     except User.DoesNotExist:
         _clear_challenge(request.session)
         raise ValueError("تعذر التحقق من الحساب؛ أعد تسجيل الدخول.") from None
+
     enrollment = bool(request.session.get(_SESSION_ENROLLMENT))
+    if recovery_code:
+        if enrollment or not user.totp_enabled:
+            raise ValueError("لا يمكن استخدام كود الاسترداد أثناء الإعداد الأولي.")
+        normalized = "".join(recovery_code.split()).upper()
+        with transaction.atomic():
+            locked_user = User.objects.select_for_update().get(pk=user.pk)
+            hashes = list(locked_user.totp_recovery_codes or [])
+            matched_index = next(
+                (index for index, stored_hash in enumerate(hashes)
+                 if check_password(normalized, stored_hash)),
+                None,
+            )
+            if matched_index is None:
+                raise ValueError("كود الاسترداد غير صحيح أو سبق استخدامه.")
+            hashes.pop(matched_index)
+            locked_user.totp_recovery_codes = hashes
+            locked_user.save(update_fields=["totp_recovery_codes"])
+        _clear_challenge(request.session)
+        return user, backend, []
+
     encrypted = user.totp_pending_secret_encrypted if enrollment else user.totp_secret_encrypted
     if not encrypted or (not enrollment and not user.totp_enabled):
         _clear_challenge(request.session)
@@ -123,19 +172,19 @@ def complete_mfa_challenge(request, token):
     counter = _matching_counter(decrypt_totp_secret(encrypted), token)
     if counter is None or counter <= user.totp_last_counter:
         raise ValueError("رمز التحقق غير صحيح أو سبق استخدامه.")
-    # Conditional UPDATE makes replay prevention atomic even when two requests
-    # submit the same valid time-step concurrently.
+
+    recovery_codes = []
     updates = {"totp_last_counter": counter}
     if enrollment:
+        recovery_codes, recovery_hashes = _new_recovery_codes()
         updates.update({
             "totp_secret_encrypted": user.totp_pending_secret_encrypted,
             "totp_pending_secret_encrypted": "",
             "totp_enabled": True,
+            "totp_recovery_codes": recovery_hashes,
         })
-    changed = get_user_model().objects.filter(
-        pk=user.pk, totp_last_counter__lt=counter,
-    ).update(**updates)
+    changed = User.objects.filter(pk=user.pk, totp_last_counter__lt=counter).update(**updates)
     if changed != 1:
         raise ValueError("رمز التحقق غير صحيح أو سبق استخدامه.")
     _clear_challenge(request.session)
-    return user, backend
+    return user, backend, recovery_codes
