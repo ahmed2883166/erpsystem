@@ -29,7 +29,7 @@ See [docs/architecture.md](docs/architecture.md) and [backend/README.md](backend
 
 ## Database protection
 
-See [Windows PostgreSQL backup and restore](docs/backup-and-restore.md) for daily/monthly backups and a non-destructive restore test.
+See [Windows PostgreSQL backup and restore](docs/backup-and-restore.md) for daily/monthly backups and a non-destructive restore test. See [daily rollup reconciliation](docs/rollup-verification.md) for the scheduled ledger check.
 
 ## Windows Control Center and owner tools
 
