@@ -24,10 +24,6 @@ from accounting.models import (
 from companies.models import Branch, Company, CompanyMembership, Currency, FiscalYear
 
 
-@unittest.skipUnless(
-    os.getenv("RUN_ACCOUNTING_REPORT_500K_BENCHMARK") == "1",
-    "Set RUN_ACCOUNTING_REPORT_500K_BENCHMARK=1 to run the 500k accounting report benchmark.",
-)
 class AccountingReports500KPerformanceTests(TransactionTestCase):
     """Compare direct ledger aggregation with verified monthly rollups on 500k lines."""
 
@@ -219,6 +215,10 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
             "burst_median_s": statistics.median(burst_latencies),
         }
 
+    @unittest.skipUnless(
+        os.getenv("RUN_ACCOUNTING_REPORT_500K_BENCHMARK") == "1",
+        "Set RUN_ACCOUNTING_REPORT_500K_BENCHMARK=1 to run the 500k accounting report benchmark.",
+    )
     def test_trial_balance_and_general_ledger_match_and_benchmark_500k_lines(self):
         direct_tb_time, direct_tb, direct_tb_queries = self._median_measurement(
             self.trial_balance_url, verified=False
