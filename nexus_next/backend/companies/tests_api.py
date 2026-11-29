@@ -279,6 +279,43 @@ class CompanySetupApiTests(APITestCase):
         year.refresh_from_db()
         self.assertEqual(year.company_id, self.company.pk)
 
+    def test_closing_branch_period_ignores_drafts_in_other_branches(self):
+        from accounting.models import JournalEntry
+
+        admin = get_user_model().objects.create_user(
+            username="branch-period-close-admin", password="test-password"
+        )
+        CompanyMembership.objects.create(
+            user=admin, company=self.company, role="admin", all_branches=True,
+        )
+        target_branch = Branch.objects.create(
+            company=self.company, code="BR-CLOSE", name_ar="فرع الإقفال",
+        )
+        other_branch = Branch.objects.create(
+            company=self.company, code="BR-OTHER", name_ar="فرع آخر",
+        )
+        year = FiscalYear.objects.create(
+            company=self.company, name="2026",
+            start_date="2026-01-01", end_date="2026-12-31",
+        )
+        period = FiscalPeriod.objects.create(
+            fiscal_year=year, branch=target_branch, name="2026-01",
+            start_date="2026-01-01", end_date="2026-01-31",
+        )
+        JournalEntry.objects.create(
+            company=self.company, branch=other_branch, fiscal_year=year,
+            entry_number="DRAFT-OTHER", entry_date="2026-01-15",
+            description="مسودة بفرع آخر",
+        )
+        self.client.force_authenticate(admin)
+        closed = self.client.post(
+            f"/api/setup/fiscal-years/{year.pk}/close-period/",
+            {"period_id": period.pk}, format="json",
+        )
+        self.assertEqual(closed.status_code, 200, closed.data)
+        period.refresh_from_db()
+        self.assertEqual(period.status, FiscalPeriod.Status.CLOSED)
+
     def test_admin_can_generate_and_list_branch_specific_fiscal_periods(self):
         admin = get_user_model().objects.create_user(
             username="branch-period-admin", password="test-password"
