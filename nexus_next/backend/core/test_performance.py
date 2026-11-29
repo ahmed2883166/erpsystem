@@ -39,3 +39,31 @@ class PerformanceMetricsAccessTests(TestCase):
         self.client.force_login(user)
         response = self.client.get(reverse("performance-metrics"))
         self.assertEqual(response.status_code, 403)
+
+
+    def test_slow_request_logs_timing_without_query_string_or_identity(self):
+        from unittest.mock import patch
+
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+
+        from core.performance import PerformanceMetricsMiddleware
+
+        request = RequestFactory().get(
+            "/health/?token=must-not-be-logged", HTTP_USER_AGENT="private-agent"
+        )
+        middleware = PerformanceMetricsMiddleware(lambda _request: HttpResponse("ok"))
+        with (
+            patch("core.performance.perf_counter", side_effect=(1.0, 3.5)),
+            patch("core.performance._SLOW_REQUEST_MS", 2000),
+            self.assertLogs("core.performance", level="WARNING") as captured,
+        ):
+            response = middleware(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(captured.records), 1)
+        message = captured.output[0]
+        self.assertIn("duration_ms=2500.00", message)
+        self.assertIn("route=/health/", message)
+        self.assertNotIn("must-not-be-logged", message)
+        self.assertNotIn("private-agent", message)
