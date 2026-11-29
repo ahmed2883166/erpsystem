@@ -186,6 +186,91 @@ def _branch_aware_balance_filter(branch_ids, snapshot_branch_ids, cutoff, fiscal
 
 
 
+
+def _aggregate_balance_sheet_account_totals(
+    company_lines, company_id, branch_ids, snapshot_branch_ids, as_of, fiscal_year_start=None,
+):
+    """Use verified monthly rollups for full balance-sheet months and ledger lines at date boundaries."""
+    snapshot_ids = set(snapshot_branch_ids or ())
+    carry_forward_ids = set(branch_ids or ()) - snapshot_ids
+    cutoff_month = as_of.replace(day=1)
+    first_full_snapshot_month = None
+    if fiscal_year_start:
+        first_full_snapshot_month = (
+            fiscal_year_start.replace(day=monthrange(fiscal_year_start.year, fiscal_year_start.month)[1])
+            + timedelta(days=1)
+        ).replace(day=1)
+
+    base = company_lines.filter(
+        entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
+        entry__company_id=company_id,
+        entry__branch_id__in=branch_ids,
+        entry__entry_date__lte=as_of,
+    )
+    totals = {}
+
+    def add_rows(rows, debit_key="debit_total", credit_key="credit_total"):
+        for row in rows:
+            current = totals.setdefault(row["account_id"], {
+                "debit_total": Decimal("0"), "credit_total": Decimal("0"),
+            })
+            current["debit_total"] += row[debit_key] or Decimal("0")
+            current["credit_total"] += row[credit_key] or Decimal("0")
+
+    def aggregate_direct(queryset):
+        add_rows(queryset.order_by().values("account_id").annotate(
+            debit_total=Sum("debit"), credit_total=Sum("credit"),
+        ))
+
+    if not AccountPeriodBalanceBuildState.objects.filter(
+        company_id=company_id, is_complete=True,
+    ).exists():
+        if snapshot_ids:
+            aggregate_direct(base.filter(
+                entry__branch_id__in=snapshot_ids,
+                entry__entry_date__gte=fiscal_year_start,
+            ))
+        if carry_forward_ids:
+            aggregate_direct(base.filter(entry__branch_id__in=carry_forward_ids))
+        return totals
+
+    def add_rollups(branch_scope, month_start=None):
+        if not branch_scope:
+            return
+        rows = AccountPeriodBalance.objects.filter(
+            company_id=company_id,
+            branch_id__in=branch_scope,
+            period_start__lt=cutoff_month,
+        )
+        if month_start:
+            rows = rows.filter(period_start__gte=month_start)
+        add_rows(rows.order_by().values("account_id").annotate(
+            debit_total=Sum("debit_total"), credit_total=Sum("credit_total"),
+        ))
+
+    if snapshot_ids:
+        add_rollups(snapshot_ids, month_start=first_full_snapshot_month)
+        snapshot_boundaries = Q(entry__branch_id__in=snapshot_ids) & (
+            Q(
+                entry__entry_date__gte=fiscal_year_start,
+                entry__entry_date__lt=first_full_snapshot_month,
+            )
+            | Q(
+                entry__entry_date__gte=cutoff_month,
+                entry__entry_date__lte=as_of,
+            )
+        )
+        aggregate_direct(base.filter(snapshot_boundaries))
+
+    if carry_forward_ids:
+        add_rollups(carry_forward_ids)
+        aggregate_direct(base.filter(
+            entry__branch_id__in=carry_forward_ids,
+            entry__entry_date__gte=cutoff_month,
+        ))
+
+    return totals
+
 def _treasury_fx_cash_flow_effect(company_id, date_from, date_to, visible_branches):
     """Return IAS 7 FX effects on cash, keeping original and reversal events in their own periods."""
     revaluations = list(TreasuryFxRevaluation.objects.filter(
@@ -252,7 +337,10 @@ def _ensure_period_open(fiscal_year, entry_date):
         raise ValidationError(detail) from exc
 
 
-def _aggregate_trial_balance_period_totals(company_lines, company_id, branch_ids, date_from, date_to, exclude_closing):
+def _aggregate_trial_balance_period_totals(
+    company_lines, company_id, branch_ids, date_from, date_to, exclude_closing,
+    *, exclude_opening=False, account_ids=None,
+):
     """Use monthly rollups for complete interior months and ledger lines for boundaries."""
     start = parse_date(str(date_from)) if date_from else None
     end = parse_date(str(date_to)) if date_to else None
@@ -272,8 +360,11 @@ def _aggregate_trial_balance_period_totals(company_lines, company_id, branch_ids
         )
         if exclude_closing:
             base = base.exclude(entry__source_type=JournalEntry.Source.CLOSING)
+        if exclude_opening:
+            base = base.exclude(entry__source_type=JournalEntry.Source.OPENING)
         boundary = base.filter(entry__entry_date__gte=start, entry__entry_date__lte=end)
-        boundary = boundary.exclude(entry__source_type=JournalEntry.Source.OPENING, entry__entry_date=start)
+        if not exclude_opening:
+            boundary = boundary.exclude(entry__source_type=JournalEntry.Source.OPENING, entry__entry_date=start)
         result = {}
         for row in boundary.order_by().values("account_id").annotate(
             debit_total=Sum("debit"), credit_total=Sum("credit")
@@ -297,6 +388,8 @@ def _aggregate_trial_balance_period_totals(company_lines, company_id, branch_ids
     )
     if exclude_closing:
         base = base.exclude(entry__source_type=JournalEntry.Source.CLOSING)
+    if exclude_opening:
+        base = base.exclude(entry__source_type=JournalEntry.Source.OPENING)
 
     totals = {}
 
@@ -326,6 +419,10 @@ def _aggregate_trial_balance_period_totals(company_lines, company_id, branch_ids
         period_start__gte=first_rollup_month,
         period_start__lte=last_rollup_month,
     )
+    if account_ids is not None:
+        rollups = rollups.filter(account_id__in=account_ids)
+    if exclude_opening:
+        rollups = rollups.exclude(source_type=JournalEntry.Source.OPENING)
     if exclude_closing:
         rollups = rollups.exclude(source_type=JournalEntry.Source.CLOSING)
     add_rows(rollups.order_by().values("account_id").annotate(
@@ -1127,49 +1224,19 @@ class JournalEntryViewSet(AccountingViewSet):
         # every other branch carries all posted history forward to the cutoff.
         # Keeping these as separate grouped queries avoids a compound reverse-
         # relation Q filter silently dropping the carry-forward population.
-        balance_lines = JournalLine.objects.filter(
-            entry__company_id=company_id,
-            entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
-            entry__branch_id__in=balance_branch_ids,
-            entry__entry_date__lte=as_of,
+        account_totals = _aggregate_balance_sheet_account_totals(
+            JournalLine.objects.all(), company_id, balance_branch_ids,
+            opening_snapshot_branch_ids, as_of,
+            current_year.start_date if current_year else None,
         )
-        if current_year:
-            snapshot_branch_ids = list(opening_snapshot_branch_ids)
-            carry_forward_branch_ids = [
-                branch_id for branch_id in balance_branch_ids
-                if branch_id not in opening_snapshot_branch_ids
-            ]
-            snapshot_lines = balance_lines.filter(
-                entry__branch_id__in=snapshot_branch_ids,
-                entry__entry_date__gte=current_year.start_date,
-            )
-            carry_forward_lines = balance_lines.filter(
-                entry__branch_id__in=carry_forward_branch_ids,
-            )
-            balance_line_groups = (snapshot_lines, carry_forward_lines)
-        else:
-            balance_line_groups = (balance_lines,)
-
-        account_totals = {}
-        for scoped_lines in balance_line_groups:
-            grouped_totals = scoped_lines.order_by().values("account_id").annotate(
-                debit_total=Sum("debit"),
-                credit_total=Sum("credit"),
-            )
-            for row in grouped_totals:
-                totals_for_account = account_totals.setdefault(row["account_id"], {
-                    "debit": Decimal("0"), "credit": Decimal("0"),
-                })
-                totals_for_account["debit"] += row["debit_total"] or Decimal("0")
-                totals_for_account["credit"] += row["credit_total"] or Decimal("0")
 
         accounts = ChartOfAccount.objects.filter(company_id=company_id).order_by("nature", "code")
         sections = {key: [] for key in ("asset", "liability", "equity")}
         totals = {key: Decimal("0") for key in sections}
         for account in accounts:
             account_totals_for_account = account_totals.get(account.pk, {})
-            debit = account_totals_for_account.get("debit", Decimal("0"))
-            credit = account_totals_for_account.get("credit", Decimal("0"))
+            debit = account_totals_for_account.get("debit_total", Decimal("0"))
+            credit = account_totals_for_account.get("credit_total", Decimal("0"))
             balance = debit - credit if account.nature == ChartOfAccount.Nature.ASSET else credit - debit
             if account.nature not in sections or balance == 0:
                 continue
@@ -1273,16 +1340,26 @@ class JournalEntryViewSet(AccountingViewSet):
             if not branch_raw.isdigit() or not can_access_branch(request.user, int(branch_raw), company_id):
                 raise PermissionDenied("لا تملك صلاحية الوصول إلى الفرع المحدد.")
             visible_branches = visible_branches.filter(pk=int(branch_raw))
-        entries = JournalEntry.objects.filter(
-            company_id=company_id, status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
-            entry_date__gte=date_from, entry_date__lte=date_to,
-            branch__in=visible_branches,
-        ).exclude(source_type__in=(JournalEntry.Source.OPENING, JournalEntry.Source.CLOSING))
-        grouped = JournalLine.objects.filter(
-            entry__in=entries, account__nature__in=(ChartOfAccount.Nature.REVENUE, ChartOfAccount.Nature.EXPENSE)
-        ).values("account_id", "account__code", "account__name_ar", "account__nature").annotate(
-            debit=Sum("debit"), credit=Sum("credit")
-        ).order_by("account__code")
+        branch_ids = list(visible_branches.values_list("pk", flat=True))
+        profit_accounts = list(ChartOfAccount.objects.filter(
+            company_id=company_id,
+            nature__in=(ChartOfAccount.Nature.REVENUE, ChartOfAccount.Nature.EXPENSE),
+        ).order_by("code"))
+        account_by_id = {account.pk: account for account in profit_accounts}
+        period_totals = _aggregate_trial_balance_period_totals(
+            JournalLine.objects.all(), company_id, branch_ids, date_from, date_to,
+            exclude_closing=True, exclude_opening=True,
+            account_ids=list(account_by_id),
+        )
+        grouped = [{
+            "account_id": account_id,
+            "account__code": account_by_id[account_id].code,
+            "account__name_ar": account_by_id[account_id].name_ar,
+            "account__nature": account_by_id[account_id].nature,
+            "debit": values["debit_total"],
+            "credit": values["credit_total"],
+        } for account_id, values in period_totals.items() if account_id in account_by_id]
+        grouped.sort(key=lambda row: row["account__code"])
         cogs_role = AccountRole.objects.filter(
             company_id=company_id, role=AccountRole.Role.COGS
         ).values_list("account_id", flat=True).first()
