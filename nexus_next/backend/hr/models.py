@@ -413,6 +413,17 @@ class PayrollRuleSet(CompanyScopedModel):
         super().clean()
         if self.country != self.company.country:
             raise ValidationError({"country": "بلد مجموعة القواعد يجب أن يطابق بلد الشركة."})
+        if self.country == Company.Country.SAUDI_ARABIA and (self.configuration or {}).get("tax"):
+            raise ValidationError({"configuration": "لا تُطبق ضريبة دخل على رواتب الموظفين في السعودية؛ تُحفظ قواعد GOSI فقط."})
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            old = type(self).objects.filter(pk=self.pk).first()
+            if old and old.payrollcycle_set.exists():
+                protected = ("company_id", "country", "name", "effective_from", "effective_to", "configuration")
+                if any(getattr(old, field) != getattr(self, field) for field in protected):
+                    raise ValidationError("مجموعة القواعد مرتبطة بدورة مرتبات؛ لا يمكن تعديلها. أنشئ إصدارًا جديدًا بتاريخ سريان جديد.")
+        return super().save(*args, **kwargs)
 
 
 class PayrollCycle(CompanyScopedModel):
