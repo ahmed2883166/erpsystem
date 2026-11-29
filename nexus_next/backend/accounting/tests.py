@@ -1321,6 +1321,28 @@ class IndirectCashFlowApiTests(TestCase):
         self.assertEqual(response.data["ledger_cash_change"], Decimal("600.0000"))
         self.assertEqual(response.data["reconciliation_difference"], Decimal("0.0000"))
 
+        # Rebuild and verify monthly balances, then confirm the rollup-backed
+        # cash-flow profit calculation is identical to the direct-ledger result.
+        from django.core.management import call_command
+        call_command("rebuild_account_period_balances", company=company.pk, verbosity=0)
+        call_command("verify_account_period_balances", company=company.pk, verbosity=0)
+        rollup_response = client.get(
+            f"/api/accounting/journal-entries/indirect-cash-flow/?company={company.pk}"
+            "&date_from=2026-01-01&date_to=2026-12-31"
+        )
+        self.assertEqual(rollup_response.status_code, 200, rollup_response.data)
+        for field in (
+            "net_profit", "operating_adjustments", "operating_cash_flow",
+            "investing_cash_flow", "financing_cash_flow", "net_change_in_cash",
+            "opening_cash_balance", "closing_cash_balance",
+            "ledger_cash_change", "ledger_closing_cash_balance",
+            "closing_balance_difference", "reconciliation_difference",
+        ):
+            self.assertEqual(
+                rollup_response.data[field], response.data[field],
+                f"Cash-flow field {field} changed after enabling verified rollups.",
+            )
+
 
     def test_cash_flow_and_equity_use_branch_specific_opening_snapshots(self):
         currency = Currency.objects.create(code="EGP", name_ar="جنيه مصري")
