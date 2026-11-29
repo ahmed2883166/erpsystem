@@ -537,6 +537,81 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
         self.assertTrue(result.data["pagination"]["has_next"])
         self.assertEqual(Decimal(str(result.data["closing_balance"])), Decimal("375.0000"))
 
+    def test_ledger_pagination_running_balances_and_trial_balance_order_match_after_rollup(self):
+        from django.core.management import call_command
+        from accounting.models import AccountPeriodBalanceBuildState
+
+        for index in range(3):
+            self._post(
+                f"GL-PAGE-{index + 1}", "2026-03-12", JournalEntry.Source.MANUAL,
+            )
+
+        ledger_url = (
+            f"/api/accounting/journal-entries/general-ledger/?company={self.company.pk}"
+            f"&account={self.debit_account.pk}&date_from=2026-03-01&date_to=2026-03-31"
+            "&page_size=1"
+        )
+        trial_url = (
+            f"/api/accounting/journal-entries/trial-balance/?company={self.company.pk}"
+            "&date_from=2026-03-01&date_to=2026-03-31"
+        )
+
+        direct_pages = []
+        for page in (1, 2, 3):
+            response = self.client.get(f"{ledger_url}&page={page}")
+            self.assertEqual(response.status_code, 200, response.data)
+            direct_pages.append(response.data)
+
+        direct_trial = self.client.get(trial_url)
+        self.assertEqual(direct_trial.status_code, 200, direct_trial.data)
+
+        expected_numbers = ["GL-PAGE-1", "GL-PAGE-2", "GL-PAGE-3"]
+        expected_running = [
+            Decimal("125.0000"), Decimal("250.0000"), Decimal("375.0000"),
+        ]
+        self.assertEqual(
+            [page["rows"][0]["entry_number"] for page in direct_pages],
+            expected_numbers,
+        )
+        self.assertEqual(
+            [page["rows"][0]["running_balance"] for page in direct_pages],
+            expected_running,
+        )
+        for index, page in enumerate(direct_pages):
+            self.assertEqual(page["pagination"]["page"], index + 1)
+            self.assertEqual(page["pagination"]["page_size"], 1)
+            self.assertEqual(page["pagination"]["total_rows"], 3)
+            self.assertEqual(page["pagination"]["total_pages"], 3)
+            self.assertEqual(page["pagination"]["has_previous"], index > 0)
+            self.assertEqual(page["pagination"]["has_next"], index < 2)
+            self.assertEqual(page["closing_balance"], Decimal("375.0000"))
+
+        direct_codes = [row["code"] for row in direct_trial.data["accounts"]]
+        self.assertEqual(direct_codes, sorted(direct_codes))
+        self.assertEqual(direct_trial.data["debit_total"], Decimal("375.0000"))
+        self.assertEqual(direct_trial.data["credit_total"], Decimal("375.0000"))
+        self.assertEqual(
+            direct_trial.data["closing_debit_credit_difference"], Decimal("0.0000"),
+        )
+
+        call_command("rebuild_account_period_balances", company=self.company.pk, verbosity=0)
+        call_command("verify_account_period_balances", company=self.company.pk, verbosity=0)
+        self.assertTrue(
+            AccountPeriodBalanceBuildState.objects.get(company=self.company).is_complete
+        )
+
+        rollup_pages = []
+        for page in (1, 2, 3):
+            response = self.client.get(f"{ledger_url}&page={page}")
+            self.assertEqual(response.status_code, 200, response.data)
+            rollup_pages.append(response.data)
+        rollup_trial = self.client.get(trial_url)
+        self.assertEqual(rollup_trial.status_code, 200, rollup_trial.data)
+
+        self.assertEqual(rollup_pages, direct_pages)
+        self.assertEqual(rollup_trial.data, direct_trial.data)
+
+
     def test_general_ledger_falls_back_to_direct_totals_until_rollup_is_verified(self):
         self._post("GL-DIRECT-FEB", "2026-02-10", JournalEntry.Source.MANUAL)
         result = self.client.get(
