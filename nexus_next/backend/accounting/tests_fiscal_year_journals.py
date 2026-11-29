@@ -651,6 +651,50 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
         self.assertEqual(rollup_pages, direct_pages)
 
 
+    def test_general_ledger_includes_date_boundaries_and_isolates_selected_account(self):
+        from django.core.management import call_command
+
+        self._post("GL-BEFORE-RANGE", "2026-02-09", JournalEntry.Source.MANUAL)
+        self._post("GL-ON-START", "2026-02-10", JournalEntry.Source.MANUAL)
+        self._post("GL-ON-END", "2026-03-12", JournalEntry.Source.MANUAL)
+        self._post("GL-AFTER-RANGE", "2026-03-13", JournalEntry.Source.MANUAL)
+
+        def fetch(account):
+            return self.client.get(
+                f"/api/accounting/journal-entries/general-ledger/?company={self.company.pk}"
+                f"&account={account.pk}&date_from=2026-02-10&date_to=2026-03-12"
+            )
+
+        direct_debit = fetch(self.debit_account)
+        direct_credit = fetch(self.credit_account)
+        self.assertEqual(direct_debit.status_code, 200, direct_debit.data)
+        self.assertEqual(direct_credit.status_code, 200, direct_credit.data)
+
+        for result, expected_opening in (
+            (direct_debit, Decimal("125.0000")),
+            (direct_credit, Decimal("125.0000")),
+        ):
+            self.assertEqual(result.data["opening_balance"], expected_opening)
+            self.assertEqual(result.data["pagination"]["total_rows"], 2)
+            self.assertEqual(
+                [row["entry_number"] for row in result.data["rows"]],
+                ["GL-ON-START", "GL-ON-END"],
+            )
+            self.assertEqual(result.data["closing_balance"], Decimal("375.0000"))
+
+        self.assertTrue(
+            all(row["debit"] > 0 for row in direct_debit.data["rows"])
+        )
+        self.assertTrue(
+            all(row["credit"] > 0 for row in direct_credit.data["rows"])
+        )
+
+        call_command("rebuild_account_period_balances", company=self.company.pk, verbosity=0)
+        call_command("verify_account_period_balances", company=self.company.pk, verbosity=0)
+        self.assertEqual(fetch(self.debit_account).data, direct_debit.data)
+        self.assertEqual(fetch(self.credit_account).data, direct_credit.data)
+
+
     def test_general_ledger_excludes_closing_entries_by_default_with_verified_rollups(self):
         from accounting.models import AccountPeriodBalanceBuildState
 
