@@ -1,10 +1,13 @@
 import json
 
 from django.contrib.auth import authenticate, login, logout
+from django.core.exceptions import ImproperlyConfigured
 from django.db import DatabaseError, connection
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
+
+from core.mfa import begin_mfa_challenge, complete_mfa_challenge, requires_mfa
 
 @require_GET
 def health(request):
@@ -61,9 +64,41 @@ def session_login(request):
     user = authenticate(request, username=username, password=password)
     if not user or not user.is_active:
         return JsonResponse({"detail": "اسم المستخدم أو كلمة المرور غير صحيحة."}, status=401)
+    if requires_mfa(user):
+        try:
+            return JsonResponse(begin_mfa_challenge(request, user))
+        except ImproperlyConfigured:
+            return JsonResponse(
+                {"detail": "إعداد مفتاح تشفير MFA غير مكتمل؛ تواصل مع مسؤول النظام."},
+                status=503,
+            )
     login(request, user)
+    return JsonResponse(session_user_payload(user))
+
+
+@csrf_protect
+@require_POST
+def session_mfa_verify(request):
+    try:
+        payload = json.loads(request.body or b"{}")
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return JsonResponse({"detail": "رمز التحقق غير صالح."}, status=400)
+    token = str(payload.get("token", "")).strip()
+    if not token:
+        return JsonResponse({"detail": "أدخل رمز التحقق."}, status=400)
+    try:
+        user, backend = complete_mfa_challenge(request, token)
+    except ValueError as exc:
+        return JsonResponse({"detail": str(exc)}, status=401)
+    except ImproperlyConfigured:
+        return JsonResponse({"detail": "تعذر فك سر المصادقة؛ تواصل مع مسؤول النظام."}, status=503)
+    login(request, user, backend=backend)
+    return JsonResponse(session_user_payload(user))
+
+
+def session_user_payload(user):
     from companies.access import is_platform_owner
-    return JsonResponse({
+    return {
         "authenticated": True,
         "user": {
             "id": user.pk,
@@ -74,7 +109,7 @@ def session_login(request):
             "is_platform_owner": is_platform_owner(user),
             "theme_preference": user.theme_preference,
         },
-    })
+    }
 
 
 @csrf_protect
