@@ -673,6 +673,44 @@ class SalesWorkflowTests(APITestCase):
         self.assertEqual(combined_period["sales"]["taxable_base"], "200.0000")
 
 
+    def test_vat_return_excludes_corrupted_foreign_country_sales_tax_without_changing_invoice_totals(self):
+        code = TaxCode.objects.create(
+            company=self.company, country="EG", code="VAT-EG-ISOLATION",
+            name_ar="ضريبة مصرية", category=TaxCode.Category.STANDARD,
+            rate=Decimal("14"), effective_from=date(2026, 1, 1),
+        )
+        delivery_id, delivery_line_id = self._create_delivery("DEL-VAT-COUNTRY-ISOLATION")
+        invoice = self.client.post("/api/sales-documents/invoices/", {
+            "company": self.company.pk, "customer": self.customer.pk, "delivery": delivery_id,
+            "invoice_number": "INV-VAT-COUNTRY-ISOLATION", "invoice_date": "2026-03-10",
+            "lines": [{"delivery_line": delivery_line_id, "unit_price": "100", "tax_code": code.pk}],
+        }, format="json")
+        self.assertEqual(invoice.status_code, 201, invoice.data)
+        posted = self.client.post(
+            f"/api/sales-documents/invoices/{invoice.data['id']}/post/", {}, format="json"
+        )
+        self.assertEqual(posted.status_code, 200, posted.data)
+        self.assertEqual(posted.data["grand_total"], "114.0000")
+
+        foreign_code = TaxCode.objects.create(
+            company=self.company, country="SA", code="SA-CORRUPTED-SALES",
+            name_ar="كود سعودي دخيل", category=TaxCode.Category.STANDARD,
+            rate=Decimal("15"), effective_from=date(2020, 7, 1),
+        )
+        SalesInvoiceLine.objects.filter(invoice_id=invoice.data["id"]).update(tax_code=foreign_code)
+        report = self.client.get(
+            f"/api/accounting/journal-entries/vat-return/?company={self.company.pk}"
+            "&date_from=2026-03-01&date_to=2026-03-31"
+        )
+        self.assertEqual(report.status_code, 200, report.data)
+        self.assertEqual(report.data["country"], "EG")
+        self.assertEqual(report.data["output_tax"], "0")
+        self.assertEqual(report.data["sales"]["taxable_base"], "0")
+        # The posted journal remains unchanged; the report flags the excluded tax against the GL.
+        self.assertEqual(report.data["ledger_reconciliation"]["output_tax_gl_net_credit"], "14.0000")
+        self.assertEqual(report.data["ledger_reconciliation"]["output_tax_difference"], "-14.0000")
+
+
     def test_sales_invoice_rejects_tax_code_from_another_country(self):
         delivery_id, delivery_line_id = self._create_delivery("FOREIGN-TAX-DEL")
         foreign_tax_code = TaxCode.objects.create(
