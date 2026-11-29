@@ -64,7 +64,7 @@ def _accounting_report_work_mem():
 
 
 def _aggregate_general_ledger_opening_totals(
-    base_lines, company_id, branch_ids, snapshot_branch_ids, cutoff, fiscal_year_start,
+    base_lines, account_id, company_id, branch_ids, snapshot_branch_ids, cutoff, fiscal_year_start,
     *, exclude_closing=True,
 ):
     """Use verified monthly totals for complete opening months and ledger lines for boundaries."""
@@ -85,6 +85,7 @@ def _aggregate_general_ledger_opening_totals(
     def add_rollups(branch_scope, *, month_start=None):
         rollups = AccountPeriodBalance.objects.filter(
             company_id=company_id,
+            account_id=account_id,
             branch_id__in=branch_scope,
             period_start__lt=cutoff_month,
         )
@@ -1367,7 +1368,7 @@ class JournalEntryViewSet(AccountingViewSet):
         opening_lines = base.filter(opening_scope)
         if AccountPeriodBalanceBuildState.objects.filter(company_id=company_id, is_complete=True).exists():
             opening_totals = _aggregate_general_ledger_opening_totals(
-                base, company_id, branch_ids, snapshot_branch_ids, date_from,
+                base, account_id, company_id, branch_ids, snapshot_branch_ids, date_from,
                 fiscal_year.start_date if fiscal_year else date_from,
                 exclude_closing=not include_closing,
             )
