@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type FiscalPeriod, type FiscalYear, type FiscalYearClosingReview } from "./api";
+import { api, type Branch, type FiscalPeriod, type FiscalYear, type FiscalYearClosingReview } from "./api";
 
 type Props = { companyId: number | null; onStructureChanged: () => Promise<void> };
 const currentYear = new Date().getFullYear();
@@ -9,6 +9,8 @@ export default function FiscalYearsPanel({ companyId, onStructureChanged }: Prop
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [review, setReview] = useState<FiscalYearClosingReview | null>(null);
   const [periods, setPeriods] = useState<FiscalPeriod[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [periodBranchId, setPeriodBranchId] = useState("");
   const [periodsLoading, setPeriodsLoading] = useState(false);
   const [reopenReason, setReopenReason] = useState("");
   const [name, setName] = useState(String(currentYear));
@@ -26,11 +28,16 @@ export default function FiscalYearsPanel({ companyId, onStructureChanged }: Prop
   };
 
   useEffect(() => {
-    setYears([]); setSelectedId(null); setReview(null); setPeriods([]); setEditingId(null);
+    setYears([]); setSelectedId(null); setReview(null); setPeriods([]); setBranches([]); setPeriodBranchId(""); setEditingId(null);
     setError(""); setNotice("");
-    if (companyId) void api.fiscalYears(companyId)
-      .then(rows => setYears(rows.filter(row => row.company === companyId)))
-      .catch(reason => setError(reason instanceof Error ? reason.message : "تعذر تحميل السنوات المالية."));
+    if (companyId) {
+      void Promise.all([api.fiscalYears(companyId), api.branches(companyId)])
+        .then(([rows, branchRows]) => {
+          setYears(rows.filter(row => row.company === companyId));
+          setBranches(branchRows.filter(branch => branch.company === companyId && branch.is_active));
+        })
+        .catch(reason => setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات الشركة والفترات."));
+    }
   }, [companyId]);
 
   const resetForm = () => {
@@ -55,7 +62,8 @@ export default function FiscalYearsPanel({ companyId, onStructureChanged }: Prop
   const inspect = async (year: FiscalYear) => {
     setSelectedId(year.id); setReview(null); setPeriods([]); setError(""); setNotice(""); setPeriodsLoading(true);
     try {
-      const [closingReview, periodRows] = await Promise.all([api.fiscalYearClosingReview(year.id), api.fiscalPeriods(year.id)]);
+      const branchId = periodBranchId ? Number(periodBranchId) : null;
+      const [closingReview, periodRows] = await Promise.all([api.fiscalYearClosingReview(year.id), api.fiscalPeriods(year.id, branchId)]);
       setReview(closingReview); setPeriods(periodRows);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر إجراء مراجعة الإقفال."); }
     finally { setPeriodsLoading(false); }
@@ -81,8 +89,9 @@ export default function FiscalYearsPanel({ companyId, onStructureChanged }: Prop
     if (!selectedId) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const result = await api.generateFiscalPeriods(selectedId);
-      setPeriods(await api.fiscalPeriods(selectedId));
+      const branchId = periodBranchId ? Number(periodBranchId) : null;
+      const result = await api.generateFiscalPeriods(selectedId, branchId);
+      setPeriods(await api.fiscalPeriods(selectedId, branchId));
       setNotice(result.detail);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر إنشاء الفترات الشهرية."); }
     finally { setBusy(false); }
@@ -93,7 +102,7 @@ export default function FiscalYearsPanel({ companyId, onStructureChanged }: Prop
     setBusy(true); setError(""); setNotice("");
     try {
       const result = await api.closeFiscalPeriod(selectedId, period.id);
-      setPeriods(await api.fiscalPeriods(selectedId)); setNotice(result.detail);
+      setPeriods(await api.fiscalPeriods(selectedId, periodBranchId ? Number(periodBranchId) : null)); setNotice(result.detail);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر إقفال الفترة الشهرية."); }
     finally { setBusy(false); }
   };
@@ -104,9 +113,18 @@ export default function FiscalYearsPanel({ companyId, onStructureChanged }: Prop
     setBusy(true); setError(""); setNotice("");
     try {
       const result = await api.reopenFiscalPeriod(selectedId, period.id, reopenReason.trim());
-      setPeriods(await api.fiscalPeriods(selectedId)); setReopenReason(""); setNotice(result.detail);
+      setPeriods(await api.fiscalPeriods(selectedId, periodBranchId ? Number(periodBranchId) : null)); setReopenReason(""); setNotice(result.detail);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر إعادة فتح الفترة الشهرية."); }
     finally { setBusy(false); }
+  };
+
+  const changePeriodBranch = async (value: string) => {
+    setPeriodBranchId(value); setPeriods([]); setError("");
+    if (!selectedId) return;
+    setPeriodsLoading(true);
+    try { setPeriods(await api.fiscalPeriods(selectedId, value ? Number(value) : null)); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل فترات النطاق المحدد."); }
+    finally { setPeriodsLoading(false); }
   };
 
   const checks = [
@@ -137,12 +155,12 @@ export default function FiscalYearsPanel({ companyId, onStructureChanged }: Prop
       </tbody></table></div>
       {selectedId !== null && <div className="journal-review">
         <div className="section-heading"><div><h3>قائمة مراجعة الإقفال</h3><p>{years.find(year => year.id === selectedId)?.name || "السنة المحددة"}</p></div><button type="button" className="subtle-button" onClick={() => { setSelectedId(null); setReview(null); }}>إغلاق المراجعة</button></div>
-        <div className="section-heading"><div><h3>الإقفال الشهري</h3><p>إنشاء الفترات الشهرية وإقفالها أو إعادة فتحها بسبب موثق.</p></div><button type="button" className="subtle-button" disabled={busy || periodsLoading || years.find(year=>year.id===selectedId)?.status!=="open"} onClick={() => void generatePeriods()}>إنشاء الفترات الشهرية</button></div>
+        <div className="section-heading"><div><h3>الإقفال الشهري</h3><p>يمكن إدارة فترة عامة للشركة أو فترة مستقلة لكل فرع.</p></div><div className="table-actions"><select aria-label="نطاق الفترات الشهرية" value={periodBranchId} onChange={event => void changePeriodBranch(event.target.value)} disabled={busy || periodsLoading}><option value="">عام لكل الفروع</option>{branches.map(branch => <option key={branch.id} value={String(branch.id)}>{branch.code} - {branch.name_ar}</option>)}</select><button type="button" className="subtle-button" disabled={busy || periodsLoading || years.find(year=>year.id===selectedId)?.status!=="open"} onClick={() => void generatePeriods()}>إنشاء الفترات الشهرية</button></div></div>
         {periodsLoading && <div className="empty-state">جارٍ تحميل الفترات الشهرية…</div>}
         {!periodsLoading && periods.length > 0 && <>
           {periods.some(period=>period.status==="closed") && <label className="form-wide">سبب إعادة فتح الفترة<input value={reopenReason} onChange={event=>setReopenReason(event.target.value)} placeholder="اكتب سببًا واضحًا لا يقل عن 10 أحرف" /></label>}
-          <div className="data-table-wrap"><table><thead><tr><th>الفترة</th><th>من</th><th>إلى</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>
-            {periods.map(period=><tr key={period.id}><td>{period.name}</td><td>{period.start_date}</td><td>{period.end_date}</td><td><span className={period.status==="open"?"status-pill status-posted":"status-pill"}>{period.status==="open"?"مفتوحة":"مغلقة"}</span></td><td>{years.find(year=>year.id===selectedId)?.status==="open" ? (period.status==="open" ? <button type="button" className="text-action-button" disabled={busy} onClick={()=>void closePeriod(period)}>إقفال الفترة</button> : <button type="button" className="text-action-button" disabled={busy || reopenReason.trim().length<10} onClick={()=>void reopenPeriod(period)}>إعادة فتح</button>) : "—"}</td></tr>)}
+          <div className="data-table-wrap"><table><thead><tr><th>الفترة</th><th>النطاق</th><th>من</th><th>إلى</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>
+            {periods.map(period=><tr key={period.id}><td>{period.name}</td><td>{period.branch_name || "عام لكل الفروع"}</td><td>{period.start_date}</td><td>{period.end_date}</td><td><span className={period.status==="open"?"status-pill status-posted":"status-pill"}>{period.status==="open"?"مفتوحة":"مغلقة"}</span></td><td>{years.find(year=>year.id===selectedId)?.status==="open" ? (period.status==="open" ? <button type="button" className="text-action-button" disabled={busy} onClick={()=>void closePeriod(period)}>إقفال الفترة</button> : <button type="button" className="text-action-button" disabled={busy || reopenReason.trim().length<10} onClick={()=>void reopenPeriod(period)}>إعادة فتح</button>) : "—"}</td></tr>)}
           </tbody></table></div>
         </>}
         {!periodsLoading && !periods.length && <div className="asset-report-note">لم تُنشأ فترات شهرية لهذه السنة بعد. اضغط «إنشاء الفترات الشهرية» لتجهيزها وفق حدود السنة المالية.</div>}
