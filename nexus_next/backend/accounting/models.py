@@ -173,10 +173,17 @@ class TaxCode(models.Model):
             if old and (old.sales_invoice_lines.exists() or old.purchase_invoice_lines.exists()):
                 protected = (
                     "company_id", "country", "code", "name_ar", "category", "rate",
-                    "effective_from", "effective_to", "input_tax_recoverable",
+                    "effective_from", "input_tax_recoverable",
                 )
                 if any(getattr(old, field) != getattr(self, field) for field in protected):
                     raise ValidationError("كود الضريبة مستخدم في فواتير؛ لا يمكن تغيير بياناته التاريخية. أنشئ إصدارًا جديدًا.")
+                if old.effective_to != self.effective_to:
+                    if self.effective_to is None or (old.effective_to and self.effective_to > old.effective_to):
+                        raise ValidationError("يمكن إغلاق فترة كود مستخدم أو تقصيرها فقط؛ لا يمكن إعادة فتحها أو تمديدها.")
+                    future_sales = old.sales_invoice_lines.filter(invoice__invoice_date__gt=self.effective_to).exists()
+                    future_purchases = old.purchase_invoice_lines.filter(invoice__invoice_date__gt=self.effective_to).exists()
+                    if future_sales or future_purchases:
+                        raise ValidationError("توجد فواتير بعد تاريخ الإغلاق المقترح؛ لا يمكن تغيير سريانها بأثر رجعي. استخدم إجراء تسوية ضريبية معتمد.")
         return super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
