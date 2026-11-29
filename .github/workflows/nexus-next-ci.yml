@@ -12,6 +12,13 @@ on:
       - work/admrail-owner-toolkit-integration-2026-11-26
       - feature/inventory-purchasing-complete-acceptance-2026-11-28
       - admrail-v2
+  workflow_dispatch:
+    inputs:
+      run_heavy_benchmarks:
+        description: "Run the opt-in 500k inventory and accounting benchmarks"
+        required: false
+        type: boolean
+        default: false
   pull_request:
     branches:
       - main
@@ -96,11 +103,13 @@ jobs:
       - name: Run complete backend test suite
         run: python manage.py test --verbosity 2
       - name: Benchmark stock card with 500,000 posted inventory movements
+        if: github.event_name == 'workflow_dispatch' && inputs.run_heavy_benchmarks
         env:
           RUN_INVENTORY_500K_BENCHMARK: "1"
         run: python manage.py test inventory.tests_performance --verbosity 2
 
       - name: Benchmark accounting reports with 500,000 posted journal lines
+        if: github.event_name == 'workflow_dispatch' && inputs.run_heavy_benchmarks
         env:
           RUN_ACCOUNTING_REPORT_500K_BENCHMARK: "1"
         run: python manage.py test accounting.tests_report_performance --verbosity 2
