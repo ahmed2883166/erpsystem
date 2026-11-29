@@ -9,7 +9,7 @@ export type Branch = { id: number; company: number; company_code?: string; code:
 export type CompanyMembership = { id: number; company: number; company_code: string; user: number; username: string; display_name?: string; role: "admin" | "accountant" | "viewer"; all_branches: boolean; branches: number[]; is_active: boolean; created_at: string };
 export type CompanyUserLookup = { id: number; username: string; display_name: string };
 export type FiscalYear = { id: number; company: number; name: string; start_date: string; end_date: string; status: string };
-export type FiscalPeriod = { id:number; name:string; start_date:string; end_date:string; status:"open"|"closed"; closed_at:string|null; closed_by:number|null; reopened_at:string|null; reopened_by:number|null; reopen_reason:string };
+export type FiscalPeriod = { id:number; name:string; start_date:string; end_date:string; status:"open"|"closed"; branch:number|null; branch_code?:string|null; branch_name?:string|null; closed_at:string|null; closed_by:number|null; reopened_at:string|null; reopened_by:number|null; reopen_reason:string };
 export type FiscalYearClosingReview = {
   fiscal_year: number;
   status: string;
@@ -770,9 +770,9 @@ export const api = {
   // تنفيذ الإقفال بعد اجتياز ضوابط الخادم.
   closeFiscalYear: async (id: number) => { await request<{ detail: string }>("/api/csrf/"); return request<{ detail: string; review: FiscalYearClosingReview }>(`/api/setup/fiscal-years/${id}/close/`, { method: "POST", body: JSON.stringify({}) }); },
   // جلب الفترات الشهرية التابعة للسنة المالية.
-  fiscalPeriods: (id:number) => request<FiscalPeriod[]>(`/api/setup/fiscal-years/${id}/periods/`),
+  fiscalPeriods: (id:number, branchId:number|null = null) => request<FiscalPeriod[]>(`/api/setup/fiscal-years/${id}/periods/${branchId === null ? "" : `?branch=${branchId}`}`),
   // إنشاء الفترات الشهرية الناقصة وفق حدود السنة المالية.
-  generateFiscalPeriods: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<{detail:string;created:number;periods:number}>(`/api/setup/fiscal-years/${id}/generate-periods/`, {method:"POST",body:JSON.stringify({})}); },
+  generateFiscalPeriods: async (id:number, branchId:number|null = null) => { await request<{detail:string}>("/api/csrf/"); return request<{detail:string;created:number;periods:number}>(`/api/setup/fiscal-years/${id}/generate-periods/`, {method:"POST",body:JSON.stringify(branchId === null ? {} : {branch:branchId})}); },
   // إقفال فترة شهرية بعد التحقق من عدم وجود قيود مسودة.
   closeFiscalPeriod: async (id:number, period_id:number) => { await request<{detail:string}>("/api/csrf/"); return request<{detail:string;period_id:number}>(`/api/setup/fiscal-years/${id}/close-period/`, {method:"POST",body:JSON.stringify({period_id})}); },
   // إعادة فتح فترة شهرية مع تسجيل سبب إلزامي.
