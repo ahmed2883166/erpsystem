@@ -91,8 +91,15 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
                 user=concurrent_user, company=self.company, role="admin", all_branches=True,
             )
             self.concurrent_users.append(concurrent_user)
+        self.assertEqual(len(self.concurrent_users), 30)
         self._create_journal_lines()
 
+        self.journal_list_url = (
+            f"/api/accounting/journal-entries/?company={self.company.pk}&page=1&page_size=50"
+        )
+        self.journal_summary_url = (
+            f"/api/accounting/journal-entries/summary/?company={self.company.pk}"
+        )
         self.trial_balance_url = (
             f"/api/accounting/journal-entries/trial-balance/?company={self.company.pk}"
             "&date_from=2026-01-01&date_to=2026-12-31"
@@ -220,6 +227,15 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
         "Set RUN_ACCOUNTING_REPORT_500K_BENCHMARK=1 to run the 500k accounting report benchmark.",
     )
     def test_trial_balance_and_general_ledger_match_and_benchmark_500k_lines(self):
+        journal_list_time, journal_list_payload, journal_list_queries = self._median_measurement(
+            self.journal_list_url, verified=False
+        )
+        journal_summary_time, journal_summary_payload, journal_summary_queries = self._median_measurement(
+            self.journal_summary_url, verified=False
+        )
+        self.assertEqual(journal_list_payload["count"], self.total_lines // 2)
+        self.assertEqual(journal_summary_payload["total"], self.total_lines // 2)
+
         direct_tb_time, direct_tb, direct_tb_queries = self._median_measurement(
             self.trial_balance_url, verified=False
         )
@@ -246,6 +262,12 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
         self.assertEqual(direct_gl, rollup_gl)
 
         # Thirty independently authenticated users hit each report at the same time.
+        journal_list_concurrent = self._concurrent_measurement(
+            self.journal_list_url, verified=True, expected_payload=journal_list_payload
+        )
+        journal_summary_concurrent = self._concurrent_measurement(
+            self.journal_summary_url, verified=True, expected_payload=journal_summary_payload
+        )
         direct_tb_concurrent = self._concurrent_measurement(
             self.trial_balance_url, verified=False, expected_payload=direct_tb
         )
@@ -289,6 +311,14 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
             f"general_ledger_speedup={direct_gl_time / rollup_gl_time:.2f}x "
             f"general_ledger_queries_direct={direct_gl_queries} "
             f"general_ledger_queries_rollup={rollup_gl_queries} "
+            f"journal_list_median_s={journal_list_time:.4f} "
+            f"journal_list_queries={journal_list_queries} "
+            f"journal_list_concurrent_request_median_s={journal_list_concurrent['request_median_s']:.4f} "
+            f"journal_list_concurrent_request_p95_s={journal_list_concurrent['request_p95_s']:.4f} "
+            f"journal_summary_median_s={journal_summary_time:.4f} "
+            f"journal_summary_queries={journal_summary_queries} "
+            f"journal_summary_concurrent_request_median_s={journal_summary_concurrent['request_median_s']:.4f} "
+            f"journal_summary_concurrent_request_p95_s={journal_summary_concurrent['request_p95_s']:.4f} "
             f"concurrent_users={len(self.concurrent_users)} "
             f"tb_concurrent_direct_request_median_s={direct_tb_concurrent['request_median_s']:.4f} "
             f"tb_concurrent_direct_request_p95_s={direct_tb_concurrent['request_p95_s']:.4f} "
