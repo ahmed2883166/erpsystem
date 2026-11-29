@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import decorators, response, status, viewsets
@@ -143,7 +144,7 @@ class EmployeeViewSet(CompanyScopedViewSet):
         )
         can_view_all = self.request.user.has_perm("hr.view_sensitive_employee_data")
         if not can_view_all:
-            qs = qs.filter(user=self.request.user)
+            qs = qs.filter(Q(user=self.request.user) | Q(manager__user=self.request.user))
         for parameter, hash_field in sensitive_filters:
             raw_value = self.request.query_params.get(parameter)
             if raw_value:
