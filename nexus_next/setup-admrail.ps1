@@ -88,6 +88,9 @@ try {
         $EnvText = [regex]::Replace($EnvText, $Pattern, "$Key=$($Replacements[$Key])")
     }
     [IO.File]::WriteAllText($EnvFile, $EnvText, (New-Object System.Text.UTF8Encoding($false)))
+    $ProtectSecretFile = Join-Path $Root "scripts\Protect-Admrail-SecretFile.ps1"
+    if (-not (Test-Path -LiteralPath $ProtectSecretFile)) { throw "Secret-file protection script is missing." }
+    & $ProtectSecretFile -Path $EnvFile
 
     $env:DJANGO_SETTINGS_MODULE = "config.settings"
     Push-Location $Backend
