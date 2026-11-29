@@ -12,6 +12,10 @@ class User(AbstractUser):
         choices=[("light", "فاتح"), ("dark", "داكن"), ("system", "حسب الجهاز")],
         default="system",
     )
+    totp_secret_encrypted = models.CharField(max_length=512, blank=True)
+    totp_pending_secret_encrypted = models.CharField(max_length=512, blank=True)
+    totp_enabled = models.BooleanField(default=False)
+    totp_last_counter = models.BigIntegerField(default=-1)
 
     class Meta:
         verbose_name = "مستخدم"
