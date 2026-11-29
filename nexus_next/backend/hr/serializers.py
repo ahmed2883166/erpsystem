@@ -124,6 +124,10 @@ class PayrollComponentSerializer(serializers.ModelSerializer):
         payable = attrs.get("payable_account", getattr(self.instance, "payable_account", None))
         kind = attrs.get("kind", getattr(self.instance, "kind", None))
         method = attrs.get("method", getattr(self.instance, "method", None))
+        if company and company.country == "SA" and method == PayrollComponent.Method.PROGRESSIVE_TAX:
+            raise serializers.ValidationError({"method": "لا توجد ضريبة دخل على رواتب الموظفين في السعودية؛ لا تضف عنصر ضريبة شرائح."})
+        if company and company.country == "SA" and attrs.get("affects_taxable_base", getattr(self.instance, "affects_taxable_base", False)):
+            raise serializers.ValidationError({"affects_taxable_base": "وعاء ضريبة دخل المرتبات غير مطبق على رواتب الموظفين في السعودية."})
         if expense and expense.nature != "expense":
             raise serializers.ValidationError({"expense_account": "اختر حساب مصروفات."})
         if payable and payable.nature != "liability":
