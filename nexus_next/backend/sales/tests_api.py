@@ -3252,6 +3252,23 @@ class SalesWorkflowTests(APITestCase):
         self.assertEqual(report.data["totals"]["net_cost"], "40.0000")
         self.assertEqual(report.data["totals"]["gross_profit"], "60.0000")
 
+        # A corrupted cross-country code must not leak into this company's tax report.
+        foreign_tax_code = TaxCode.objects.create(
+            company=self.company, country="SA", code="SA-FOREIGN-TEST",
+            name_ar="كود سعودي لاختبار العزل", category=TaxCode.Category.STANDARD,
+            rate=Decimal("15"), effective_from=date(2020, 7, 1),
+        )
+        SalesInvoiceLine.objects.filter(invoice_id=invoice.data["id"]).update(tax_code=foreign_tax_code)
+        isolated_report = self.client.get(
+            f"/api/sales-documents/invoices/sales-performance/?company={self.company.pk}"
+            f"&date_from=2026-03-10&date_to=2026-03-12&branch={self.branch.pk}"
+        )
+        self.assertEqual(isolated_report.status_code, 200, isolated_report.data)
+        self.assertEqual(isolated_report.data["totals"]["sales_net"], "200.0000")
+        self.assertEqual(isolated_report.data["totals"]["sales_tax"], "0.0000")
+        self.assertEqual(isolated_report.data["totals"]["return_net"], "100.0000")
+        self.assertEqual(isolated_report.data["totals"]["return_tax"], "0.0000")
+
         customer_row = report.data["by_customer"][0]
         self.assertEqual(customer_row["customer"], self.customer.pk)
         self.assertEqual(customer_row["sales_net"], "200.0000")
