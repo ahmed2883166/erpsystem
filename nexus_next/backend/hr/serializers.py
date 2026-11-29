@@ -260,6 +260,30 @@ class PayrollRuleSetSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"country": "بلد مجموعة القواعد يجب أن يطابق بلد الشركة."})
 
         configuration = attrs.get("configuration", getattr(self.instance, "configuration", {}))
+        if country == "SA" and configuration.get("tax"):
+            raise serializers.ValidationError({"configuration": "السعودية لا تطبق ضريبة دخل على رواتب الموظفين؛ أدخل إعدادات التأمينات GOSI فقط."})
+
+        if self.instance and self.instance.payrollcycle_set.exists():
+            protected = ("company", "country", "name", "effective_from", "effective_to", "configuration")
+            changed = [
+                field for field in protected
+                if field in attrs and getattr(self.instance, field if field != "company" else "company_id")
+                != (attrs[field].pk if field == "company" else attrs[field])
+            ]
+            if changed:
+                raise serializers.ValidationError({
+                    "configuration": "مجموعة القواعد مرتبطة بدورة مرتبات؛ لا يمكن تعديلها. أنشئ إصدارًا جديدًا بتاريخ سريان جديد."
+                })
+
+        if company and country and attrs.get("is_active", getattr(self.instance, "is_active", True)):
+            overlapping = PayrollRuleSet.objects.filter(
+                company=company, country=country, is_active=True,
+                effective_from__lte=attrs.get("effective_to", getattr(self.instance, "effective_to", None)) or date.max,
+            ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=attrs.get("effective_from", getattr(self.instance, "effective_from", None))))
+            if self.instance:
+                overlapping = overlapping.exclude(pk=self.instance.pk)
+            if overlapping.exists():
+                raise serializers.ValidationError({"effective_from": "فترة السريان تتداخل مع مجموعة قواعد أخرى لنفس الشركة والدولة."})
         if not isinstance(configuration, dict):
             raise serializers.ValidationError({"configuration": "إعدادات المرتبات يجب أن تكون كائن إعدادات صحيحًا."})
 
