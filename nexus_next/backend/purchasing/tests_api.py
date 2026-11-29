@@ -1138,6 +1138,46 @@ class PurchasingWorkflowTests(APITestCase):
         self.assertEqual(report.data["purchases"]["by_code"][0]["tax_code"], "INPUT-14")
         self.assertEqual(report.data["purchases"]["by_category"][0]["category"], "standard")
 
+    def test_vat_return_excludes_corrupted_foreign_country_purchase_tax_without_changing_invoice_totals(self):
+        receipt_id, receipt_line_id = self._create_and_post_receipt()
+        code = TaxCode.objects.create(
+            company=self.company, country="EG", code="INPUT-EG-ISOLATION",
+            name_ar="ضريبة مدخلات مصرية", category=TaxCode.Category.STANDARD,
+            rate=Decimal("14"), effective_from=date(2026, 1, 1),
+            input_tax_recoverable=True,
+        )
+        invoice = self.client.post("/api/purchasing/invoices/", {
+            "company": self.company.pk, "supplier": self.supplier.pk, "receipt": receipt_id,
+            "invoice_number": "INV-INPUT-COUNTRY-ISOLATION", "invoice_date": "2026-03-10",
+            "lines": [{"receipt_line": receipt_line_id, "unit_price": "100", "tax_code": code.pk}],
+        }, format="json")
+        self.assertEqual(invoice.status_code, 201, invoice.data)
+        posted = self.client.post(
+            f"/api/purchasing/invoices/{invoice.data['id']}/post/", {}, format="json"
+        )
+        self.assertEqual(posted.status_code, 200, posted.data)
+        self.assertEqual(posted.data["grand_total"], "228.0000")
+
+        foreign_code = TaxCode.objects.create(
+            company=self.company, country="SA", code="SA-CORRUPTED-PURCHASE",
+            name_ar="كود سعودي دخيل", category=TaxCode.Category.STANDARD,
+            rate=Decimal("15"), effective_from=date(2020, 7, 1),
+            input_tax_recoverable=True,
+        )
+        PurchaseInvoiceLine.objects.filter(invoice_id=invoice.data["id"]).update(tax_code=foreign_code)
+        report = self.client.get(
+            f"/api/accounting/journal-entries/vat-return/?company={self.company.pk}"
+            "&date_from=2026-03-01&date_to=2026-03-31"
+        )
+        self.assertEqual(report.status_code, 200, report.data)
+        self.assertEqual(report.data["country"], "EG")
+        self.assertEqual(report.data["input_tax"], "0")
+        self.assertEqual(report.data["purchases"]["tax_amount"], "0")
+        # The invoice journal remains unchanged; the foreign tax is visible only as a GL mismatch.
+        self.assertEqual(report.data["ledger_reconciliation"]["input_tax_gl_net_debit"], "28.0000")
+        self.assertEqual(report.data["ledger_reconciliation"]["input_tax_difference"], "-28.0000")
+
+
     def test_legacy_purchase_tax_without_tax_code_matches_historical_vat_input_posting(self):
         receipt_id, receipt_line_id = self._create_and_post_receipt()
         created = self.client.post("/api/purchasing/invoices/", {
