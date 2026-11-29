@@ -52,6 +52,30 @@ def encrypt_existing_employee_data(apps, schema_editor):
         )
 
 
+def decrypt_existing_employee_data(apps, schema_editor):
+    Employee = apps.get_model("hr", "Employee")
+    encryption_key = getattr(settings, "FIELD_ENCRYPTION_KEY", "")
+    if not encryption_key:
+        raise ImproperlyConfigured("FIELD_ENCRYPTION_KEY is required to reverse employee data encryption.")
+    fernet = Fernet(encryption_key.encode("ascii"))
+    for employee in Employee.objects.all().iterator(chunk_size=500):
+        def restore(value):
+            if not value:
+                return ""
+            if not str(value).startswith(PREFIX):
+                return value
+            token = str(value)[len(PREFIX):]
+            return fernet.decrypt(token.encode("ascii")).decode("utf-8")
+        Employee.objects.filter(pk=employee.pk).update(
+            national_id=restore(employee.national_id),
+            insurance_number=restore(employee.insurance_number),
+            bank_account=restore(employee.bank_account),
+            national_id_hash="",
+            insurance_number_hash="",
+            bank_account_hash="",
+        )
+
+
 class Migration(migrations.Migration):
     dependencies = [("hr", "0011_employee_loan_disbursement")]
 
@@ -59,7 +83,10 @@ class Migration(migrations.Migration):
         migrations.AddField("employee", "national_id_hash", models.CharField(blank=True, db_index=True, editable=False, max_length=64)),
         migrations.AddField("employee", "insurance_number_hash", models.CharField(blank=True, db_index=True, editable=False, max_length=64)),
         migrations.AddField("employee", "bank_account_hash", models.CharField(blank=True, db_index=True, editable=False, max_length=64)),
-        migrations.RunPython(encrypt_existing_employee_data, migrations.RunPython.noop),
+        migrations.AlterField("employee", "national_id", models.CharField(blank=True, max_length=512)),
+        migrations.AlterField("employee", "insurance_number", models.CharField(blank=True, max_length=512)),
+        migrations.AlterField("employee", "bank_account", models.CharField(blank=True, max_length=512)),
+        migrations.RunPython(encrypt_existing_employee_data, decrypt_existing_employee_data),
         migrations.AlterField("employee", "national_id", field=EncryptedCharField(blank=True, max_length=512)),
         migrations.AlterField("employee", "insurance_number", field=__import__("hr.fields", fromlist=["EncryptedCharField"]).EncryptedCharField(blank=True, max_length=512)),
         migrations.AlterField("employee", "bank_account", field=__import__("hr.fields", fromlist=["EncryptedCharField"]).EncryptedCharField(blank=True, max_length=512)),
