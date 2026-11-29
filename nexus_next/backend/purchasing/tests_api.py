@@ -1095,6 +1095,22 @@ class PurchasingWorkflowTests(APITestCase):
         self.assertEqual(response.status_code, 403)
 
 
+    def test_purchase_invoice_rejects_tax_code_from_another_country(self):
+        receipt_id, receipt_line_id = self._create_and_post_receipt()
+        foreign_tax_code = TaxCode.objects.create(
+            company=self.company, country="SA", code="SA-FOREIGN-PURCHASE",
+            name_ar="كود سعودي", category=TaxCode.Category.STANDARD,
+            rate=Decimal("15"), effective_from=date(2020, 7, 1),
+        )
+        response = self.client.post("/api/purchasing/invoices/", {
+            "company": self.company.pk, "supplier": self.supplier.pk,
+            "receipt": receipt_id, "invoice_number": "FOREIGN-TAX-PURCHASE",
+            "invoice_date": "2026-03-10",
+            "lines": [{"receipt_line": receipt_line_id, "billed_quantity": "1",
+                       "unit_price": "100", "tax_rate": "15", "tax_code": foreign_tax_code.pk}],
+        }, format="json")
+        self.assertEqual(response.status_code, 400, response.data)
+
     def test_purchase_invoice_uses_configured_recoverable_input_tax_code(self):
         receipt_id, receipt_line_id = self._create_and_post_receipt()
         code = TaxCode.objects.create(
