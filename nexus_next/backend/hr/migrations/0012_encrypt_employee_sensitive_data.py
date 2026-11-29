@@ -80,7 +80,7 @@ class Migration(migrations.Migration):
     dependencies = [("hr", "0011_employee_loan_disbursement")]
 
     operations = [
-        migrations.AddField("employee", "national_id_hash", models.CharField(blank=True, db_index=True, editable=False, max_length=64)),
+        migrations.AddField("employee", "national_id_hash", models.CharField(blank=True, db_index=True, default="", editable=False, max_length=64)),
         migrations.AddField("employee", "insurance_number_hash", models.CharField(blank=True, db_index=True, editable=False, max_length=64)),
         migrations.AddField("employee", "bank_account_hash", models.CharField(blank=True, db_index=True, editable=False, max_length=64)),
         migrations.AlterField("employee", "national_id", models.CharField(blank=True, max_length=512)),
