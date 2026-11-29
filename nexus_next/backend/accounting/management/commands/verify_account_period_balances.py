@@ -1,6 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
@@ -60,7 +60,7 @@ class Command(BaseCommand):
                 "entry__company_id", "entry__branch_id", "account_id",
                 "period_start", "entry__source_type",
             )
-            .annotate(debit_total=Sum("debit"), credit_total=Sum("credit"))
+            .annotate(debit_total=Sum("debit"), credit_total=Sum("credit"), line_count=Count("pk"))
             .iterator(chunk_size=2000)
         )
         for row in rows:
@@ -68,17 +68,17 @@ class Command(BaseCommand):
                 row["entry__company_id"], row["entry__branch_id"], row["account_id"],
                 row["period_start"], row["entry__source_type"],
             )
-            expected[key] = (row["debit_total"] or 0, row["credit_total"] or 0)
+            expected[key] = (row["debit_total"] or 0, row["credit_total"] or 0, row["line_count"])
 
         actual = {}
         for row in stored.iterator(chunk_size=2000):
             key = (row.company_id, row.branch_id, row.account_id, row.period_start, row.source_type)
-            actual[key] = (row.debit_total, row.credit_total)
+            actual[key] = (row.debit_total, row.credit_total, row.line_count)
 
         mismatches = []
         for key in expected.keys() | actual.keys():
-            expected_amounts = expected.get(key, (0, 0))
-            actual_amounts = actual.get(key, (0, 0))
+            expected_amounts = expected.get(key, (0, 0, 0))
+            actual_amounts = actual.get(key, (0, 0, 0))
             if expected_amounts != actual_amounts:
                 mismatches.append((key, expected_amounts, actual_amounts))
         if mismatches:
