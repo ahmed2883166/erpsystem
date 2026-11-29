@@ -155,7 +155,7 @@ const refreshSequence = useRef(0);
     } catch (reason) { if (requestId === refreshSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المشتريات."); }
     finally { if (requestId === refreshSequence.current) setBusy(false); }
   };
-  useEffect(() => { setTaxCodes([]); void refresh(); return () => { refreshSequence.current += 1; }; }, [companyId, company?.country]);
+  useEffect(() => { setTaxCodes([]); setInvoiceForm(old => ({ ...old, tax_code: "", tax_rate: "0" })); void refresh(); return () => { refreshSequence.current += 1; }; }, [companyId, company?.country]);
   useEffect(() => {
     const preferred = activityAssignments?.find((item) => item.is_active && item.activity === primaryActivity)
       || activityAssignments?.find((item) => item.is_active);
