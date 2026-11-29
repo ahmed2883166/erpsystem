@@ -17,6 +17,22 @@ class DepartmentSerializer(serializers.ModelSerializer):
         model = Department
         fields = "__all__"
 
+    def to_representation(self, instance):
+        """Expose full identifiers only to the employee or explicitly authorized staff."""
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        can_view = bool(
+            user and user.is_authenticated and (
+                instance.user_id == user.pk
+                or user.has_perm("hr.view_sensitive_employee_data")
+            )
+        )
+        if not can_view:
+            for field in ("national_id", "insurance_number", "bank_account"):
+                data[field] = ""
+        return data
+
     def validate(self, attrs):
         """التحقق من صحة البيانات والعلاقات المرتبطة قبل حفظ السجل."""
         company = attrs.get("company", getattr(self.instance, "company", None))
