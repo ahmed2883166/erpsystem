@@ -193,6 +193,12 @@ class PayrollComponent(CompanyScopedModel):
             account = getattr(self, field, None)
             if account and account.company_id != self.company_id:
                 raise ValidationError({field: "الحساب المحاسبي يجب أن يتبع نفس الشركة."})
+        if (
+            self.company_id
+            and self.company.country == Company.Country.SAUDI_ARABIA
+            and self.method == self.Method.PROGRESSIVE_TAX
+        ):
+            raise ValidationError({"method": "لا توجد ضريبة دخل على رواتب الموظفين في السعودية؛ استخدم إعدادات التأمينات GOSI فقط."})
 
 
 class EmployeeComponent(models.Model):
