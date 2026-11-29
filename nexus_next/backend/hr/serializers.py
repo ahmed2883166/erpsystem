@@ -46,19 +46,27 @@ class EmployeeSerializer(serializers.ModelSerializer):
     position_name = serializers.CharField(source="position.name_ar", read_only=True)
     currency_code = serializers.CharField(source="currency.code", read_only=True)
 
-    def to_representation(self, instance):
-        """Expose full identifiers only to the employee or explicitly authorized staff."""
-        data = super().to_representation(instance)
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance is not None and not self._can_view_sensitive_data(self.instance):
+            for field in ("national_id", "insurance_number", "bank_account"):
+                self.fields[field].read_only = True
+
+    def _can_view_sensitive_data(self, instance):
         request = self.context.get("request")
         user = getattr(request, "user", None)
-        can_view = bool(
+        return bool(
             user and user.is_authenticated and (
                 instance.user_id == user.pk
                 or (instance.manager_id and instance.manager.user_id == user.pk)
                 or user.has_perm("hr.view_sensitive_employee_data")
             )
         )
-        if not can_view:
+
+    def to_representation(self, instance):
+        """Expose full identifiers only to the employee or explicitly authorized staff."""
+        data = super().to_representation(instance)
+        if not self._can_view_sensitive_data(instance):
             for field in ("national_id", "insurance_number", "bank_account"):
                 data[field] = "••••••••" if data[field] else ""
         return data
