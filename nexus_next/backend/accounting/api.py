@@ -660,6 +660,59 @@ def _aggregate_trial_balance_period_totals(
     return totals
 
 
+def _count_general_ledger_period_rows(
+    period_scope, company_id, branch_ids, account_id, date_from, date_to, include_closing,
+):
+    """Count ledger rows from verified monthly line counts plus exact partial-month edges."""
+    start = parse_date(str(date_from)) if date_from else None
+    end = parse_date(str(date_to)) if date_to else None
+    if not start or not end or start > end:
+        return period_scope.count()
+
+    def next_month(value):
+        return value.replace(
+            year=value.year + (value.month == 12),
+            month=1 if value.month == 12 else value.month + 1,
+            day=1,
+        )
+
+    first_full_month = start.replace(day=1) if start.day == 1 else next_month(start)
+    end_is_month_end = end.day == monthrange(end.year, end.month)[1]
+    last_full_month = end.replace(day=1) if end_is_month_end else (
+        end.replace(day=1) - timedelta(days=1)
+    ).replace(day=1)
+
+    if first_full_month > last_full_month:
+        return period_scope.count()
+
+    rollups = AccountPeriodBalance.objects.filter(
+        company_id=company_id,
+        branch_id__in=branch_ids,
+        account_id=account_id,
+        period_start__gte=first_full_month,
+        period_start__lte=last_full_month,
+    )
+    if not include_closing:
+        rollups = rollups.exclude(source_type=JournalEntry.Source.CLOSING)
+    if start.day == 1:
+        # The opening journal on the first report day is already part of the
+        # brought-forward balance, so it is not a period movement or a page row.
+        rollups = rollups.exclude(
+            source_type=JournalEntry.Source.OPENING,
+            period_start=start,
+        )
+    rollup_count = rollups.aggregate(total=Sum("line_count"))["total"] or 0
+
+    after_last_full_month = last_full_month.replace(
+        day=monthrange(last_full_month.year, last_full_month.month)[1]
+    ) + timedelta(days=1)
+    edge_scope = period_scope.exclude(
+        entry__entry_date__gte=first_full_month,
+        entry__entry_date__lt=after_last_full_month,
+    )
+    return int(rollup_count) + edge_scope.count()
+
+
 class AccountingViewSet(viewsets.ModelViewSet):
     permission_classes = (CompanyRolePermission,)
 
@@ -1659,7 +1712,12 @@ class JournalEntryViewSet(AccountingViewSet):
             entry__source_type=JournalEntry.Source.OPENING, entry__entry_date=date_from
         )
         with _accounting_report_work_mem():
-            total_rows = period_scope.count()
+            if AccountPeriodBalanceBuildState.objects.filter(company_id=company_id, is_complete=True).exists():
+                total_rows = _count_general_ledger_period_rows(
+                    period_scope, company_id, branch_ids, account_id, date_from, date_to, include_closing
+                )
+            else:
+                total_rows = period_scope.count()
             if AccountPeriodBalanceBuildState.objects.filter(company_id=company_id, is_complete=True).exists():
                 # Monthly rollups replace the full-period SUM; exact movement rows
                 # and pagination still come from the journal-line ledger.
