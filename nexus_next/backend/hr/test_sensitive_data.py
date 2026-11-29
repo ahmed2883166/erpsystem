@@ -77,9 +77,9 @@ class EmployeeSensitiveDataTests(TestCase):
         data = EmployeeSerializer(
             self.employee, context={"request": SimpleNamespace(user=self.manager_user)}
         ).data
-        self.assertEqual(data["national_id"], "")
-        self.assertEqual(data["insurance_number"], "")
-        self.assertEqual(data["bank_account"], "")
+        self.assertEqual(data["national_id"], "••••••••")
+        self.assertEqual(data["insurance_number"], "••••••••")
+        self.assertEqual(data["bank_account"], "••••••••")
 
     def test_employee_can_view_own_sensitive_values(self):
         data = EmployeeSerializer(
