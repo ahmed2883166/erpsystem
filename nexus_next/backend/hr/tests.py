@@ -14,6 +14,37 @@ from hr.services import post_payroll_cycle, complete_payroll_payment, cancel_pay
 
 from hr.models import Department, Employee, EmployeeSalaryHistory, PayrollCycle, PayrollResult, PayrollResultLine, PayrollComponent, LeaveRequest, AttendanceRecord, EmployeeLoan, LoanInstallment, PayrollRuleSet, EmployeeComponent
 from hr.services import calculate_component, calculate_payroll_cycle, money, salary_for_date
+
+# Egypt salary-tax tables under Law 7/2024, effective for salaries from 2024-03-01.
+# The income ceiling selects the applicable column; lower brackets disappear as income rises.
+EGYPT_2026_TAX_BRACKET_GROUPS = [
+    {"income_max": "600000", "brackets": [
+        {"up_to": "40000", "rate": "0"}, {"up_to": "55000", "rate": "10"},
+        {"up_to": "70000", "rate": "15"}, {"up_to": "200000", "rate": "20"},
+        {"up_to": "400000", "rate": "22.5"}, {"up_to": None, "rate": "25"},
+    ]},
+    {"income_max": "700000", "brackets": [
+        {"up_to": "55000", "rate": "10"}, {"up_to": "70000", "rate": "15"},
+        {"up_to": "200000", "rate": "20"}, {"up_to": "400000", "rate": "22.5"},
+        {"up_to": None, "rate": "25"},
+    ]},
+    {"income_max": "800000", "brackets": [
+        {"up_to": "70000", "rate": "15"}, {"up_to": "200000", "rate": "20"},
+        {"up_to": "400000", "rate": "22.5"}, {"up_to": None, "rate": "25"},
+    ]},
+    {"income_max": "900000", "brackets": [
+        {"up_to": "200000", "rate": "20"}, {"up_to": "400000", "rate": "22.5"},
+        {"up_to": None, "rate": "25"},
+    ]},
+    {"income_max": "1200000", "brackets": [
+        {"up_to": "400000", "rate": "22.5"}, {"up_to": None, "rate": "25"},
+    ]},
+    {"income_max": None, "brackets": [
+        {"up_to": "1200000", "rate": "25"}, {"up_to": None, "rate": "27.5"},
+    ]},
+]
+
+
 from hr.serializers import EmployeeSerializer
 
 
@@ -105,7 +136,6 @@ class PayrollTaxPipelineTests(TestCase):
             branch=branch, hire_date=date(2026, 1, 1),
             basic_salary=Decimal("50000"), currency=currency,
         )
-        from hr.services import EGYPT_2026_TAX_BRACKET_GROUPS
         rule_set = PayrollRuleSet.objects.create(
             company=company, country="EG", name="قواعد مصر 2026",
             effective_from=date(2026, 1, 1),
@@ -217,7 +247,6 @@ class PayrollCalculationTests(SimpleTestCase):
     def test_egypt_2026_tax_base_is_reduced_by_employee_insurance(self):
         insurance_component = PayrollComponent(method=PayrollComponent.Method.EMPLOYEE_INSURANCE)
         tax_component = PayrollComponent(method=PayrollComponent.Method.PROGRESSIVE_TAX)
-        from hr.services import EGYPT_2026_TAX_BRACKET_GROUPS
         config = {
             "insurance": {
                 "min_base": "2700", "max_base": "16700",
@@ -250,7 +279,6 @@ class PayrollCalculationTests(SimpleTestCase):
 
     def test_egypt_2026_tax_selects_the_high_income_statutory_column(self):
         component = PayrollComponent(method=PayrollComponent.Method.PROGRESSIVE_TAX)
-        from hr.services import EGYPT_2026_TAX_BRACKET_GROUPS
         config = {"tax": {
             "annual_personal_exemption": "20000",
             "annual_bracket_groups": EGYPT_2026_TAX_BRACKET_GROUPS,
@@ -264,7 +292,6 @@ class PayrollCalculationTests(SimpleTestCase):
 
     def test_egypt_2026_tax_uses_the_zero_and_lower_brackets_below_600k(self):
         component = PayrollComponent(method=PayrollComponent.Method.PROGRESSIVE_TAX)
-        from hr.services import EGYPT_2026_TAX_BRACKET_GROUPS
         config = {"tax": {
             "annual_personal_exemption": "20000",
             "annual_bracket_groups": EGYPT_2026_TAX_BRACKET_GROUPS,
