@@ -195,6 +195,9 @@ class PayrollCalculationTests(SimpleTestCase):
     def test_monthly_daily_divisor_rounds_money(self):
         self.assertEqual(money(Decimal("12000") * Decimal("15") / Decimal("30")), Decimal("6000.00"))
 
+    def test_float_money_input_is_converted_through_its_decimal_string(self):
+        self.assertEqual(money(0.1), Decimal("0.10"))
+
     def test_fixed_and_percent_components(self):
         fixed = PayrollComponent(method=PayrollComponent.Method.FIXED, default_value=Decimal("750"))
         percent = PayrollComponent(method=PayrollComponent.Method.PERCENT_BASIC, default_value=Decimal("10"))
