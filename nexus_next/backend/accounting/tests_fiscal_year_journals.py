@@ -97,6 +97,41 @@ class FiscalYearJournalSafetyTests(APITestCase):
         )
         self.assertEqual(index.include, ["status"])
 
+    def test_journal_list_and_summary_resolve_access_scopes_before_counting(self):
+        JournalEntry.objects.bulk_create([
+            JournalEntry(
+                company=self.company, branch=self.branch, fiscal_year=self.year,
+                entry_number=f"SCOPE-{index:03d}", entry_date="2026-06-01",
+                description="اختبار نطاق الصلاحيات",
+            )
+            for index in range(3)
+        ])
+
+        with CaptureQueriesContext(connection) as captured:
+            page = self.client.get(
+                "/api/accounting/journal-entries/?company=%s" % self.company.pk
+            )
+        self.assertEqual(page.status_code, 200, page.data)
+        count_sql = next(
+            query["sql"] for query in captured.captured_queries
+            if "COUNT(" in query["sql"].upper()
+            and "accounting_journalentry" in query["sql"]
+        )
+        self.assertNotIn("SELECT DISTINCT", count_sql.upper())
+
+        with CaptureQueriesContext(connection) as captured:
+            summary = self.client.get(
+                "/api/accounting/journal-entries/summary/?company=%s" % self.company.pk
+            )
+        self.assertEqual(summary.status_code, 200, summary.data)
+        summary_sql = next(
+            query["sql"] for query in captured.captured_queries
+            if "COUNT(" in query["sql"].upper()
+            and "accounting_journalentry" in query["sql"]
+        )
+        self.assertNotIn("SELECT DISTINCT", summary_sql.upper())
+        self.assertEqual(summary.data, {"total": 3, "drafts": 3, "posted": 0})
+
     def test_company_admin_can_create_closing_draft_only_on_year_end(self):
         response = self.client.post(
             "/api/accounting/journal-entries/",
