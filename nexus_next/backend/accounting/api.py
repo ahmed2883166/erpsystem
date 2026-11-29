@@ -358,6 +358,8 @@ def _aggregate_trial_balance_period_totals(
             entry__company_id=company_id,
             entry__branch_id__in=branch_ids,
         )
+        if account_ids is not None:
+            base = base.filter(account_id__in=account_ids)
         if exclude_closing:
             base = base.exclude(entry__source_type=JournalEntry.Source.CLOSING)
         if exclude_opening:
