@@ -279,6 +279,42 @@ class CompanySetupApiTests(APITestCase):
         year.refresh_from_db()
         self.assertEqual(year.company_id, self.company.pk)
 
+    def test_admin_can_generate_and_list_branch_specific_fiscal_periods(self):
+        admin = get_user_model().objects.create_user(
+            username="branch-period-admin", password="test-password"
+        )
+        CompanyMembership.objects.create(
+            user=admin, company=self.company, role="admin", all_branches=True,
+        )
+        branch = Branch.objects.create(
+            company=self.company, code="BR-PERIOD", name_ar="فرع الفترات",
+        )
+        year = FiscalYear.objects.create(
+            company=self.company, name="2026",
+            start_date="2026-01-01", end_date="2026-12-31",
+        )
+        self.client.force_authenticate(admin)
+        generated = self.client.post(
+            f"/api/setup/fiscal-years/{year.pk}/generate-periods/",
+            {"branch": branch.pk}, format="json",
+        )
+        self.assertEqual(generated.status_code, 201, generated.data)
+        self.assertEqual(generated.data["created"], 12)
+
+        rows = self.client.get(
+            f"/api/setup/fiscal-years/{year.pk}/periods/?branch={branch.pk}"
+        )
+        self.assertEqual(rows.status_code, 200, rows.data)
+        self.assertEqual(len(rows.data), 12)
+        self.assertTrue(all(row["branch"] == branch.pk for row in rows.data))
+        self.assertTrue(all(row["branch_name"] == branch.name_ar for row in rows.data))
+
+        company_rows = self.client.get(
+            f"/api/setup/fiscal-years/{year.pk}/periods/"
+        )
+        self.assertEqual(company_rows.status_code, 200, company_rows.data)
+        self.assertEqual(company_rows.data, [])
+
     def test_fiscal_year_rejects_reversed_date_range_on_partial_update(self):
         CompanyMembership.objects.create(
             user=self.user, company=self.company, role="admin", all_branches=True
