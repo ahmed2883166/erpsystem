@@ -3284,6 +3284,10 @@ class SalesWorkflowTests(APITestCase):
         self.assertEqual(isolated_report.data["totals"]["sales_tax"], "0.0000")
         self.assertEqual(isolated_report.data["totals"]["return_net"], "100.0000")
         self.assertEqual(isolated_report.data["totals"]["return_tax"], "0.0000")
+        self.assertEqual(isolated_report.data["by_customer"][0]["sales_tax"], "0.0000")
+        self.assertEqual(isolated_report.data["by_customer"][0]["return_tax"], "0.0000")
+        self.assertEqual(isolated_report.data["by_product"][0]["sales_tax"], "0.0000")
+        self.assertEqual(isolated_report.data["by_product"][0]["return_tax"], "0.0000")
 
         customer_row = report.data["by_customer"][0]
         self.assertEqual(customer_row["customer"], self.customer.pk)
