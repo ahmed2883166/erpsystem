@@ -416,6 +416,7 @@ class PurchaseOrderViewSet(PurchaseBaseViewSet):
 
         return Response({
             "company": company_id,
+            "country": company.country,
             "date_from": date_from.isoformat() if date_from else None,
             "date_to": date_to.isoformat() if date_to else None,
             "branch": branch_id, "supplier": supplier_id, "product": product_id,
@@ -1455,6 +1456,8 @@ class PurchaseInvoiceViewSet(PurchaseBaseViewSet):
         workbook = Workbook()
         summary = workbook.active
         summary.title = "الملخص"
+        company = Company.objects.get(pk=report_data["company"])
+        summary.append(["الدولة", "السعودية" if company.country == Company.Country.SAUDI_ARABIA else "مصر"])
         summary.append(["المؤشر", "القيمة"])
         for key, label in (
             ("purchase_net", "قيمة المشتريات قبل المرتجعات"),
