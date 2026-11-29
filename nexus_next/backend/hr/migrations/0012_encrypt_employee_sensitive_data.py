@@ -6,6 +6,8 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import migrations, models
 
+from hr.fields import EncryptedCharField
+
 
 PREFIX = "enc:v1:"
 
@@ -58,7 +60,7 @@ class Migration(migrations.Migration):
         migrations.AddField("employee", "insurance_number_hash", models.CharField(blank=True, db_index=True, editable=False, max_length=64)),
         migrations.AddField("employee", "bank_account_hash", models.CharField(blank=True, db_index=True, editable=False, max_length=64)),
         migrations.RunPython(encrypt_existing_employee_data, migrations.RunPython.noop),
-        migrations.AlterField("employee", "national_id", field=__import__("hr.fields", fromlist=["EncryptedCharField"]).EncryptedCharField(blank=True, max_length=512)),
+        migrations.AlterField("employee", "national_id", field=EncryptedCharField(blank=True, max_length=512)),
         migrations.AlterField("employee", "insurance_number", field=__import__("hr.fields", fromlist=["EncryptedCharField"]).EncryptedCharField(blank=True, max_length=512)),
         migrations.AlterField("employee", "bank_account", field=__import__("hr.fields", fromlist=["EncryptedCharField"]).EncryptedCharField(blank=True, max_length=512)),
     ]
