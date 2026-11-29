@@ -82,6 +82,21 @@ class FiscalYearJournalSafetyTests(APITestCase):
         self.assertEqual(summary.status_code, 200, summary.data)
         self.assertEqual(summary.data, {"total": 105, "drafts": 105, "posted": 0})
 
+    def test_journal_list_summary_covering_index_is_declared(self):
+        index = next(
+            (
+                item for item in JournalEntry._meta.indexes
+                if item.name == "je_company_branch_order_idx"
+            ),
+            None,
+        )
+        self.assertIsNotNone(index, "Journal list/summary covering index is missing.")
+        self.assertEqual(
+            index.fields,
+            ["company", "branch", "-entry_date", "-entry_number"],
+        )
+        self.assertEqual(index.include, ["status"])
+
     def test_company_admin_can_create_closing_draft_only_on_year_end(self):
         response = self.client.post(
             "/api/accounting/journal-entries/",
