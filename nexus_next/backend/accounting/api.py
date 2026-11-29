@@ -283,6 +283,7 @@ def _aggregate_profit_loss_totals(company_id, branch_ids, date_from, date_to):
 
 def _aggregate_balance_sheet_account_totals(
     company_lines, company_id, branch_ids, snapshot_branch_ids, as_of, fiscal_year_start=None,
+    *, exclude_closing=False,
 ):
     """Use verified monthly rollups for full balance-sheet months and ledger lines at date boundaries."""
     snapshot_ids = set(snapshot_branch_ids or ())
@@ -301,6 +302,8 @@ def _aggregate_balance_sheet_account_totals(
         entry__branch_id__in=branch_ids,
         entry__entry_date__lte=as_of,
     )
+    if exclude_closing:
+        base = base.exclude(entry__source_type=JournalEntry.Source.CLOSING)
     totals = {}
 
     def add_rows(rows, debit_key="debit_total", credit_key="credit_total"):
@@ -338,6 +341,8 @@ def _aggregate_balance_sheet_account_totals(
         )
         if month_start:
             rows = rows.filter(period_start__gte=month_start)
+        if exclude_closing:
+            rows = rows.exclude(source_type=JournalEntry.Source.CLOSING)
         add_rows(rows.order_by().values("account_id").annotate(
             debit_total=Sum("debit_total"), credit_total=Sum("credit_total"),
         ))
@@ -367,6 +372,7 @@ def _aggregate_balance_sheet_account_totals(
 
 def _aggregate_cash_flow_opening_totals(
     company_id, account_ids, branch_ids, snapshot_branch_ids, cutoff, fiscal_year_start,
+    *, exclude_closing=False,
 ):
     """Aggregate cash-flow opening balances from verified monthly rollups and exact boundary lines."""
     base = JournalLine.objects.filter(
@@ -376,6 +382,8 @@ def _aggregate_cash_flow_opening_totals(
         entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
         entry__entry_date__lte=cutoff,
     )
+    if exclude_closing:
+        base = base.exclude(entry__source_type=JournalEntry.Source.CLOSING)
     if not AccountPeriodBalanceBuildState.objects.filter(
         company_id=company_id, is_complete=True,
     ).exists():
@@ -419,6 +427,8 @@ def _aggregate_cash_flow_opening_totals(
         )
         if month_start:
             rollups = rollups.filter(period_start__gte=month_start)
+        if exclude_closing:
+            rollups = rollups.exclude(source_type=JournalEntry.Source.CLOSING)
         add_rows(rollups.order_by().values("account_id").annotate(
             debit=Sum("debit_total"), credit=Sum("credit_total"),
         ), "debit", "credit")
@@ -2214,33 +2224,34 @@ class JournalEntryViewSet(AccountingViewSet):
         treasury_accounts = TreasuryAccount.objects.filter(company_id=company_id)
         treasury_accounts = treasury_accounts.filter(Q(branch__isnull=True) | Q(branch__in=visible_branches))
         cash_account_ids = list(treasury_accounts.values_list("account_id", flat=True))
-        cash_ledger_lines = JournalLine.objects.filter(
-            account_id__in=cash_account_ids,
-            entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
-            entry__company_id=company_id,
-            entry__entry_date__lte=date_to,
-        ).exclude(entry__source_type=JournalEntry.Source.CLOSING)
-        cash_ledger_lines = cash_ledger_lines.filter(entry__branch__in=visible_branches)
-        opening_cash_lines = cash_ledger_lines.filter(opening_balance_filter)
-        opening_totals = opening_cash_lines.aggregate(debit=Sum("debit"), credit=Sum("credit"))
-        opening_cash_balance = (
-            (opening_totals["debit"] or Decimal("0"))
-            - (opening_totals["credit"] or Decimal("0"))
+        opening_cash_totals = _aggregate_cash_flow_opening_totals(
+            company_id, cash_account_ids, cash_flow_branch_ids,
+            opening_snapshot_branch_ids, date_from,
+            opening_fiscal_year.start_date if opening_fiscal_year else date_from,
+            exclude_closing=True,
         )
-        cash_lines = cash_ledger_lines.filter(entry__entry_date__gte=date_from).exclude(
-            entry__source_type=JournalEntry.Source.OPENING
+        opening_cash_balance = sum(
+            (row["debit"] - row["credit"] for row in opening_cash_totals.values()),
+            Decimal("0"),
         )
-        cash_totals = cash_lines.aggregate(debit=Sum("debit"), credit=Sum("credit"))
-        ledger_cash_change = (
-            (cash_totals["debit"] or Decimal("0"))
-            - (cash_totals["credit"] or Decimal("0"))
+        cash_period_totals = _aggregate_trial_balance_period_totals(
+            JournalLine.objects.all(), company_id, cash_flow_branch_ids,
+            date_from, date_to, exclude_closing=True, exclude_opening=True,
+            account_ids=cash_account_ids,
+        ) or {}
+        ledger_cash_change = sum(
+            (row["debit_total"] - row["credit_total"] for row in cash_period_totals.values()),
+            Decimal("0"),
         )
-        closing_totals = cash_ledger_lines.filter(closing_balance_filter).aggregate(
-            debit=Sum("debit"), credit=Sum("credit")
+        cash_closing_totals = _aggregate_balance_sheet_account_totals(
+            JournalLine.objects.filter(account_id__in=cash_account_ids),
+            company_id, cash_flow_branch_ids, closing_snapshot_branch_ids, date_to,
+            closing_fiscal_year.start_date if closing_fiscal_year else date_to,
+            exclude_closing=True,
         )
-        ledger_closing_cash_balance = (
-            (closing_totals["debit"] or Decimal("0"))
-            - (closing_totals["credit"] or Decimal("0"))
+        ledger_closing_cash_balance = sum(
+            (row["debit_total"] - row["credit_total"] for row in cash_closing_totals.values()),
+            Decimal("0"),
         )
         net_increase_decrease_in_cash = net_change + effect_of_exchange_rate_changes
         closing_cash_balance = opening_cash_balance + net_increase_decrease_in_cash
