@@ -54,6 +54,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
         can_view = bool(
             user and user.is_authenticated and (
                 instance.user_id == user.pk
+                or (instance.manager_id and instance.manager.user_id == user.pk)
                 or user.has_perm("hr.view_sensitive_employee_data")
             )
         )
