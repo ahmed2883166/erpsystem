@@ -976,7 +976,7 @@ class SalesInvoiceSerializer(serializers.ModelSerializer):
             existing = list(instance.lines.order_by("id"))
             if len(existing) != len(lines):
                 raise serializers.ValidationError({"lines": "لا يمكن إضافة أو حذف بنود من فاتورة موجودة؛ أنشئ الفاتورة من جديد قبل الترحيل."})
-            for line, data in zip(existing, lines):
+            for line, data in zip(existing, lines, strict=True):
                 delivery_line = data.pop("delivery_line", None)
                 product = data.pop("product", None)
                 if delivery_line is not None:
