@@ -261,6 +261,8 @@ class PayrollRuleSetSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"country": "بلد مجموعة القواعد يجب أن يطابق بلد الشركة."})
 
         configuration = attrs.get("configuration", getattr(self.instance, "configuration", {}))
+        if not isinstance(configuration, dict):
+            raise serializers.ValidationError({"configuration": "إعدادات المرتبات يجب أن تكون كائن إعدادات صحيحًا."})
         if country == "SA" and configuration.get("tax"):
             raise serializers.ValidationError({"configuration": "السعودية لا تطبق ضريبة دخل على رواتب الموظفين؛ أدخل إعدادات التأمينات GOSI فقط."})
 
@@ -285,9 +287,6 @@ class PayrollRuleSetSerializer(serializers.ModelSerializer):
                 overlapping = overlapping.exclude(pk=self.instance.pk)
             if overlapping.exists():
                 raise serializers.ValidationError({"effective_from": "فترة السريان تتداخل مع مجموعة قواعد أخرى لنفس الشركة والدولة."})
-        if not isinstance(configuration, dict):
-            raise serializers.ValidationError({"configuration": "إعدادات المرتبات يجب أن تكون كائن إعدادات صحيحًا."})
-
         def numeric(value, field, *, minimum=None, maximum=None):
             """تنفيذ وظيفة numeric ضمن بيانات الوحدة مع تطبيق قواعد التحقق الخاصة بها."""
             try:
