@@ -88,6 +88,6 @@ class Migration(migrations.Migration):
         migrations.AlterField("employee", "bank_account", models.CharField(blank=True, max_length=512)),
         migrations.RunPython(encrypt_existing_employee_data, decrypt_existing_employee_data),
         migrations.AlterField("employee", "national_id", field=EncryptedCharField(blank=True, max_length=512)),
-        migrations.AlterField("employee", "insurance_number", field=__import__("hr.fields", fromlist=["EncryptedCharField"]).EncryptedCharField(blank=True, max_length=512)),
-        migrations.AlterField("employee", "bank_account", field=__import__("hr.fields", fromlist=["EncryptedCharField"]).EncryptedCharField(blank=True, max_length=512)),
+        migrations.AlterField("employee", "insurance_number", field=EncryptedCharField(blank=True, max_length=512)),
+        migrations.AlterField("employee", "bank_account", field=EncryptedCharField(blank=True, max_length=512)),
     ]
