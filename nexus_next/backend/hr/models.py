@@ -413,7 +413,8 @@ class PayrollRuleSet(CompanyScopedModel):
         super().clean()
         if self.country != self.company.country:
             raise ValidationError({"country": "بلد مجموعة القواعد يجب أن يطابق بلد الشركة."})
-        if self.country == Company.Country.SAUDI_ARABIA and (self.configuration or {}).get("tax"):
+        configuration = self.configuration if isinstance(self.configuration, dict) else {}
+        if self.country == Company.Country.SAUDI_ARABIA and configuration.get("tax"):
             raise ValidationError({"configuration": "لا تُطبق ضريبة دخل على رواتب الموظفين في السعودية؛ تُحفظ قواعد GOSI فقط."})
 
     def save(self, *args, **kwargs):
