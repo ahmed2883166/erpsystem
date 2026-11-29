@@ -1624,6 +1624,16 @@ class FinancialStatementsApiTests(TestCase):
         )
         self.assertEqual(rollup_ledger.data["rows"], direct_ledger.data["rows"])
         self.assertEqual(rollup_ledger.data["pagination"], direct_ledger.data["pagination"])
+        rollup_balance_sheet = client.get(
+            f"/api/accounting/journal-entries/balance-sheet/?company={company.pk}&as_of=2026-01-31"
+        )
+        self.assertEqual(rollup_balance_sheet.status_code, 200, rollup_balance_sheet.data)
+        self.assertEqual(rollup_balance_sheet.data["assets"], result.data["assets"])
+        self.assertEqual(rollup_balance_sheet.data["liabilities"], result.data["liabilities"])
+        self.assertEqual(rollup_balance_sheet.data["equity"], result.data["equity"])
+        self.assertEqual(rollup_balance_sheet.data["total_assets"], result.data["total_assets"])
+        self.assertEqual(rollup_balance_sheet.data["total_equity"], result.data["total_equity"])
+        self.assertEqual(rollup_balance_sheet.data["difference"], result.data["difference"])
 
         self.assertEqual(
             result.data["total_assets"], Decimal("175.0000"),
