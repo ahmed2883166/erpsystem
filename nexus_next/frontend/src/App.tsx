@@ -2,7 +2,7 @@
  * نقطة تجميع واجهة Admrail ERP v2: إدارة الشركة والفرع والسنة المالية والتنقل بين الوحدات.
  * يحمل الشاشات الكبيرة عند الحاجة، ويربط مكونات المبيعات والمشتريات والتقارير والحسابات.
  */
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import LoginPanel from "./LoginPanel";
 import OwnerPortalPanel from "./OwnerPortalPanel";
 import AboutPanel from "./AboutPanel";
@@ -184,15 +184,32 @@ function VATReturnPanel({ companyId, country }: { companyId: number | null; coun
   const [report, setReport] = useState<Awaited<ReturnType<typeof api.vatReturn>> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const requestSequence = useRef(0);
   const load = async () => {
-    if (!companyId) return;
+    if (!companyId || !country) return;
+    const requestId = ++requestSequence.current;
     setBusy(true); setError("");
-    try { setReport(await api.vatReturn(companyId, from, to, branchId ? Number(branchId) : undefined)); }
-    catch (reason) { setReport(null); setError(reason instanceof Error ? reason.message : "تعذر تحميل تقرير ضريبة القيمة المضافة."); }
-    finally { setBusy(false); }
+    try {
+      const nextReport = await api.vatReturn(companyId, from, to, branchId ? Number(branchId) : undefined);
+      if (requestId !== requestSequence.current) return;
+      if (nextReport.company !== companyId || nextReport.country !== country) {
+        setReport(null);
+        setError("بيانات التقرير لا تطابق الشركة أو الدولة المحددتين؛ أعد تحميل التقرير.");
+        return;
+      }
+      setReport(nextReport);
+    } catch (reason) {
+      if (requestId === requestSequence.current) {
+        setReport(null);
+        setError(reason instanceof Error ? reason.message : "تعذر تحميل تقرير ضريبة القيمة المضافة.");
+      }
+    } finally {
+      if (requestId === requestSequence.current) setBusy(false);
+    }
   };
   useEffect(() => {
     let active = true;
+    requestSequence.current += 1;
     setReport(null);
     setError("");
     setBranchId("");
@@ -200,11 +217,12 @@ function VATReturnPanel({ companyId, country }: { companyId: number | null; coun
     if (!companyId) return () => { active = false; };
     api.branches(companyId).then(items => { if (active) setBranches(items); })
       .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "تعذر تحميل الفروع."); });
-    return () => { active = false; };
-  }, [companyId]);
-  useEffect(() => { if (companyId && from && to && from <= to) void load(); }, [companyId, branchId]);
+    return () => { active = false; requestSequence.current += 1; };
+  }, [companyId, country]);
+  useEffect(() => { if (companyId && country && from && to && from <= to) void load(); }, [companyId, country, branchId]);
+  const currentReport = report && report.company === companyId && report.country === country ? report : null;
   const money = (value: string) => formatMoney(value);
-  const countryLabel = country === "SA" ? "السعودية" : "مصر";
+  const countryLabel = country === "SA" ? "السعودية" : country === "EG" ? "مصر" : "—";
   const categoryNames: Record<string, string> = {
     standard: "قياسية", zero_rated: "صفرية", exempt: "معفاة", out_of_scope: "خارج النطاق",
     reverse_charge: "احتساب عكسي", legacy_unclassified: "نسبة قديمة غير مصنفة",
