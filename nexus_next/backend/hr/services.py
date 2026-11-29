@@ -52,7 +52,7 @@ EGYPT_2026_TAX_BRACKET_GROUPS = [
 
 def money(value):
     """تحويل القيمة إلى مبلغ عشري آمن للاستخدام في الحسابات المالية."""
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
+    return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def salary_for_date(employee, target_date):
