@@ -192,22 +192,30 @@ function VATReturnPanel({ companyId, country }: { companyId: number | null; coun
     finally { setBusy(false); }
   };
   useEffect(() => {
-    if (!companyId) { setBranches([]); setBranchId(""); setReport(null); return; }
-    api.branches(companyId).then(setBranches).catch(reason => setError(reason instanceof Error ? reason.message : "تعذر تحميل الفروع."));
+    let active = true;
+    setReport(null);
+    setError("");
+    setBranchId("");
+    setBranches([]);
+    if (!companyId) return () => { active = false; };
+    api.branches(companyId).then(items => { if (active) setBranches(items); })
+      .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "تعذر تحميل الفروع."); });
+    return () => { active = false; };
   }, [companyId]);
   useEffect(() => { if (companyId && from && to && from <= to) void load(); }, [companyId, branchId]);
   const money = (value: string) => formatMoney(value);
+  const countryLabel = country === "SA" ? "السعودية" : "مصر";
   const categoryNames: Record<string, string> = {
     standard: "قياسية", zero_rated: "صفرية", exempt: "معفاة", out_of_scope: "خارج النطاق",
     reverse_charge: "احتساب عكسي", legacy_unclassified: "نسبة قديمة غير مصنفة",
   };
   const rows = report ? [
-    ...report.sales.by_code.map(row => ["مبيعات", row.tax_code || "بدون كود", categoryNames[row.category] || row.category, row.tax_rate, row.taxable_base, row.tax_amount, "—", row.gross_amount]),
-    ...report.purchases.by_code.map(row => ["مشتريات", row.tax_code || "بدون كود", categoryNames[row.category] || row.category, row.tax_rate, row.taxable_base, row.tax_amount, row.recoverable_tax_amount, row.gross_amount]),
+    ...report.sales.by_code.map(row => [countryLabel, "مبيعات", row.tax_code || "بدون كود", categoryNames[row.category] || row.category, row.tax_rate, row.taxable_base, row.tax_amount, "—", row.gross_amount]),
+    ...report.purchases.by_code.map(row => [countryLabel, "مشتريات", row.tax_code || "بدون كود", categoryNames[row.category] || row.category, row.tax_rate, row.taxable_base, row.tax_amount, row.recoverable_tax_amount, row.gross_amount]),
   ] : [];
   return <div className="asset-reports">
     <div className="work-panel-head"><div><h2>{country === "SA" ? "تسوية ضريبة القيمة المضافة السعودية" : "تسوية ضريبة القيمة المضافة المصرية"}</h2><p>مراجعة المبيعات والمشتريات حسب أكواد الدولة وتصنيفها ونسبة السريان والفترة والفرع</p></div><div className="report-actions">
-      <button type="button" className="subtle-button" disabled={!report} onClick={() => report && downloadCsv(`vat-reconciliation-${report.date_from}-${report.date_to}.csv`, ["النوع", "كود الضريبة", "التصنيف", "النسبة %", "الوعاء", "قيمة الضريبة", "القابل للخصم", "الإجمالي"], rows)}>تصدير CSV (Excel)</button>
+      <button type="button" className="subtle-button" disabled={!report} onClick={() => report && downloadCsv(`vat-reconciliation-${country === "SA" ? "saudi" : "egypt"}-${report.date_from}-${report.date_to}.csv`, ["الدولة", "النوع", "كود الضريبة", "التصنيف", "النسبة %", "الوعاء", "قيمة الضريبة", "القابل للخصم", "الإجمالي"], rows)}>تصدير CSV (Excel)</button>
       <button type="button" className="subtle-button" onClick={(event) => { const target = event.currentTarget.closest(".asset-reports"); if (target) { target.classList.add("print-active"); window.print(); target.classList.remove("print-active"); } }}>طباعة / PDF</button>
       <button type="button" className="primary-button" disabled={busy || !companyId || !from || !to || from > to} onClick={() => void load()}>{busy ? "جارٍ الفحص…" : "تحديث التقرير"}</button>
     </div></div>
@@ -233,10 +241,10 @@ function VATReturnPanel({ companyId, country }: { companyId: number | null; coun
       {(!report.ledger_reconciliation.output_account_configured || !report.ledger_reconciliation.input_account_configured) && <div className="error-banner">اربط حساب ضريبة المخرجات وحساب ضريبة المدخلات من شاشة أدوار الحسابات قبل اعتماد التسوية.</div>}
       {(Number(report.ledger_reconciliation.output_tax_difference) !== 0 || Number(report.ledger_reconciliation.input_tax_difference) !== 0) && <div className="error-banner">يوجد اختلاف بين ضريبة الفواتير وحركة حسابات الضريبة في دفتر الأستاذ؛ راجع القيود قبل تجهيز الإقرار.</div>}
       {(Number(report.unclassified_tax.sales_amount) !== 0 || Number(report.unclassified_tax.purchase_amount) !== 0) && <div className="error-banner">توجد ضريبة على فواتير قديمة بلا كود ضريبي مصنف. ضريبة المشتريات غير المصنفة مستبعدة من المدخلات القابلة للخصم تلقائيًا. مبيعات غير مصنفة: {money(report.unclassified_tax.sales_amount)}، مشتريات غير مصنفة: {money(report.unclassified_tax.purchase_amount)}.</div>}
-      <div className="data-table-wrap"><table><thead><tr><th>النوع</th><th>الكود</th><th>التصنيف</th><th>النسبة</th><th>الوعاء</th><th>الضريبة</th><th>القابل للخصم</th><th>الإجمالي</th></tr></thead><tbody>
-        {report.sales.by_code.map((row, index) => <tr key={`s-${row.tax_code_id ?? "legacy"}-${row.tax_rate}-${index}`}><td>مبيعات</td><td>{row.tax_code || "بدون كود"}</td><td>{categoryNames[row.category] || row.category}</td><td>{row.tax_rate}%</td><td>{money(row.taxable_base)}</td><td>{money(row.tax_amount)}</td><td>—</td><td>{money(row.gross_amount)}</td></tr>)}
-        {report.purchases.by_code.map((row, index) => <tr key={`p-${row.tax_code_id ?? "legacy"}-${row.tax_rate}-${index}`}><td>مشتريات</td><td>{row.tax_code || "بدون كود"}</td><td>{categoryNames[row.category] || row.category}</td><td>{row.tax_rate}%</td><td>{money(row.taxable_base)}</td><td>{money(row.tax_amount)}</td><td>{money(row.recoverable_tax_amount)}</td><td>{money(row.gross_amount)}</td></tr>)}
-        {!rows.length && <tr><td colSpan={8}>لا توجد فواتير ضريبية مرحلة في الفترة المحددة.</td></tr>}
+      <div className="data-table-wrap"><table><thead><tr><th>الدولة</th><th>النوع</th><th>الكود</th><th>التصنيف</th><th>النسبة</th><th>الوعاء</th><th>الضريبة</th><th>القابل للخصم</th><th>الإجمالي</th></tr></thead><tbody>
+        {report.sales.by_code.map((row, index) => <tr key={`s-${row.tax_code_id ?? "legacy"}-${row.tax_rate}-${index}`}><td>{countryLabel}</td><td>مبيعات</td><td>{row.tax_code || "بدون كود"}</td><td>{categoryNames[row.category] || row.category}</td><td>{row.tax_rate}%</td><td>{money(row.taxable_base)}</td><td>{money(row.tax_amount)}</td><td>—</td><td>{money(row.gross_amount)}</td></tr>)}
+        {report.purchases.by_code.map((row, index) => <tr key={`p-${row.tax_code_id ?? "legacy"}-${row.tax_rate}-${index}`}><td>{countryLabel}</td><td>مشتريات</td><td>{row.tax_code || "بدون كود"}</td><td>{categoryNames[row.category] || row.category}</td><td>{row.tax_rate}%</td><td>{money(row.taxable_base)}</td><td>{money(row.tax_amount)}</td><td>{money(row.recoverable_tax_amount)}</td><td>{money(row.gross_amount)}</td></tr>)}
+        {!rows.length && <tr><td colSpan={9}>لا توجد فواتير ضريبية مرحلة في الفترة المحددة.</td></tr>}
       </tbody></table></div>
       <p className="asset-report-note">{report.note}</p>
     </>}
