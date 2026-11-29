@@ -206,6 +206,40 @@ class TotpLoginSecurityTests(TestCase):
         self.assertTrue(self.user.totp_secret_encrypted)
         self.assertFalse(self.user.totp_pending_secret_encrypted)
 
+    def test_recovery_code_is_single_use_and_can_replace_lost_authenticator(self):
+        import time
+        challenge = self._login().json()
+        counter = int(time.time() // 30)
+        verified = self.client.post(
+            "/api/auth/mfa/verify/",
+            data=json.dumps({"token": self._code(challenge["secret"], counter)}),
+            content_type="application/json",
+        )
+        self.assertEqual(verified.status_code, 200, verified.content)
+        recovery_code = verified.json()["recovery_codes"][0]
+        self.client.post("/api/auth/logout/", data="{}", content_type="application/json")
+
+        second_challenge = self._login()
+        self.assertTrue(second_challenge.json()["mfa_required"])
+        recovered = self.client.post(
+            "/api/auth/mfa/verify/",
+            data=json.dumps({"recovery_code": recovery_code}),
+            content_type="application/json",
+        )
+        self.assertEqual(recovered.status_code, 200, recovered.content)
+        self.assertTrue(recovered.json()["authenticated"])
+        self.assertNotIn("recovery_codes", recovered.json())
+
+        self.client.post("/api/auth/logout/", data="{}", content_type="application/json")
+        third_challenge = self._login()
+        self.assertTrue(third_challenge.json()["mfa_required"])
+        reused = self.client.post(
+            "/api/auth/mfa/verify/",
+            data=json.dumps({"recovery_code": recovery_code}),
+            content_type="application/json",
+        )
+        self.assertEqual(reused.status_code, 401)
+
     def test_enabled_totp_rejects_replayed_code(self):
         import time
         from core.mfa import encrypt_totp_secret
