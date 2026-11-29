@@ -119,10 +119,12 @@ class Command(BaseCommand):
                         "is_group": True, "allow_posting": False,
                     },
                 )
-                for detail_index in range(1, 28):
+                detail_count = 14 if group_index == 1 else 13
+                detail_offset = 0 if group_index == 1 else 14
+                for detail_index in range(1, detail_count + 1):
                     account, _ = ChartOfAccount.objects.get_or_create(
                         company=company,
-                        code=f"TST-{prefix}-{(group_index - 1) * 27 + detail_index:03d}",
+                        code=f"TST-{prefix}-{detail_offset + detail_index:03d}",
                         defaults={
                             "name_ar": f"{label} - حساب تفصيلي {(group_index - 1) * 27 + detail_index:03d}",
                             "nature": nature, "parent": group,
