@@ -6,7 +6,7 @@ from django.contrib.auth.models import Permission
 from django.db import connection
 from django.test import TestCase, override_settings
 
-from companies.models import Branch, Company, Currency
+from companies.models import Branch, Company, CompanyMembership, Currency
 from hr.api import EmployeeSensitiveSearchFilter
 from hr.models import Employee
 from hr.security import sensitive_value_hash
@@ -92,6 +92,31 @@ class EmployeeSensitiveDataTests(TestCase):
         self.assertEqual(data["national_id"], "••••••••")
         self.assertEqual(data["insurance_number"], "••••••••")
         self.assertEqual(data["bank_account"], "••••••••")
+
+    def test_masked_values_cannot_overwrite_identifiers_on_unauthorized_update(self):
+        CompanyMembership.objects.create(
+            user=self.outsider_user, company=self.employee.company,
+            role=CompanyMembership.Role.VIEWER, all_branches=True,
+        )
+        serializer = EmployeeSerializer(
+            self.employee,
+            data={
+                "national_id": "••••••••",
+                "insurance_number": "••••••••",
+                "bank_account": "••••••••",
+            },
+            partial=True,
+            context={"request": SimpleNamespace(user=self.outsider_user)},
+        )
+        self.assertTrue(serializer.fields["national_id"].read_only)
+        self.assertTrue(serializer.fields["insurance_number"].read_only)
+        self.assertTrue(serializer.fields["bank_account"].read_only)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.national_id, "29001011234567")
+        self.assertEqual(self.employee.insurance_number, "INS-123456")
+        self.assertEqual(self.employee.bank_account, "EG123456789")
 
     def test_employee_can_view_own_sensitive_values(self):
         data = EmployeeSerializer(
