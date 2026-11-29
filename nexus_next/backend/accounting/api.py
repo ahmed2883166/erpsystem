@@ -544,10 +544,10 @@ def _treasury_fx_cash_flow_effect(company_id, date_from, date_to, visible_branch
     return effect, details
 
 
-def _ensure_period_open(fiscal_year, entry_date):
+def _ensure_period_open(fiscal_year, entry_date, branch_id=None):
     """تحويل أخطاء إقفال الفترة إلى استجابة تحقق مناسبة لواجهة API."""
     try:
-        ensure_fiscal_period_open(fiscal_year, entry_date)
+        ensure_fiscal_period_open(fiscal_year, entry_date, branch_id)
     except DjangoValidationError as exc:
         detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
         raise ValidationError(detail) from exc
@@ -1107,7 +1107,10 @@ class JournalEntryViewSet(AccountingViewSet):
 
     def perform_create(self, serializer):
         """حصر إنشاء القيود الافتتاحية والختامية في مدير الشركة ومنع إنشاء قيد في فترة مغلقة."""
-        _ensure_period_open(serializer.validated_data["fiscal_year"], serializer.validated_data["entry_date"])
+        _ensure_period_open(
+            serializer.validated_data["fiscal_year"], serializer.validated_data["entry_date"],
+            serializer.validated_data["branch"].pk,
+        )
         company_id = serializer.validated_data["company"].pk
         source_type = serializer.validated_data.get("source_type", JournalEntry.Source.MANUAL)
         if source_type in (JournalEntry.Source.OPENING, JournalEntry.Source.CLOSING) and not has_company_role(
@@ -1123,6 +1126,7 @@ class JournalEntryViewSet(AccountingViewSet):
         _ensure_period_open(
             serializer.validated_data.get("fiscal_year", serializer.instance.fiscal_year),
             serializer.validated_data.get("entry_date", serializer.instance.entry_date),
+            serializer.validated_data.get("branch", serializer.instance.branch).pk,
         )
         source_type = serializer.validated_data.get("source_type", serializer.instance.source_type)
         if source_type in (JournalEntry.Source.OPENING, JournalEntry.Source.CLOSING) and not has_company_role(
@@ -1134,7 +1138,7 @@ class JournalEntryViewSet(AccountingViewSet):
     def perform_destroy(self, instance):
         if instance.status != JournalEntry.Status.DRAFT:
             raise ValidationError("لا يمكن حذف قيد مرحّل أو معكوس.")
-        _ensure_period_open(instance.fiscal_year, instance.entry_date)
+        _ensure_period_open(instance.fiscal_year, instance.entry_date, instance.branch_id)
         super().perform_destroy(instance)
 
     @decorators.action(detail=True, methods=("post",))
