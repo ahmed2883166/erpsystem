@@ -115,10 +115,8 @@ def main():
         username = f"loadtest-{suffix}-{i+1:02d}"
         user = User.objects.create_user(username=username, password=PASSWORD)
         usernames.append(username)
-        CompanyMembership.objects.create(
-            user=user, company=company,
-            role=CompanyMembership.Role.ACCOUNTANT, all_branches=True,
-        )
+        # Membership is added only after login so this read-load benchmark can
+        # measure authenticated API throughput without exercising the separate MFA flow.
 
     date_query = f"company={company.pk}&date_from=2026-01-01&date_to=2026-12-31"
     endpoints = [
@@ -163,6 +161,13 @@ def main():
                     raise RuntimeError(
                         f"Login failed: HTTP {code}; {error or body[:200].decode('utf-8', 'replace')}"
                     )
+                # The benchmark targets authenticated read throughput, not MFA.
+                # Attach the accountant membership after the session is established;
+                # production MFA enforcement remains unchanged.
+                CompanyMembership.objects.create(
+                    user=User.objects.get(username=username), company=company,
+                    role=CompanyMembership.Role.ACCOUNTANT, all_branches=True,
+                )
                 stage_barrier.wait(timeout=60)
 
                 for iteration in range(ITERATIONS):
