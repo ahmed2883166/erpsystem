@@ -2183,7 +2183,7 @@ class TaxCodeConfigurationApiTests(TestCase):
         self.assertEqual(before.status_code, 200)
         self.assertEqual(len(before.data), 0)
 
-    def test_tax_code_rejects_overlapping_effective_periods(self):
+    def test_tax_code_rate_change_creates_a_new_effective_version(self):
         base = {
             "company": self.company.pk, "country": "EG", "code": "VAT-VERSIONED",
             "name_ar": "ضريبة قياسية", "category": "standard", "rate": "14",
@@ -2191,10 +2191,13 @@ class TaxCodeConfigurationApiTests(TestCase):
         }
         first = self.client.post("/api/accounting/tax-codes/", base, format="json")
         self.assertEqual(first.status_code, 201, first.data)
-        overlapping = {**base, "effective_from": "2026-06-01", "effective_to": "2026-12-31", "rate": "15"}
-        second = self.client.post("/api/accounting/tax-codes/", overlapping, format="json")
-        self.assertEqual(second.status_code, 400)
-        self.assertIn("effective_from", second.data)
+        new_version = {**base, "effective_from": "2026-06-01", "effective_to": "2026-12-31", "rate": "15"}
+        second = self.client.post("/api/accounting/tax-codes/", new_version, format="json")
+        self.assertEqual(second.status_code, 201, second.data)
+        old_code = TaxCode.objects.get(pk=first.data["id"])
+        self.assertEqual(old_code.rate, Decimal("14"))
+        self.assertEqual(old_code.effective_to, date(2026, 5, 31))
+        self.assertEqual(TaxCode.objects.get(pk=second.data["id"]).rate, Decimal("15"))
 
     def test_tax_code_rejects_country_mismatch_and_nonzero_exempt_rate(self):
         wrong_country = self.client.post("/api/accounting/tax-codes/", {
