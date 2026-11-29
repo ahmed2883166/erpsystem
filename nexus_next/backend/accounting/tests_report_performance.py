@@ -82,7 +82,7 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
         self.client = APIClient()
         self.client.force_authenticate(self.user)
         self.concurrent_users = [self.user]
-        for index in range(1, 10):
+        for index in range(1, 30):
             concurrent_user = get_user_model().objects.create_user(
                 username=f"accounting-reports-500k-concurrent-{index}",
                 password="benchmark-only-password",
@@ -175,7 +175,7 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
 
 
     def _concurrent_measurement(self, url, verified, expected_payload):
-        """Run three simultaneous ten-user bursts and validate every response."""
+        """Run three simultaneous thirty-user bursts and validate every response."""
         AccountPeriodBalanceBuildState.objects.update_or_create(
             company=self.company,
             defaults={"is_complete": verified},
@@ -245,7 +245,7 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
         self.assertEqual(direct_tb, rollup_tb)
         self.assertEqual(direct_gl, rollup_gl)
 
-        # Ten independently authenticated users hit each report at the same time.
+        # Thirty independently authenticated users hit each report at the same time.
         direct_tb_concurrent = self._concurrent_measurement(
             self.trial_balance_url, verified=False, expected_payload=direct_tb
         )
