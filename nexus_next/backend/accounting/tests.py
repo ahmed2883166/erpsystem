@@ -2205,6 +2205,30 @@ class TaxCodeConfigurationApiTests(TestCase):
         self.assertEqual(forged_country_filter.status_code, 200)
         self.assertEqual(forged_country_filter.data, [])
 
+    def test_saudi_company_tax_codes_are_scoped_to_saudi_currency_and_country(self):
+        company = Company.objects.create(
+            code="TAX-SA", name_ar="شركة سعودية", country="SA",
+            activity="commercial", base_currency=self.sar,
+        )
+        Branch.objects.create(company=company, code="HQ-SA", name_ar="الرئيسي")
+        CompanyMembership.objects.create(
+            user=self.admin, company=company, role="admin", all_branches=True,
+        )
+
+        created = self.client.post("/api/accounting/tax-codes/", {
+            "company": company.pk, "country": "SA", "code": "VAT-SA-STD",
+            "name_ar": "ضريبة قيمة مضافة سعودية", "category": "standard", "rate": "15",
+            "effective_from": "2026-01-01", "input_tax_recoverable": True, "is_active": True,
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["country"], "SA")
+        self.assertEqual(created.data["rate"], "15.0000")
+
+        saudi_codes = self.client.get(f"/api/accounting/tax-codes/?company={company.pk}")
+        egyptian_codes = self.client.get(f"/api/accounting/tax-codes/?company={self.company.pk}")
+        self.assertEqual([row["code"] for row in saudi_codes.data], ["VAT-SA-STD"])
+        self.assertEqual(egyptian_codes.data, [])
+
     def test_tax_code_rate_change_creates_a_new_effective_version(self):
         base = {
             "company": self.company.pk, "country": "EG", "code": "VAT-VERSIONED",
