@@ -20,36 +20,6 @@ from .models import AttendanceRecord, Employee, EmployeeComponent, EmployeeLoan,
 
 CENT = Decimal("0.01")
 
-# Egypt salary-tax tables under Law 7/2024, effective for salaries from 2024-03-01.
-# The income ceiling selects the applicable column; lower brackets disappear as income rises.
-EGYPT_2026_TAX_BRACKET_GROUPS = [
-    {"income_max": "600000", "brackets": [
-        {"up_to": "40000", "rate": "0"}, {"up_to": "55000", "rate": "10"},
-        {"up_to": "70000", "rate": "15"}, {"up_to": "200000", "rate": "20"},
-        {"up_to": "400000", "rate": "22.5"}, {"up_to": None, "rate": "25"},
-    ]},
-    {"income_max": "700000", "brackets": [
-        {"up_to": "55000", "rate": "10"}, {"up_to": "70000", "rate": "15"},
-        {"up_to": "200000", "rate": "20"}, {"up_to": "400000", "rate": "22.5"},
-        {"up_to": None, "rate": "25"},
-    ]},
-    {"income_max": "800000", "brackets": [
-        {"up_to": "70000", "rate": "15"}, {"up_to": "200000", "rate": "20"},
-        {"up_to": "400000", "rate": "22.5"}, {"up_to": None, "rate": "25"},
-    ]},
-    {"income_max": "900000", "brackets": [
-        {"up_to": "200000", "rate": "20"}, {"up_to": "400000", "rate": "22.5"},
-        {"up_to": None, "rate": "25"},
-    ]},
-    {"income_max": "1200000", "brackets": [
-        {"up_to": "400000", "rate": "22.5"}, {"up_to": None, "rate": "25"},
-    ]},
-    {"income_max": None, "brackets": [
-        {"up_to": "1200000", "rate": "25"}, {"up_to": None, "rate": "27.5"},
-    ]},
-]
-
-
 def money(value):
     """تحويل القيمة إلى مبلغ عشري آمن للاستخدام في الحسابات المالية."""
     return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
@@ -226,11 +196,7 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         insurance_base = basic_amount
         lines = [(None, "BASIC", "الراتب الأساسي", "earning", basic_amount, False, {"method": "monthly_prorated", "payable_days": str(payable_days), "daily_divisor": str(daily_divisor)})]
         rule_configuration = cycle.rule_set.configuration.copy() if cycle.rule_set_id else {}
-        if cycle.company.country == "EG" and cycle.period_start.year == 2026:
-            rule_configuration["tax"] = (rule_configuration.get("tax") or {}).copy()
-            rule_configuration["tax"].setdefault("annual_personal_exemption", "20000")
-            rule_configuration["tax"].setdefault("annual_bracket_groups", EGYPT_2026_TAX_BRACKET_GROUPS)
-
+        # Statutory tax and insurance values must come from the effective-dated PayrollRuleSet.
         def safe_component_amount(*args):
             """تنفيذ مسؤولية الدالة safe_component_amount ضمن وحدة services.py مع الحفاظ على قواعد التحقق والتعامل مع البيانات."""
             try:
