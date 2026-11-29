@@ -267,7 +267,7 @@ class PayrollRuleSetSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"configuration": "السعودية لا تطبق ضريبة دخل على رواتب الموظفين؛ أدخل إعدادات التأمينات GOSI فقط."})
 
         if self.instance and self.instance.payrollcycle_set.exists():
-            protected = ("company", "country", "name", "effective_from", "effective_to", "configuration")
+            protected = ("company", "country", "name", "effective_from", "configuration")
             changed = [
                 field for field in protected
                 if field in attrs and getattr(self.instance, field if field != "company" else "company_id")
@@ -275,8 +275,14 @@ class PayrollRuleSetSerializer(serializers.ModelSerializer):
             ]
             if changed:
                 raise serializers.ValidationError({
-                    "configuration": "مجموعة القواعد مرتبطة بدورة مرتبات؛ لا يمكن تعديلها. أنشئ إصدارًا جديدًا بتاريخ سريان جديد."
+                    "configuration": "مجموعة القواعد مرتبطة بدورة مرتبات؛ لا يمكن تعديل إعداداتها. أنشئ إصدارًا جديدًا بتاريخ سريان جديد."
                 })
+            if "effective_to" in attrs and attrs["effective_to"] != self.instance.effective_to:
+                new_end = attrs["effective_to"]
+                if new_end is None or (self.instance.effective_to and new_end > self.instance.effective_to):
+                    raise serializers.ValidationError({"effective_to": "يمكن إغلاق فترة القواعد أو تقصيرها فقط."})
+                if self.instance.payrollcycle_set.filter(period_end__gt=new_end).exists():
+                    raise serializers.ValidationError({"effective_to": "توجد دورة مرتبات بعد تاريخ الإغلاق المقترح؛ لا يمكن تغييرها بأثر رجعي."})
 
         if company and country and attrs.get("is_active", getattr(self.instance, "is_active", True)):
             overlapping = PayrollRuleSet.objects.filter(
@@ -286,7 +292,17 @@ class PayrollRuleSetSerializer(serializers.ModelSerializer):
             if self.instance:
                 overlapping = overlapping.exclude(pk=self.instance.pk)
             if overlapping.exists():
-                raise serializers.ValidationError({"effective_from": "فترة السريان تتداخل مع مجموعة قواعد أخرى لنفس الشركة والدولة."})
+                previous_versions = list(overlapping)
+                closable = [
+                    item for item in previous_versions
+                    if item.effective_to is None and item.effective_from < attrs.get("effective_from", getattr(self.instance, "effective_from", None))
+                ]
+                if len(previous_versions) != 1 or len(closable) != 1:
+                    raise serializers.ValidationError({"effective_from": "فترة السريان تتداخل مع مجموعة قواعد أخرى؛ يجب أن يبدأ الإصدار الجديد بعد الإصدار السابق."})
+                previous = closable[0]
+                close_date = attrs.get("effective_from", getattr(self.instance, "effective_from", None)) - date.resolution
+                if previous.payrollcycle_set.filter(period_end__gt=close_date).exists():
+                    raise serializers.ValidationError({"effective_from": "توجد دورة مرتبات تمتد إلى تاريخ الإصدار الجديد؛ لا يمكن تغيير قواعدها بأثر رجعي."})
         def numeric(value, field, *, minimum=None, maximum=None):
             """تنفيذ وظيفة numeric ضمن بيانات الوحدة مع تطبيق قواعد التحقق الخاصة بها."""
             try:
