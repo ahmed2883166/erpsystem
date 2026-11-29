@@ -94,8 +94,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
             attrs["currency"] = currency
         if company and currency and currency.pk != company.base_currency_id:
             raise serializers.ValidationError({"currency": "عملة راتب الموظف يجب أن تطابق العملة الأساسية للشركة."})
-        employee_user = attrs.get("user", getattr(self.instance, "user", None))
-        if employee_user and company and not CompanyMembership.objects.filter(
+        employee_user = attrs.get("user")
+        if "user" in attrs and employee_user and company and not CompanyMembership.objects.filter(
             user=employee_user, company=company, is_active=True,
         ).exists():
             raise serializers.ValidationError({"user": "حساب الموظف يجب أن يمتلك عضوية نشطة في نفس الشركة."})
