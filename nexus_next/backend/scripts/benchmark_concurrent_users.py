@@ -113,10 +113,34 @@ def main():
     atexit.register(deactivate_benchmark_users, usernames)
     for i in range(50):
         username = f"loadtest-{suffix}-{i+1:02d}"
-        user = User.objects.create_user(username=username, password=PASSWORD)
+        User.objects.create_user(username=username, password=PASSWORD)
         usernames.append(username)
-        # Membership is added only after login so this read-load benchmark can
-        # measure authenticated API throughput without exercising the separate MFA flow.
+
+    # Authenticate every synthetic user exactly once while it has no protected
+    # company role. Then attach the accountant membership and reuse that session
+    # across all concurrency stages; repeated logins would correctly trigger MFA.
+    authenticated_clients = {}
+    for username in usernames:
+        opener, jar = client()
+        code, _, _, error = call(opener, BASE + "/api/csrf/")
+        csrf = next((cookie.value for cookie in jar if cookie.name == "csrftoken"), None)
+        if code != 200 or not csrf:
+            raise RuntimeError(f"{username}: CSRF setup failed: HTTP {code}; {error or ''}")
+        code, _, body, error = call(
+            opener, BASE + "/api/auth/login/", "POST",
+            {"username": username, "password": PASSWORD},
+            {"Content-Type": "application/json", "X-CSRFToken": csrf, "Referer": BASE + "/"},
+        )
+        if code != 200:
+            raise RuntimeError(
+                f"{username}: login failed: HTTP {code}; "
+                f"{error or body[:200].decode('utf-8', 'replace')}"
+            )
+        CompanyMembership.objects.create(
+            user=User.objects.get(username=username), company=company,
+            role=CompanyMembership.Role.ACCOUNTANT, all_branches=True,
+        )
+        authenticated_clients[username] = opener
 
     date_query = f"company={company.pk}&date_from=2026-01-01&date_to=2026-12-31"
     endpoints = [
@@ -146,28 +170,8 @@ def main():
 
         def worker(username, stage_barrier=barrier, sample_lock=lock, stage_samples=samples):
             attempted = 0
-            opener, jar = client()
+            opener = authenticated_clients[username]
             try:
-                code, _, _, error = call(opener, BASE + "/api/csrf/")
-                csrf = next((cookie.value for cookie in jar if cookie.name == "csrftoken"), None)
-                if code != 200 or not csrf:
-                    raise RuntimeError(f"CSRF setup failed: HTTP {code}; {error or ''}")
-                code, _, body, error = call(
-                    opener, BASE + "/api/auth/login/", "POST",
-                    {"username": username, "password": PASSWORD},
-                    {"Content-Type": "application/json", "X-CSRFToken": csrf, "Referer": BASE + "/"},
-                )
-                if code != 200:
-                    raise RuntimeError(
-                        f"Login failed: HTTP {code}; {error or body[:200].decode('utf-8', 'replace')}"
-                    )
-                # The benchmark targets authenticated read throughput, not MFA.
-                # Attach the accountant membership after the session is established;
-                # production MFA enforcement remains unchanged.
-                CompanyMembership.objects.create(
-                    user=User.objects.get(username=username), company=company,
-                    role=CompanyMembership.Role.ACCOUNTANT, all_branches=True,
-                )
                 stage_barrier.wait(timeout=60)
 
                 for iteration in range(ITERATIONS):
