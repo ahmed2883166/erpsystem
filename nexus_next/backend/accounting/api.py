@@ -627,6 +627,14 @@ def _aggregate_trial_balance_period_totals(
         rollups = rollups.filter(account_id__in=account_ids)
     if exclude_opening:
         rollups = rollups.exclude(source_type=JournalEntry.Source.OPENING)
+    elif start.day == 1:
+        # The opening journal on the first day is already included in the
+        # brought-forward balance. Its monthly rollup must not be counted again
+        # as an in-period movement when the report starts on that same day.
+        rollups = rollups.exclude(
+            source_type=JournalEntry.Source.OPENING,
+            period_start=start,
+        )
     if exclude_closing:
         rollups = rollups.exclude(source_type=JournalEntry.Source.CLOSING)
     add_rows(rollups.order_by().values("account_id").annotate(
