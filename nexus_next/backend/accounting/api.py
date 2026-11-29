@@ -1775,16 +1775,56 @@ class JournalEntryViewSet(AccountingViewSet):
         period_lines = JournalLine.objects.filter(entry__in=entries)
         profit_lines = period_lines.exclude(entry__source_type__in=(JournalEntry.Source.CLOSING, JournalEntry.Source.OPENING))
 
-        revenue_totals = profit_lines.filter(account__nature=ChartOfAccount.Nature.REVENUE).aggregate(
-            credit=Sum("credit"), debit=Sum("debit")
+        profit_account_ids = list(ChartOfAccount.objects.filter(
+            company_id=company_id,
+            nature__in=(ChartOfAccount.Nature.REVENUE, ChartOfAccount.Nature.EXPENSE),
+        ).values_list("pk", flat=True))
+        profit_period_totals = _aggregate_trial_balance_period_totals(
+            JournalLine.objects.all(),
+            company_id,
+            list(visible_branches.values_list("pk", flat=True)),
+            date_from,
+            date_to,
+            exclude_closing=True,
+            exclude_opening=True,
+            account_ids=profit_account_ids,
         )
-        expense_totals = profit_lines.filter(account__nature=ChartOfAccount.Nature.EXPENSE).aggregate(
-            debit=Sum("debit"), credit=Sum("credit")
-        )
-        net_profit = (
-            (revenue_totals["credit"] or Decimal("0")) - (revenue_totals["debit"] or Decimal("0"))
-            - (expense_totals["debit"] or Decimal("0")) + (expense_totals["credit"] or Decimal("0"))
-        )
+        if profit_period_totals is None:
+            revenue_totals = profit_lines.filter(account__nature=ChartOfAccount.Nature.REVENUE).aggregate(
+                credit=Sum("credit"), debit=Sum("debit")
+            )
+            expense_totals = profit_lines.filter(account__nature=ChartOfAccount.Nature.EXPENSE).aggregate(
+                debit=Sum("debit"), credit=Sum("credit")
+            )
+            revenue_credit = revenue_totals["credit"] or Decimal("0")
+            revenue_debit = revenue_totals["debit"] or Decimal("0")
+            expense_debit = expense_totals["debit"] or Decimal("0")
+            expense_credit = expense_totals["credit"] or Decimal("0")
+        else:
+            account_natures = dict(ChartOfAccount.objects.filter(
+                pk__in=profit_account_ids,
+            ).values_list("pk", "nature"))
+            revenue_credit = sum(
+                (row["credit_total"] for account_id, row in profit_period_totals.items()
+                 if account_natures.get(account_id) == ChartOfAccount.Nature.REVENUE),
+                Decimal("0"),
+            )
+            revenue_debit = sum(
+                (row["debit_total"] for account_id, row in profit_period_totals.items()
+                 if account_natures.get(account_id) == ChartOfAccount.Nature.REVENUE),
+                Decimal("0"),
+            )
+            expense_debit = sum(
+                (row["debit_total"] for account_id, row in profit_period_totals.items()
+                 if account_natures.get(account_id) == ChartOfAccount.Nature.EXPENSE),
+                Decimal("0"),
+            )
+            expense_credit = sum(
+                (row["credit_total"] for account_id, row in profit_period_totals.items()
+                 if account_natures.get(account_id) == ChartOfAccount.Nature.EXPENSE),
+                Decimal("0"),
+            )
+        net_profit = revenue_credit - revenue_debit - expense_debit + expense_credit
 
         role_codes = (
             AccountRole.Role.ACCOUNTS_RECEIVABLE, AccountRole.Role.INVENTORY,
