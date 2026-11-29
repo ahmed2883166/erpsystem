@@ -9,6 +9,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 
 from core.mfa import begin_mfa_challenge, complete_mfa_challenge, requires_mfa
 
+
 @require_GET
 def health(request):
     payload = {"service": "nexus-api", "status": "ok"}
@@ -82,18 +83,24 @@ def session_mfa_verify(request):
     try:
         payload = json.loads(request.body or b"{}")
     except (TypeError, ValueError, json.JSONDecodeError):
-        return JsonResponse({"detail": "رمز التحقق غير صالح."}, status=400)
+        return JsonResponse({"detail": "بيانات التحقق غير صالحة."}, status=400)
     token = str(payload.get("token", "")).strip()
-    if not token:
-        return JsonResponse({"detail": "أدخل رمز التحقق."}, status=400)
+    recovery_code = str(payload.get("recovery_code", "")).strip()
+    if bool(token) == bool(recovery_code):
+        return JsonResponse({"detail": "أدخل رمز المصادقة أو كود استرداد واحدًا فقط."}, status=400)
     try:
-        user, backend = complete_mfa_challenge(request, token)
+        user, backend, recovery_codes = complete_mfa_challenge(
+            request, token=token, recovery_code=recovery_code,
+        )
     except ValueError as exc:
         return JsonResponse({"detail": str(exc)}, status=401)
     except ImproperlyConfigured:
         return JsonResponse({"detail": "تعذر فك سر المصادقة؛ تواصل مع مسؤول النظام."}, status=503)
     login(request, user, backend=backend)
-    return JsonResponse(session_user_payload(user))
+    response = session_user_payload(user)
+    if recovery_codes:
+        response["recovery_codes"] = recovery_codes
+    return JsonResponse(response)
 
 
 def session_user_payload(user):
