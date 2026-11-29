@@ -1,13 +1,11 @@
 """Time-based one-time password helpers and short-lived pre-authentication challenges."""
 import base64
-import hashlib
-import hmac
 import secrets
-import struct
 import time
 from urllib.parse import quote
 
 from cryptography.fernet import Fernet, InvalidToken
+import pyotp
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured
@@ -56,23 +54,16 @@ def decrypt_totp_secret(encrypted):
 
 
 def _new_secret():
-    return base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
-
-
-def _counter_code(secret, counter):
-    key = base64.b32decode(secret + "=" * ((8 - len(secret) % 8) % 8))
-    digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
-    offset = digest[-1] & 0x0F
-    number = (struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1_000_000
-    return f"{number:06d}"
+    return pyotp.random_base32()
 
 
 def _matching_counter(secret, token, now=None):
     if len(token) != 6 or not token.isdigit():
         return None
     current = int((time.time() if now is None else now) // 30)
+    totp = pyotp.TOTP(secret, digits=6, interval=30)
     for counter in range(current - 1, current + 2):
-        if counter >= 0 and hmac.compare_digest(_counter_code(secret, counter), token):
+        if counter >= 0 and secrets.compare_digest(totp.generate_otp(counter), token):
             return counter
     return None
 
