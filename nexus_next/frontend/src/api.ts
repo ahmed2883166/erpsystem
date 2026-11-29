@@ -62,6 +62,7 @@ export type SubledgerReconciliation = {
 export type ThemePreference = "light" | "dark" | "system";
 export type SessionUser = { id: number; username: string; display_name: string; is_staff: boolean; is_superuser: boolean; is_platform_owner: boolean; theme_preference: ThemePreference };
 export type SessionResponse = { authenticated: boolean; user?: SessionUser };
+export type LoginResponse = SessionResponse & { mfa_required?: boolean; enrollment_required?: boolean; secret?: string; provisioning_uri?: string };
 
 export const authApi = {
   current: () => request<SessionResponse>("/api/auth/session/"),
@@ -73,8 +74,14 @@ export const authApi = {
   },
   login: async (username: string, password: string) => {
     await request<{ detail: string }>("/api/csrf/");
-    return request<SessionResponse>("/api/auth/login/", {
+    return request<LoginResponse>("/api/auth/login/", {
       method: "POST", body: JSON.stringify({ username, password }),
+    });
+  },
+  verifyMfa: async (token: string) => {
+    await request<{ detail: string }>("/api/csrf/");
+    return request<SessionResponse>("/api/auth/mfa/verify/", {
+      method: "POST", body: JSON.stringify({ token }),
     });
   },
   logout: async () => {
