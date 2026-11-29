@@ -1035,19 +1035,36 @@ class TaxCodeViewSet(AccountingViewSet):
             "note": "هذه أكواد بداية قابلة للمراجعة وليست تصنيفًا قانونيًا تلقائيًا للأصناف أو الخدمات. راجع المعاملة الضريبية لكل نشاط وبند قبل الاستخدام.",
         }, status=status.HTTP_200_OK)
 
+    @transaction.atomic
     def perform_create(self, serializer):
-        """حفظ السجل الجديد بعد تطبيق قواعد الصلاحيات والتحقق من نطاق الشركة."""
+        """إغلاق الإصدار السابق بأمان وإنشاء إصدار ضريبي جديد دون تعديل الفواتير."""
         self._validate_scope(serializer.validated_data)
         company = serializer.validated_data["company"]
         self._require_write_role(company.pk)
+        code = serializer.validated_data["code"]
+        effective_from = serializer.validated_data["effective_from"]
+        previous = TaxCode.objects.select_for_update().filter(
+            company=company, code=code, effective_to__isnull=True,
+            effective_from__lt=effective_from,
+        ).order_by("-effective_from").first()
+        if previous:
+            previous.effective_to = effective_from - timedelta(days=1)
+            previous.save(update_fields=("effective_to",))
         serializer.save()
 
     def perform_update(self, serializer):
-        """حفظ التعديلات مع إعادة التحقق من ثبات الشركة والفرع وصلاحيات الكتابة."""
+        """حفظ التعديلات مع السماح بإغلاق الفترة فقط للكود المستخدم."""
         instance = serializer.instance
         is_used = instance.sales_invoice_lines.exists() or instance.purchase_invoice_lines.exists()
-        if is_used and set(serializer.validated_data) - {"is_active"}:
-            raise ValidationError("لا يمكن تغيير نسبة أو تصنيف أو فترة كود ضريبي مستخدم في فواتير؛ أنشئ إصدارًا جديدًا بتاريخ سريان جديد.")
+        changed = set(serializer.validated_data)
+        if is_used:
+            forbidden = changed - {"is_active", "effective_to"}
+            if forbidden:
+                raise ValidationError("لا يمكن تغيير نسبة أو تصنيف أو بيانات كود ضريبي مستخدم؛ أنشئ إصدارًا جديدًا.")
+            if "effective_to" in changed:
+                new_end = serializer.validated_data["effective_to"]
+                if new_end is None or (instance.effective_to and new_end > instance.effective_to):
+                    raise ValidationError("يمكن إغلاق فترة الكود أو تقصيرها فقط؛ لا يمكن إعادة فتحها أو تمديدها.")
         super().perform_update(serializer)
 
     def perform_destroy(self, instance):
