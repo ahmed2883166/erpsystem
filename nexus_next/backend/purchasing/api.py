@@ -22,7 +22,7 @@ from companies.access import accessible_branches, accessible_companies, can_acce
 from inventory.models import StockMovement
 from suppliers.models import Supplier
 
-from companies.models import Branch
+from companies.models import Branch, Company
 
 
 def _purchase_warehouse_accessible(user, warehouse):
@@ -1254,6 +1254,7 @@ class PurchaseInvoiceViewSet(PurchaseBaseViewSet):
             raise ValidationError({"company": "حدد الشركة لعرض تحليل المشتريات."}) from None
         if not can_access_company(request.user, company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة المحددة.")
+        company = Company.objects.only("country").get(pk=company_id)
         invoices = self.get_queryset().filter(
             company_id=company_id, status=PurchaseInvoice.Status.POSTED,
         ).select_related(
@@ -1346,7 +1347,10 @@ class PurchaseInvoiceViewSet(PurchaseBaseViewSet):
                     row["returned_quantity"] += returned_qty
                     row["purchase_net"] += line.net_amount
                     row["returned_net"] += returned_net
-                    row["tax_amount"] += line.tax_amount
+                    if not line.tax_code_id or (
+                        line.tax_code.company_id == company_id and line.tax_code.country == company.country
+                    ):
+                        row["tax_amount"] += line.tax_amount
                 else:
                     if product_id:
                         continue
@@ -1371,14 +1375,19 @@ class PurchaseInvoiceViewSet(PurchaseBaseViewSet):
                         "purchase_net": Decimal("0"), "returned_net": Decimal("0"),
                         "nonrecoverable_tax": Decimal("0"), "tax_amount": Decimal("0"),
                     })
+                    tax_code_matches_country = (
+                        not line.tax_code_id
+                        or (line.tax_code.company_id == company_id and line.tax_code.country == company.country)
+                    )
                     nonrecoverable_tax = (
                         line.tax_amount
-                        if line.tax_code_id and not line.tax_code.input_tax_recoverable
+                        if tax_code_matches_country and line.tax_code_id and not line.tax_code.input_tax_recoverable
                         else Decimal("0")
                     )
                     row["purchase_net"] += line.net_amount
                     row["nonrecoverable_tax"] += nonrecoverable_tax
-                    row["tax_amount"] += line.tax_amount
+                    if tax_code_matches_country:
+                        row["tax_amount"] += line.tax_amount
                 row["invoice_count"].add(invoice.pk)
                 row["line_count"] += 1
                 included_invoice_ids.add(invoice.pk)
