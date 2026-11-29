@@ -4,9 +4,12 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 
-from companies.models import Company, Currency
-from hr.models import PayrollComponent, PayrollCycle, PayrollRuleSet
+from accounts.models import User
+from companies.models import Branch, Company, CompanyMembership, Currency
+from hr.models import Employee, EmployeeComponent, PayrollComponent, PayrollCycle, PayrollRuleSet
 from hr.serializers import PayrollComponentSerializer, PayrollRuleSetSerializer
+from hr.services import calculate_payroll_cycle
+from rest_framework.test import APIClient
 
 
 class CountryPayrollRulesTests(TestCase):
@@ -86,7 +89,25 @@ class CountryPayrollRulesTests(TestCase):
         with self.assertRaises(ValidationError):
             rule_set.save()
 
-    def test_overlapping_payroll_rule_versions_are_rejected(self):
+    def test_new_payroll_rule_version_closes_the_previous_effective_period(self):
+        admin = User.objects.create_user(username="rules-admin", password="test-password")
+        CompanyMembership.objects.create(user=admin, company=self.egypt, role="admin", all_branches=True)
+        old = PayrollRuleSet.objects.create(
+            company=self.egypt, country="EG", name="قواعد قديمة",
+            effective_from=date(2026, 1, 1), configuration={"monthly_daily_divisor": "30"},
+        )
+        client = APIClient()
+        client.force_authenticate(admin)
+        response = client.post("/api/hr/payroll-rule-sets/", {
+            "company": self.egypt.pk, "country": "EG", "name": "قواعد جديدة",
+            "effective_from": "2027-01-01", "configuration": {"monthly_daily_divisor": "30"},
+            "is_active": True,
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        old.refresh_from_db()
+        self.assertEqual(old.effective_to, date(2026, 12, 31))
+
+    def test_overlapping_payroll_rule_versions_can_roll_forward(self):
         PayrollRuleSet.objects.create(
             company=self.egypt, country="EG", name="قواعد أولى",
             effective_from=date(2026, 1, 1), effective_to=date(2026, 12, 31),
@@ -98,6 +119,32 @@ class CountryPayrollRulesTests(TestCase):
             "configuration": {"monthly_daily_divisor": "30"}, "is_active": True,
         })
         self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_saudi_payroll_calculation_rejects_legacy_progressive_tax_component(self):
+        branch = Branch.objects.create(company=self.saudi, code="MAIN", name_ar="الرئيسي", is_head_office=True)
+        employee = Employee.objects.create(
+            company=self.saudi, code="SA-EMP", full_name_ar="موظف سعودي",
+            branch=branch, hire_date=date(2026, 1, 1),
+            basic_salary=Decimal("8000"), currency=self.sar,
+        )
+        rules = PayrollRuleSet.objects.create(
+            company=self.saudi, country="SA", name="GOSI",
+            effective_from=date(2026, 1, 1),
+            configuration={"insurance": {"min_base": "0", "max_base": "100000", "employee_rate": "9", "employer_rate": "9"}},
+        )
+        cycle = PayrollCycle.objects.create(
+            company=self.saudi, period_start=date(2026, 1, 1),
+            period_end=date(2026, 1, 31), payment_date=date(2026, 2, 1), rule_set=rules,
+        )
+        tax_component = PayrollComponent.objects.create(
+            company=self.saudi, code="LEGACY-TAX", name_ar="ضريبة شرائح قديمة",
+            kind=PayrollComponent.Kind.DEDUCTION, method=PayrollComponent.Method.PROGRESSIVE_TAX,
+        )
+        EmployeeComponent.objects.create(
+            employee=employee, component=tax_component, effective_from=date(2026, 1, 1),
+        )
+        with self.assertRaises(ValidationError):
+            calculate_payroll_cycle(cycle.pk)
 
     def test_new_rule_version_is_rejected_when_an_old_cycle_crosses_its_start(self):
         rule_set = PayrollRuleSet.objects.create(
