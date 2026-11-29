@@ -255,6 +255,11 @@ class JournalEntry(models.Model):
                 condition=Q(status__in=("posted", "reversed")),
                 name="je_posted_branch_date_idx",
             ),
+            models.Index(
+                fields=("company", "branch", "-entry_date", "-entry_number"),
+                include=("status",),
+                name="je_company_branch_order_idx",
+            ),
         ]
         verbose_name = "قيد يومية"
         verbose_name_plural = "قيود اليومية"
