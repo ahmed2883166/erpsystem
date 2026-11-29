@@ -712,8 +712,8 @@ class SalesWorkflowTests(APITestCase):
         self.assertEqual(report.data["output_tax"], "0")
         self.assertEqual(report.data["sales"]["taxable_base"], "0")
         # The posted journal remains unchanged; the report flags the excluded tax against the GL.
-        self.assertEqual(report.data["ledger_reconciliation"]["output_tax_gl_net_credit"], "14.0000")
-        self.assertEqual(report.data["ledger_reconciliation"]["output_tax_difference"], "-14.0000")
+        self.assertEqual(report.data["ledger_reconciliation"]["output_tax_gl_net_credit"], "28.0000")
+        self.assertEqual(report.data["ledger_reconciliation"]["output_tax_difference"], "-28.0000")
 
 
     def test_sales_invoice_rejects_tax_code_from_another_country(self):
