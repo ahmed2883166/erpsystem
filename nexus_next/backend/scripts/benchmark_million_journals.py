@@ -11,6 +11,7 @@ django.setup()
 
 import psutil
 from django.db import connection
+from django.core.management import call_command
 from rest_framework.test import APIClient
 from accounts.models import User
 from companies.models import Branch, Company, CompanyMembership, Currency, FiscalYear
@@ -79,6 +80,18 @@ def main():
         if first == 1 or (first - 1) % 100_000 == 0:
             print(f"Inserted {last - 1:,}/{args.entries:,} journal entries", flush=True)
     metrics["bulk_load_seconds"] = round(time.perf_counter() - started, 3)
+    # The synthetic rows are inserted with bulk_create, which intentionally bypasses
+    # journal-posting signals/services. Build and verify the same monthly rollups that
+    # production reports consume before measuring report performance.
+    print("Building monthly account rollups for the benchmark company", flush=True)
+    call_command("rebuild_account_period_balances", company=company.pk)
+    call_command("verify_account_period_balances", company=company.pk)
+    from accounting.models import AccountPeriodBalance, AccountPeriodBalanceBuildState
+    rollup_state = AccountPeriodBalanceBuildState.objects.get(company=company)
+    if not rollup_state.is_complete or not rollup_state.verified_at:
+        raise RuntimeError("Benchmark rollups were not marked complete after verification.")
+    metrics["rollup_rows"] = AccountPeriodBalance.objects.filter(company=company).count()
+    metrics["rollup_verified"] = True
     metrics["journal_entry_count"] = JournalEntry.objects.filter(company=company).count()
     metrics["journal_line_count"] = JournalLine.objects.filter(entry__company=company).count()
     with connection.cursor() as cursor:
