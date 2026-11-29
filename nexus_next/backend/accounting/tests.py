@@ -1632,7 +1632,7 @@ class FinancialStatementsApiTests(TestCase):
             f"liabilities={result.data.get('liabilities')!r}; "
             f"equity={result.data.get('equity')!r}; "
             f"visible_branches={sorted(visible_branch_ids)!r}; "
-            f"snapshot_branches={sorted(opening_snapshot_branch_ids)!r}; "
+            f"snapshot_branches={[snapshot_branch.pk]!r}; "
             f"carry_branch={carry_branch.pk!r}; cash_account={cash.pk!r}",
         )
         self.assertEqual(result.data["total_equity"], Decimal("175.0000"))
