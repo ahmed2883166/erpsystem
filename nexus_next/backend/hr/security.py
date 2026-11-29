@@ -24,8 +24,6 @@ def encrypt_sensitive_value(value):
     if value in (None, ""):
         return value or ""
     value = str(value)
-    if value.startswith(_ENCRYPTED_PREFIX):
-        return value
     return _ENCRYPTED_PREFIX + _fernet().encrypt(value.encode("utf-8")).decode("ascii")
 
 
