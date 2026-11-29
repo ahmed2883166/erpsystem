@@ -5,7 +5,7 @@ from django.db.models import Q
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("companies", "0006_fiscal_periods"),
+        ("companies", "0005_fiscal_periods"),
         ("companies", "0008_company_multi_activity"),
     ]
 
