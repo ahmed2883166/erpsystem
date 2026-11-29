@@ -187,6 +187,100 @@ def _branch_aware_balance_filter(branch_ids, snapshot_branch_ids, cutoff, fiscal
 
 
 
+
+def _aggregate_profit_loss_totals(company_id, branch_ids, date_from, date_to):
+    """Use verified monthly rollups for P&L balances and ledger lines only at partial-month boundaries."""
+    cutoff_month = date_to.replace(day=1)
+    totals = {
+        "revenue_credit": Decimal("0"),
+        "revenue_debit": Decimal("0"),
+        "expense_debit": Decimal("0"),
+        "expense_credit": Decimal("0"),
+    }
+    base = JournalLine.objects.filter(
+        entry__company_id=company_id,
+        entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
+        entry__branch_id__in=branch_ids,
+        entry__entry_date__lte=date_to,
+        account__nature__in=(ChartOfAccount.Nature.REVENUE, ChartOfAccount.Nature.EXPENSE),
+    ).exclude(entry__source_type=JournalEntry.Source.OPENING)
+    if date_from:
+        base = base.filter(entry__entry_date__gte=date_from)
+
+    def add_values(values):
+        for key in totals:
+            totals[key] += values.get(key) or Decimal("0")
+
+    def add_direct(queryset):
+        add_values(queryset.aggregate(
+            revenue_credit=Sum("credit", filter=Q(account__nature=ChartOfAccount.Nature.REVENUE)),
+            revenue_debit=Sum("debit", filter=Q(account__nature=ChartOfAccount.Nature.REVENUE)),
+            expense_debit=Sum("debit", filter=Q(account__nature=ChartOfAccount.Nature.EXPENSE)),
+            expense_credit=Sum("credit", filter=Q(account__nature=ChartOfAccount.Nature.EXPENSE)),
+        ))
+
+    if not AccountPeriodBalanceBuildState.objects.filter(
+        company_id=company_id, is_complete=True,
+    ).exists():
+        add_direct(base)
+        return totals
+
+    def next_month(value):
+        return value.replace(
+            year=value.year + (value.month == 12),
+            month=1 if value.month == 12 else value.month + 1,
+            day=1,
+        )
+
+    if date_from:
+        first_rollup_month = next_month(date_from)
+        end_is_month_end = date_to.day == monthrange(date_to.year, date_to.month)[1]
+        last_rollup_month = date_to.replace(day=1) if end_is_month_end else (
+            date_to.replace(day=1) - timedelta(days=1)
+        ).replace(day=1)
+        if first_rollup_month <= last_rollup_month:
+            rollups = AccountPeriodBalance.objects.filter(
+                company_id=company_id,
+                branch_id__in=branch_ids,
+                period_start__gte=first_rollup_month,
+                period_start__lte=last_rollup_month,
+            ).exclude(source_type=JournalEntry.Source.OPENING)
+            add_values(rollups.aggregate(
+                revenue_credit=Sum("credit_total", filter=Q(account__nature=ChartOfAccount.Nature.REVENUE)),
+                revenue_debit=Sum("debit_total", filter=Q(account__nature=ChartOfAccount.Nature.REVENUE)),
+                expense_debit=Sum("debit_total", filter=Q(account__nature=ChartOfAccount.Nature.EXPENSE)),
+                expense_credit=Sum("credit_total", filter=Q(account__nature=ChartOfAccount.Nature.EXPENSE)),
+            ))
+            add_direct(base.filter(
+                entry__entry_date__gte=date_from,
+                entry__entry_date__lt=first_rollup_month,
+            ))
+            after_last_month = last_rollup_month.replace(
+                day=monthrange(last_rollup_month.year, last_rollup_month.month)[1]
+            ) + timedelta(days=1)
+            if after_last_month <= date_to:
+                add_direct(base.filter(entry__entry_date__gte=after_last_month))
+            return totals
+
+    # No lower bound (prior unclosed results), or a range too short to contain a
+    # complete month: roll up all months before the cutoff and read the cutoff month directly.
+    if not date_from:
+        rollups = AccountPeriodBalance.objects.filter(
+            company_id=company_id, branch_id__in=branch_ids,
+            period_start__lt=cutoff_month,
+        ).exclude(source_type=JournalEntry.Source.OPENING)
+        add_values(rollups.aggregate(
+            revenue_credit=Sum("credit_total", filter=Q(account__nature=ChartOfAccount.Nature.REVENUE)),
+            revenue_debit=Sum("debit_total", filter=Q(account__nature=ChartOfAccount.Nature.REVENUE)),
+            expense_debit=Sum("debit_total", filter=Q(account__nature=ChartOfAccount.Nature.EXPENSE)),
+            expense_credit=Sum("credit_total", filter=Q(account__nature=ChartOfAccount.Nature.EXPENSE)),
+        ))
+        add_direct(base.filter(entry__entry_date__gte=cutoff_month))
+    else:
+        add_direct(base)
+    return totals
+
+
 def _aggregate_balance_sheet_account_totals(
     company_lines, company_id, branch_ids, snapshot_branch_ids, as_of, fiscal_year_start=None,
 ):
@@ -1251,18 +1345,9 @@ class JournalEntryViewSet(AccountingViewSet):
             totals[account.nature] += balance
         prior_unclosed_profit = Decimal("0")
         if current_year:
-            prior_lines = JournalLine.objects.filter(
-                entry__company_id=company_id,
-                entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
-                entry__entry_date__lt=current_year.start_date,
-                entry__branch__in=visible_branches,
-                account__nature__in=(ChartOfAccount.Nature.REVENUE, ChartOfAccount.Nature.EXPENSE),
-            ).exclude(entry__source_type=JournalEntry.Source.OPENING)
-            prior_totals = prior_lines.aggregate(
-                revenue_credit=Sum("credit", filter=Q(account__nature=ChartOfAccount.Nature.REVENUE)),
-                revenue_debit=Sum("debit", filter=Q(account__nature=ChartOfAccount.Nature.REVENUE)),
-                expense_debit=Sum("debit", filter=Q(account__nature=ChartOfAccount.Nature.EXPENSE)),
-                expense_credit=Sum("credit", filter=Q(account__nature=ChartOfAccount.Nature.EXPENSE)),
+            prior_totals = _aggregate_profit_loss_totals(
+                company_id, balance_branch_ids, None,
+                current_year.start_date - timedelta(days=1),
             )
             prior_unclosed_profit = (
                 (prior_totals["revenue_credit"] or Decimal("0"))
@@ -1284,19 +1369,8 @@ class JournalEntryViewSet(AccountingViewSet):
         # contribute zero, while branches not yet closed retain their result.
         current_profit = Decimal("0")
         if current_year:
-            current_year_lines = JournalLine.objects.filter(
-                entry__company_id=company_id,
-                entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
-                entry__entry_date__gte=current_year.start_date,
-                entry__entry_date__lte=as_of,
-                entry__branch__in=visible_branches,
-                account__nature__in=(ChartOfAccount.Nature.REVENUE, ChartOfAccount.Nature.EXPENSE),
-            ).exclude(entry__source_type=JournalEntry.Source.OPENING)
-            current_totals = current_year_lines.aggregate(
-                revenue_credit=Sum("credit", filter=Q(account__nature=ChartOfAccount.Nature.REVENUE)),
-                revenue_debit=Sum("debit", filter=Q(account__nature=ChartOfAccount.Nature.REVENUE)),
-                expense_debit=Sum("debit", filter=Q(account__nature=ChartOfAccount.Nature.EXPENSE)),
-                expense_credit=Sum("credit", filter=Q(account__nature=ChartOfAccount.Nature.EXPENSE)),
+            current_totals = _aggregate_profit_loss_totals(
+                company_id, balance_branch_ids, current_year.start_date, as_of,
             )
             current_profit = (
                 (current_totals["revenue_credit"] or Decimal("0"))
