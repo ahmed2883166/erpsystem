@@ -2802,6 +2802,8 @@ class JournalEntryViewSet(AccountingViewSet):
             invoice__invoice_date__lte=date_to,
             invoice__journal_entry__status=JournalEntry.Status.POSTED,
             invoice__journal_entry__branch_id__in=branch_ids,
+        ).filter(
+            Q(tax_code__isnull=True) | Q(tax_code__company_id=company.pk, tax_code__country=company.country)
         ).values(
             "tax_rate", "tax_code_id", "tax_code__code", "tax_code__name_ar",
             "tax_code__category",
@@ -2820,6 +2822,11 @@ class JournalEntryViewSet(AccountingViewSet):
             sales_return__return_date__lte=date_to,
             sales_return__journal_entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
             sales_return__journal_entry__branch_id__in=branch_ids,
+        ).filter(
+            Q(invoice_line__tax_code__isnull=True) | Q(
+                invoice_line__tax_code__company_id=company.pk,
+                invoice_line__tax_code__country=company.country,
+            )
         ).values(
             "invoice_line__tax_rate", "invoice_line__tax_code_id",
             "invoice_line__tax_code__code", "invoice_line__tax_code__name_ar",
@@ -2848,6 +2855,11 @@ class JournalEntryViewSet(AccountingViewSet):
             sales_return__reversal_date__lte=date_to,
             sales_return__reversal_journal_entry__status=JournalEntry.Status.POSTED,
             sales_return__reversal_journal_entry__branch_id__in=branch_ids,
+        ).filter(
+            Q(invoice_line__tax_code__isnull=True) | Q(
+                invoice_line__tax_code__company_id=company.pk,
+                invoice_line__tax_code__country=company.country,
+            )
         ).values(
             "invoice_line__tax_rate", "invoice_line__tax_code_id",
             "invoice_line__tax_code__code", "invoice_line__tax_code__name_ar",
@@ -2876,6 +2888,8 @@ class JournalEntryViewSet(AccountingViewSet):
             invoice__invoice_date__lte=date_to,
             invoice__journal_entry__status=JournalEntry.Status.POSTED,
             invoice__journal_entry__branch_id__in=branch_ids,
+        ).filter(
+            Q(tax_code__isnull=True) | Q(tax_code__company_id=company.pk, tax_code__country=company.country)
         ).values(
             "tax_rate", "tax_code_id", "tax_code__code", "tax_code__name_ar",
             "tax_code__category", "tax_code__input_tax_recoverable",
@@ -2893,6 +2907,11 @@ class JournalEntryViewSet(AccountingViewSet):
             return_document__return_date__lte=date_to,
             return_document__journal_entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
             return_document__journal_entry__branch_id__in=branch_ids,
+        ).filter(
+            Q(invoice_line__tax_code__isnull=True) | Q(
+                invoice_line__tax_code__company_id=company.pk,
+                invoice_line__tax_code__country=company.country,
+            )
         ).values(
             "invoice_line__tax_rate", "invoice_line__tax_code_id",
             "invoice_line__tax_code__code", "invoice_line__tax_code__name_ar",
@@ -2923,6 +2942,11 @@ class JournalEntryViewSet(AccountingViewSet):
             return_document__reversal_date__lte=date_to,
             return_document__reversal_journal_entry__status=JournalEntry.Status.POSTED,
             return_document__reversal_journal_entry__branch_id__in=branch_ids,
+        ).filter(
+            Q(invoice_line__tax_code__isnull=True) | Q(
+                invoice_line__tax_code__company_id=company.pk,
+                invoice_line__tax_code__country=company.country,
+            )
         ).values(
             "invoice_line__tax_rate", "invoice_line__tax_code_id",
             "invoice_line__tax_code__code", "invoice_line__tax_code__name_ar",
