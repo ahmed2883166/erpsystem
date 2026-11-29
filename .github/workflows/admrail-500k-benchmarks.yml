@@ -1,0 +1,102 @@
+name: AdmRail 500K Performance Benchmarks
+
+on:
+  push:
+    branches:
+      - admrail-v2
+    paths:
+      - .github/workflows/admrail-500k-benchmarks.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inventory-500k:
+    name: Inventory stock card — 500,000 movements
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: nexus_test
+          POSTGRES_USER: nexus_app
+          POSTGRES_PASSWORD: nexus_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexus_app -d nexus_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: nexus_next/backend
+    env:
+      DJANGO_SECRET_KEY: ci-only-secret-key
+      DJANGO_DEBUG: "False"
+      POSTGRES_DB: nexus_test
+      POSTGRES_USER: nexus_app
+      POSTGRES_PASSWORD: nexus_test_password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: 5432
+      RUN_INVENTORY_500K_BENCHMARK: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: nexus_next/backend/requirements.txt
+      - name: Install backend dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Apply database migrations
+        run: python manage.py migrate --noinput
+      - name: Run 500,000 movement stock-card benchmark
+        run: python manage.py test inventory.tests_performance --verbosity 2
+
+  accounting-500k:
+    name: Accounting reports — 500,000 journal lines
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: nexus_test
+          POSTGRES_USER: nexus_app
+          POSTGRES_PASSWORD: nexus_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexus_app -d nexus_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: nexus_next/backend
+    env:
+      DJANGO_SECRET_KEY: ci-only-secret-key
+      DJANGO_DEBUG: "False"
+      POSTGRES_DB: nexus_test
+      POSTGRES_USER: nexus_app
+      POSTGRES_PASSWORD: nexus_test_password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: 5432
+      RUN_ACCOUNTING_REPORT_500K_BENCHMARK: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: nexus_next/backend/requirements.txt
+      - name: Install backend dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Apply database migrations
+        run: python manage.py migrate --noinput
+      - name: Seed required reference currencies
+        run: python manage.py seed_reference_data
+      - name: Run 500,000 journal-line accounting benchmark
+        run: python manage.py test accounting.tests_report_performance --verbosity 2
