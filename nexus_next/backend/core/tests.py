@@ -232,6 +232,30 @@ class TotpLoginSecurityTests(TestCase):
         )
         self.assertEqual(replayed.status_code, 401)
 
+
+    def test_company_admin_role_also_requires_totp(self):
+        self.user.company_memberships.update(
+            role=CompanyMembership.Role.ADMIN, all_branches=True,
+        )
+        response = self._login()
+        self.assertTrue(response.json()["mfa_required"])
+        self.assertFalse(self.client.get("/api/auth/session/").json()["authenticated"])
+
+    def test_missing_mfa_encryption_key_fails_closed(self):
+        with override_settings(MFA_ENCRYPTION_KEY=""):
+            response = self._login()
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(self.client.get("/api/auth/session/").json()["authenticated"])
+
+    def test_mfa_challenge_does_not_preserve_another_users_session(self):
+        other = get_user_model().objects.create_user(
+            username="previous-session-user", password="strong-other-password",
+        )
+        self.client.force_login(other)
+        response = self._login()
+        self.assertTrue(response.json()["mfa_required"])
+        self.assertFalse(self.client.get("/api/auth/session/").json()["authenticated"])
+
     def test_viewer_does_not_require_totp(self):
         self.user.company_memberships.update(role=CompanyMembership.Role.VIEWER)
         response = self._login()
