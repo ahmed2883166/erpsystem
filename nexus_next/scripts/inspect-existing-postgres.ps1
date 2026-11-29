@@ -49,6 +49,10 @@ FROM pg_roles
 WHERE rolname = '$safeRole';
 "@
     $roleInfo = Invoke-ReadOnlyQuery $roleSql
+    $applicationPrivileges = @()
+    if ($roleInfo.Count -gt 0) {
+        $applicationPrivileges = Invoke-ReadOnlyQuery "SELECT has_database_privilege('$safeRole', current_database(), 'CONNECT'), has_database_privilege('$safeRole', current_database(), 'CREATE'), has_database_privilege('$safeRole', current_database(), 'TEMP');"
+    }
     $tableSql = @"
 SELECT n.nspname, count(c.oid)
 FROM pg_class c
@@ -67,7 +71,7 @@ ORDER BY n.nspname;
     [pscustomobject]@{
         Database = $parts[0]; Owner = $parts[1]; AllowsConnections = $parts[2]
         ConnectedAs = $parts[3]; PostgreSQLVersion = $parts[4]
-        CanConnect = $parts[5]; CanCreateObjects = $parts[6]; CanUseTempObjects = $parts[7]
+        AdminCanConnect = $parts[5]; AdminCanCreateObjects = $parts[6]; AdminCanUseTempObjects = $parts[7]
         CurrentConnections = $connectionInfo[0]
     } | Format-List
     Write-Host "APPLICATION ROLE" -ForegroundColor Cyan
@@ -78,6 +82,15 @@ ORDER BY n.nspname;
             Role = $role[0]; CanLogin = $role[1]; IsSuperuser = $role[2]
             CanCreateDatabases = $role[3]; CanCreateRoles = $role[4]
         } | Format-List
+        if ($applicationPrivileges.Count -eq 1) {
+            $privileges = $applicationPrivileges[0] -split '\\|', 3
+            Write-Host "APPLICATION DATABASE PRIVILEGES" -ForegroundColor Cyan
+            [pscustomobject]@{
+                CanConnect = $privileges[0]
+                CanCreateObjects = $privileges[1]
+                CanUseTempObjects = $privileges[2]
+            } | Format-List
+        }
     }
     Write-Host "USER TABLES BY SCHEMA" -ForegroundColor Cyan
     if ($tableInfo.Count -eq 0) { Write-Host "No user tables found." }
