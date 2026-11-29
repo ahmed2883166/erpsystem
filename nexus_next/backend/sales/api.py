@@ -694,6 +694,7 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
             raise ValidationError({"detail": "حدد الشركة والعميل لعرض كشف الحساب."}) from None
         if not can_access_company(request.user, company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة المحددة.")
+        company = Company.objects.only("country").get(pk=company_id)
 
         date_from_raw = request.query_params.get("date_from")
         date_to_raw = request.query_params.get("date_to")
@@ -1194,6 +1195,20 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
                 invoice_line__product_id=product_id,
             )
 
+        # Keep financial totals intact; isolate tax figures to this company's country.
+        tax_invoice_lines = invoice_lines.filter(
+            Q(tax_code__isnull=True)
+            | Q(tax_code__company_id=company_id, tax_code__country=company.country)
+        )
+        tax_return_lines = return_lines.filter(
+            Q(invoice_line__tax_code__isnull=True)
+            | Q(invoice_line__tax_code__company_id=company_id, invoice_line__tax_code__country=company.country)
+        )
+        tax_return_reversal_lines = return_reversal_lines.filter(
+            Q(invoice_line__tax_code__isnull=True)
+            | Q(invoice_line__tax_code__company_id=company_id, invoice_line__tax_code__country=company.country)
+        )
+
         def amount(value):
             return value if value is not None else Decimal("0")
 
@@ -1216,6 +1231,7 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
             )
             invoice_count = invoices.count()
             return_count = returns.count()
+        sales_totals["tax"] = tax_invoice_lines.aggregate(total=Sum("tax_amount"))["total"] or Decimal("0")
         return_totals_raw = return_lines.aggregate(
             net=Sum("net_amount"), tax=Sum("tax_amount"), total=Sum("total_amount"),
         )
@@ -1226,6 +1242,9 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
             key: amount(return_totals_raw[key]) - amount(return_reversal_totals[key])
             for key in ("net", "tax", "total")
         }
+        tax_return_amount = tax_return_lines.aggregate(total=Sum("tax_amount"))["total"]
+        tax_reversal_amount = tax_return_reversal_lines.aggregate(total=Sum("tax_amount"))["total"]
+        return_totals["tax"] = amount(tax_return_amount) - amount(tax_reversal_amount)
         def invoice_lines_with_allocated_cost():
             # Annotate the per-invoice share first, then aggregate the annotation.
             # This avoids passing a mutable expression directly into multiple aggregates.
