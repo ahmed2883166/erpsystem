@@ -1954,10 +1954,6 @@ class JournalEntryViewSet(AccountingViewSet):
                 source_type=JournalEntry.Source.OPENING,
                 entry_date__lte=date_from, branch_id__in=cash_flow_branch_ids,
             ).values_list("branch_id", flat=True).distinct())
-        opening_balance_filter = _branch_aware_opening_filter(
-            cash_flow_branch_ids, opening_snapshot_branch_ids, date_from,
-            opening_fiscal_year.start_date if opening_fiscal_year else date_from,
-        )
 
         closing_fiscal_year = FiscalYear.objects.filter(
             company_id=company_id, start_date__lte=date_to, end_date__gte=date_to
@@ -1970,10 +1966,6 @@ class JournalEntryViewSet(AccountingViewSet):
                 source_type=JournalEntry.Source.OPENING,
                 entry_date__lte=date_to, branch_id__in=cash_flow_branch_ids,
             ).values_list("branch_id", flat=True).distinct())
-        closing_balance_filter = _branch_aware_balance_filter(
-            cash_flow_branch_ids, closing_snapshot_branch_ids, date_to,
-            closing_fiscal_year.start_date if closing_fiscal_year else date_to,
-        )
         role_lines = JournalLine.objects.filter(
             account_id__in=role_account_ids,
             entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
