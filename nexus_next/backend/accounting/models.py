@@ -471,6 +471,7 @@ class AccountPeriodBalance(models.Model):
     source_type = models.CharField(max_length=16, choices=JournalEntry.Source.choices)
     debit_total = models.DecimalField(max_digits=24, decimal_places=4, default=0)
     credit_total = models.DecimalField(max_digits=24, decimal_places=4, default=0)
+    line_count = models.PositiveBigIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
