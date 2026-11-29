@@ -227,44 +227,44 @@ function VATReturnPanel({ companyId, country }: { companyId: number | null; coun
     standard: "قياسية", zero_rated: "صفرية", exempt: "معفاة", out_of_scope: "خارج النطاق",
     reverse_charge: "احتساب عكسي", legacy_unclassified: "نسبة قديمة غير مصنفة",
   };
-  const rows = report ? [
-    ...report.sales.by_code.map(row => [countryLabel, "مبيعات", row.tax_code || "بدون كود", categoryNames[row.category] || row.category, row.tax_rate, row.taxable_base, row.tax_amount, "—", row.gross_amount]),
-    ...report.purchases.by_code.map(row => [countryLabel, "مشتريات", row.tax_code || "بدون كود", categoryNames[row.category] || row.category, row.tax_rate, row.taxable_base, row.tax_amount, row.recoverable_tax_amount, row.gross_amount]),
+  const rows = currentReport ? [
+    ...currentReport.sales.by_code.map(row => [countryLabel, "مبيعات", row.tax_code || "بدون كود", categoryNames[row.category] || row.category, row.tax_rate, row.taxable_base, row.tax_amount, "—", row.gross_amount]),
+    ...currentReport.purchases.by_code.map(row => [countryLabel, "مشتريات", row.tax_code || "بدون كود", categoryNames[row.category] || row.category, row.tax_rate, row.taxable_base, row.tax_amount, row.recoverable_tax_amount, row.gross_amount]),
   ] : [];
   return <div className="asset-reports">
-    <div className="work-panel-head"><div><h2>{country === "SA" ? "تسوية ضريبة القيمة المضافة السعودية" : "تسوية ضريبة القيمة المضافة المصرية"}</h2><p>مراجعة المبيعات والمشتريات حسب أكواد الدولة وتصنيفها ونسبة السريان والفترة والفرع</p></div><div className="report-actions">
-      <button type="button" className="subtle-button" disabled={!report} onClick={() => report && downloadCsv(`vat-reconciliation-${country === "SA" ? "saudi" : "egypt"}-${report.date_from}-${report.date_to}.csv`, ["الدولة", "النوع", "كود الضريبة", "التصنيف", "النسبة %", "الوعاء", "قيمة الضريبة", "القابل للخصم", "الإجمالي"], rows)}>تصدير CSV (Excel)</button>
-      <button type="button" className="subtle-button" onClick={(event) => { const target = event.currentTarget.closest(".asset-reports"); if (target) { target.classList.add("print-active"); window.print(); target.classList.remove("print-active"); } }}>طباعة / PDF</button>
+    <div className="work-panel-head"><div><h2>{country === "SA" ? "تسوية ضريبة القيمة المضافة السعودية" : country === "EG" ? "تسوية ضريبة القيمة المضافة المصرية" : "اختر شركة لعرض الضرائب"}</h2><p>مراجعة المبيعات والمشتريات حسب أكواد الدولة وتصنيفها ونسبة السريان والفترة والفرع</p></div><div className="currentReport-actions">
+      <button type="button" className="subtle-button" disabled={!currentReport} onClick={() => currentReport && downloadCsv(`vat-reconciliation-${country === "SA" ? "saudi" : "egypt"}-${currentReport.date_from}-${currentReport.date_to}.csv`, ["الدولة", "النوع", "كود الضريبة", "التصنيف", "النسبة %", "الوعاء", "قيمة الضريبة", "القابل للخصم", "الإجمالي"], rows)}>تصدير CSV (Excel)</button>
+      <button type="button" className="subtle-button" disabled={!currentReport} onClick={(event) => { const target = event.currentTarget.closest(".asset-reports"); if (target) { target.classList.add("print-active"); window.print(); target.classList.remove("print-active"); } }}>طباعة / PDF</button>
       <button type="button" className="primary-button" disabled={busy || !companyId || !from || !to || from > to} onClick={() => void load()}>{busy ? "جارٍ الفحص…" : "تحديث التقرير"}</button>
     </div></div>
-    <div className="asset-report-filters">
+    <div className="asset-currentReport-filters">
       <label>من تاريخ<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
       <label>إلى تاريخ<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
       <label>الفرع<select value={branchId} onChange={e => setBranchId(e.target.value)}><option value="">كل الفروع المسموح بها</option>{branches.map(item => <option key={item.id} value={item.id}>{item.name_ar} ({item.code})</option>)}</select></label>
     </div>
     {error && <div className="error-banner">{error}</div>}
-    {report && <>
+    {currentReport && <>
       <div className="asset-cashflow-totals">
-        <span>وعاء المبيعات: {money(report.sales.taxable_base)} {report.currency}</span>
-        <span>ضريبة المخرجات: {money(report.output_tax)} {report.currency}</span>
-        <span>وعاء المشتريات: {money(report.purchases.taxable_base)} {report.currency}</span>
-        <span>ضريبة المدخلات القابلة للخصم: {money(report.input_tax)} {report.currency}</span>
-        <b>صافي الضريبة المستحقة: {money(report.net_tax_payable)} {report.currency}</b>
+        <span>وعاء المبيعات: {money(currentReport.sales.taxable_base)} {currentReport.currency}</span>
+        <span>ضريبة المخرجات: {money(currentReport.output_tax)} {currentReport.currency}</span>
+        <span>وعاء المشتريات: {money(currentReport.purchases.taxable_base)} {currentReport.currency}</span>
+        <span>ضريبة المدخلات القابلة للخصم: {money(currentReport.input_tax)} {currentReport.currency}</span>
+        <b>صافي الضريبة المستحقة: {money(currentReport.net_tax_payable)} {currentReport.currency}</b>
       </div>
       <div className="asset-cashflow-totals">
-        <span>المخرجات — الفواتير: {money(report.ledger_reconciliation.output_tax_from_invoices)} / الأستاذ: {money(report.ledger_reconciliation.output_tax_gl_net_credit)} {report.currency}</span>
-        <span>المدخلات القابلة للخصم — الفواتير: {money(report.ledger_reconciliation.recoverable_input_tax_from_invoices)} / الأستاذ: {money(report.ledger_reconciliation.input_tax_gl_net_debit)} {report.currency}</span>
-        <b>فرق صافي الضريبة: {money(report.ledger_reconciliation.net_tax_difference)} {report.currency}</b>
+        <span>المخرجات — الفواتير: {money(currentReport.ledger_reconciliation.output_tax_from_invoices)} / الأستاذ: {money(currentReport.ledger_reconciliation.output_tax_gl_net_credit)} {currentReport.currency}</span>
+        <span>المدخلات القابلة للخصم — الفواتير: {money(currentReport.ledger_reconciliation.recoverable_input_tax_from_invoices)} / الأستاذ: {money(currentReport.ledger_reconciliation.input_tax_gl_net_debit)} {currentReport.currency}</span>
+        <b>فرق صافي الضريبة: {money(currentReport.ledger_reconciliation.net_tax_difference)} {currentReport.currency}</b>
       </div>
-      {(!report.ledger_reconciliation.output_account_configured || !report.ledger_reconciliation.input_account_configured) && <div className="error-banner">اربط حساب ضريبة المخرجات وحساب ضريبة المدخلات من شاشة أدوار الحسابات قبل اعتماد التسوية.</div>}
-      {(Number(report.ledger_reconciliation.output_tax_difference) !== 0 || Number(report.ledger_reconciliation.input_tax_difference) !== 0) && <div className="error-banner">يوجد اختلاف بين ضريبة الفواتير وحركة حسابات الضريبة في دفتر الأستاذ؛ راجع القيود قبل تجهيز الإقرار.</div>}
-      {(Number(report.unclassified_tax.sales_amount) !== 0 || Number(report.unclassified_tax.purchase_amount) !== 0) && <div className="error-banner">توجد ضريبة على فواتير قديمة بلا كود ضريبي مصنف. ضريبة المشتريات غير المصنفة مستبعدة من المدخلات القابلة للخصم تلقائيًا. مبيعات غير مصنفة: {money(report.unclassified_tax.sales_amount)}، مشتريات غير مصنفة: {money(report.unclassified_tax.purchase_amount)}.</div>}
+      {(!currentReport.ledger_reconciliation.output_account_configured || !currentReport.ledger_reconciliation.input_account_configured) && <div className="error-banner">اربط حساب ضريبة المخرجات وحساب ضريبة المدخلات من شاشة أدوار الحسابات قبل اعتماد التسوية.</div>}
+      {(Number(currentReport.ledger_reconciliation.output_tax_difference) !== 0 || Number(currentReport.ledger_reconciliation.input_tax_difference) !== 0) && <div className="error-banner">يوجد اختلاف بين ضريبة الفواتير وحركة حسابات الضريبة في دفتر الأستاذ؛ راجع القيود قبل تجهيز الإقرار.</div>}
+      {(Number(currentReport.unclassified_tax.sales_amount) !== 0 || Number(currentReport.unclassified_tax.purchase_amount) !== 0) && <div className="error-banner">توجد ضريبة على فواتير قديمة بلا كود ضريبي مصنف. ضريبة المشتريات غير المصنفة مستبعدة من المدخلات القابلة للخصم تلقائيًا. مبيعات غير مصنفة: {money(currentReport.unclassified_tax.sales_amount)}، مشتريات غير مصنفة: {money(currentReport.unclassified_tax.purchase_amount)}.</div>}
       <div className="data-table-wrap"><table><thead><tr><th>الدولة</th><th>النوع</th><th>الكود</th><th>التصنيف</th><th>النسبة</th><th>الوعاء</th><th>الضريبة</th><th>القابل للخصم</th><th>الإجمالي</th></tr></thead><tbody>
-        {report.sales.by_code.map((row, index) => <tr key={`s-${row.tax_code_id ?? "legacy"}-${row.tax_rate}-${index}`}><td>{countryLabel}</td><td>مبيعات</td><td>{row.tax_code || "بدون كود"}</td><td>{categoryNames[row.category] || row.category}</td><td>{row.tax_rate}%</td><td>{money(row.taxable_base)}</td><td>{money(row.tax_amount)}</td><td>—</td><td>{money(row.gross_amount)}</td></tr>)}
-        {report.purchases.by_code.map((row, index) => <tr key={`p-${row.tax_code_id ?? "legacy"}-${row.tax_rate}-${index}`}><td>{countryLabel}</td><td>مشتريات</td><td>{row.tax_code || "بدون كود"}</td><td>{categoryNames[row.category] || row.category}</td><td>{row.tax_rate}%</td><td>{money(row.taxable_base)}</td><td>{money(row.tax_amount)}</td><td>{money(row.recoverable_tax_amount)}</td><td>{money(row.gross_amount)}</td></tr>)}
+        {currentReport.sales.by_code.map((row, index) => <tr key={`s-${row.tax_code_id ?? "legacy"}-${row.tax_rate}-${index}`}><td>{countryLabel}</td><td>مبيعات</td><td>{row.tax_code || "بدون كود"}</td><td>{categoryNames[row.category] || row.category}</td><td>{row.tax_rate}%</td><td>{money(row.taxable_base)}</td><td>{money(row.tax_amount)}</td><td>—</td><td>{money(row.gross_amount)}</td></tr>)}
+        {currentReport.purchases.by_code.map((row, index) => <tr key={`p-${row.tax_code_id ?? "legacy"}-${row.tax_rate}-${index}`}><td>{countryLabel}</td><td>مشتريات</td><td>{row.tax_code || "بدون كود"}</td><td>{categoryNames[row.category] || row.category}</td><td>{row.tax_rate}%</td><td>{money(row.taxable_base)}</td><td>{money(row.tax_amount)}</td><td>{money(row.recoverable_tax_amount)}</td><td>{money(row.gross_amount)}</td></tr>)}
         {!rows.length && <tr><td colSpan={9}>لا توجد فواتير ضريبية مرحلة في الفترة المحددة.</td></tr>}
       </tbody></table></div>
-      <p className="asset-report-note">{report.note}</p>
+      <p className="asset-currentReport-note">{currentReport.note}</p>
     </>}
   </div>;
 }
