@@ -207,6 +207,8 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         statutory_assignments = []
         for assignment in assignments:
             component = assignment.component
+            if component.method == component.Method.PROGRESSIVE_TAX and cycle.company.country == "SA":
+                raise ValidationError("لا توجد ضريبة دخل على رواتب الموظفين في السعودية؛ أوقف عنصر ضريبة الشرائح واستخدم قواعد GOSI فقط.")
             if component.method in (
                 component.Method.EMPLOYEE_INSURANCE,
                 component.Method.EMPLOYER_INSURANCE,
