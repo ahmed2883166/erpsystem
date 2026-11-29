@@ -232,12 +232,12 @@ function VATReturnPanel({ companyId, country }: { companyId: number | null; coun
     ...currentReport.purchases.by_code.map(row => [countryLabel, "مشتريات", row.tax_code || "بدون كود", categoryNames[row.category] || row.category, row.tax_rate, row.taxable_base, row.tax_amount, row.recoverable_tax_amount, row.gross_amount]),
   ] : [];
   return <div className="asset-reports">
-    <div className="work-panel-head"><div><h2>{country === "SA" ? "تسوية ضريبة القيمة المضافة السعودية" : country === "EG" ? "تسوية ضريبة القيمة المضافة المصرية" : "اختر شركة لعرض الضرائب"}</h2><p>مراجعة المبيعات والمشتريات حسب أكواد الدولة وتصنيفها ونسبة السريان والفترة والفرع</p></div><div className="currentReport-actions">
+    <div className="work-panel-head"><div><h2>{country === "SA" ? "تسوية ضريبة القيمة المضافة السعودية" : country === "EG" ? "تسوية ضريبة القيمة المضافة المصرية" : "اختر شركة لعرض الضرائب"}</h2><p>مراجعة المبيعات والمشتريات حسب أكواد الدولة وتصنيفها ونسبة السريان والفترة والفرع</p></div><div className="report-actions">
       <button type="button" className="subtle-button" disabled={!currentReport} onClick={() => currentReport && downloadCsv(`vat-reconciliation-${country === "SA" ? "saudi" : "egypt"}-${currentReport.date_from}-${currentReport.date_to}.csv`, ["الدولة", "النوع", "كود الضريبة", "التصنيف", "النسبة %", "الوعاء", "قيمة الضريبة", "القابل للخصم", "الإجمالي"], rows)}>تصدير CSV (Excel)</button>
       <button type="button" className="subtle-button" disabled={!currentReport} onClick={(event) => { const target = event.currentTarget.closest(".asset-reports"); if (target) { target.classList.add("print-active"); window.print(); target.classList.remove("print-active"); } }}>طباعة / PDF</button>
       <button type="button" className="primary-button" disabled={busy || !companyId || !from || !to || from > to} onClick={() => void load()}>{busy ? "جارٍ الفحص…" : "تحديث التقرير"}</button>
     </div></div>
-    <div className="asset-currentReport-filters">
+    <div className="asset-report-filters">
       <label>من تاريخ<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
       <label>إلى تاريخ<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
       <label>الفرع<select value={branchId} onChange={e => setBranchId(e.target.value)}><option value="">كل الفروع المسموح بها</option>{branches.map(item => <option key={item.id} value={item.id}>{item.name_ar} ({item.code})</option>)}</select></label>
