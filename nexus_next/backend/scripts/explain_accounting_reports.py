@@ -94,6 +94,12 @@ def main():
     date_query = f"company={company.pk}&date_from=2026-01-01&date_to=2026-12-31"
     targets = {
         "trial_balance": f"/api/accounting/journal-entries/trial-balance/?{date_query}",
+        "journal_list": (
+            f"/api/accounting/journal-entries/?company={company.pk}&page=1&page_size=50"
+        ),
+        "journal_summary": (
+            f"/api/accounting/journal-entries/summary/?company={company.pk}"
+        ),
         "general_ledger": (
             f"/api/accounting/journal-entries/general-ledger/?{date_query}"
             f"&account={account.pk}&page=1&page_size=50"
