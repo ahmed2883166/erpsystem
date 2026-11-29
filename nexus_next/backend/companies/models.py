@@ -181,6 +181,7 @@ class FiscalPeriod(models.Model):
         CLOSED = "closed", "مغلقة"
 
     fiscal_year = models.ForeignKey(FiscalYear, on_delete=models.PROTECT, related_name="periods")
+    branch = models.ForeignKey(Branch, null=True, blank=True, on_delete=models.PROTECT, related_name="fiscal_periods")
     name = models.CharField(max_length=40)
     start_date = models.DateField()
     end_date = models.DateField()
@@ -195,7 +196,8 @@ class FiscalPeriod(models.Model):
     class Meta:
         ordering = ("start_date", "id")
         constraints = [
-            models.UniqueConstraint(fields=("fiscal_year", "name"), name="uq_fiscal_period_year_name"),
+            models.UniqueConstraint(fields=("fiscal_year", "name"), condition=Q(branch__isnull=True), name="uq_fiscal_period_year_name"),
+            models.UniqueConstraint(fields=("fiscal_year", "branch", "name"), condition=Q(branch__isnull=False), name="uq_fiscal_period_branch_name"),
             models.CheckConstraint(condition=Q(end_date__gte=models.F("start_date")), name="ck_fiscal_period_dates"),
         ]
         indexes = [
@@ -210,8 +212,11 @@ class FiscalPeriod(models.Model):
         super().clean()
         if self.start_date < self.fiscal_year.start_date or self.end_date > self.fiscal_year.end_date:
             raise ValidationError("الفترة الشهرية يجب أن تقع بالكامل داخل حدود السنة المالية.")
+        if self.branch_id and self.branch.company_id != self.fiscal_year.company_id:
+            raise ValidationError({"branch": "الفرع يجب أن يتبع نفس الشركة للسنة المالية."})
         overlapping = type(self).objects.filter(
             fiscal_year_id=self.fiscal_year_id,
+            branch_id=self.branch_id,
             start_date__lte=self.end_date,
             end_date__gte=self.start_date,
         )
