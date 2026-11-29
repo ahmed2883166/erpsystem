@@ -31,8 +31,7 @@ $EnvFile = Join-Path $Backend ".env"
 $Python = Join-Path $Backend ".venv\Scripts\python.exe"
 $Waitress = Join-Path $Backend ".venv\Scripts\waitress-serve.exe"
 $ExampleEnvFile = Join-Path $Backend ".env.example"
-$CreatedEnvironmentFile = -not (Test-Path -LiteralPath $EnvFile)
-if ($CreatedEnvironmentFile) {
+if (-not (Test-Path -LiteralPath $EnvFile)) {
   if (-not (Test-Path -LiteralPath $ExampleEnvFile)) {
     throw "ملف backend/.env.example غير موجود؛ تعذر إنشاء إعدادات التشغيل."
   }
@@ -61,19 +60,9 @@ if ($SecretLineIndex -lt 0 -or $EnvLines[$SecretLineIndex] -eq "DJANGO_SECRET_KE
 }
 $EnvironmentText = Get-Content -LiteralPath $EnvFile -Raw
 $RequiredCryptoKeys = @("MFA_ENCRYPTION_KEY", "FIELD_ENCRYPTION_KEY", "FIELD_HASH_KEY")
-if ($CreatedEnvironmentFile) {
-  $GeneratedKeys = @(& py -3.12 -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()); print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()); print(secrets.token_urlsafe(48))")
-  if ($LASTEXITCODE -ne 0 -or $GeneratedKeys.Count -ne 3) { throw "تعذر إنشاء مفاتيح التشفير وHMAC." }
-  foreach ($Index in 0..2) {
-    $Key = $RequiredCryptoKeys[$Index]
-    $EnvironmentText = [regex]::Replace($EnvironmentText, "(?m)^" + [regex]::Escape($Key) + "=.*$", "$Key=$($GeneratedKeys[$Index])")
-  }
-  [System.IO.File]::WriteAllText($EnvFile, $EnvironmentText, [System.Text.UTF8Encoding]::new($false))
-} else {
-  foreach ($Key in $RequiredCryptoKeys) {
-    if ($EnvironmentText -notmatch ("(?m)^" + [regex]::Escape($Key) + "=[^\r\n]+$")) {
-      throw "المفتاح $Key غير موجود في backend/.env. لا تُنشئ مفتاحًا جديدًا لقاعدة بيانات موجودة؛ استعد المفتاح الأصلي أو اتبع إجراء استعادة موثق."
-    }
+foreach ($Key in $RequiredCryptoKeys) {
+  if ($EnvironmentText -notmatch ("(?m)^" + [regex]::Escape($Key) + "=[^\r\n]+$")) {
+    throw "المفتاح $Key غير موجود في backend/.env. استخدم معالج setup-admrail.ps1 للتثبيت الجديد أو أضف المفاتيح الأصلية يدويًا؛ لا تنشئ مفاتيح جديدة لقاعدة بيانات قائمة."
   }
 }
 $EnvironmentText = Get-Content -LiteralPath $EnvFile -Raw
