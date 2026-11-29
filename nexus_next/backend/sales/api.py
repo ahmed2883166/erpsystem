@@ -1212,6 +1212,11 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
         def amount(value):
             return value if value is not None else Decimal("0")
 
+        def money_amount(value):
+            # Keep monetary API values at the same four-decimal scale even when
+            # a filtered aggregate has no matching rows and PostgreSQL returns NULL.
+            return amount(value).quantize(Decimal("0.0001"))
+
         def cost_amount(value):
             # Monetary cost is stored and reported to four decimal places.
             return amount(value).quantize(Decimal("0.0001"))
@@ -1302,7 +1307,7 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
                 "quantity_returned": Decimal("0"),
                 "sales_net": amount(row["net"]),
                 "return_net": Decimal("0"),
-                "sales_tax": amount(row["tax"]),
+                "sales_tax": money_amount(row["tax"]),
                 "return_tax": Decimal("0"),
                 "sales_cost": cost_amount(row["cost"]),
                 "return_cost": Decimal("0"),
@@ -1409,8 +1414,8 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
                 "quantity_returned": str(row["quantity_returned"]),
                 "sales_net": str(row["sales_net"]),
                 "return_net": str(row["return_net"]),
-                "sales_tax": str(row["sales_tax"]),
-                "return_tax": str(row["return_tax"]),
+                "sales_tax": str(money_amount(row["sales_tax"])),
+                "return_tax": str(money_amount(row["return_tax"])),
             }
 
         return Response({
@@ -1425,10 +1430,10 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
                 "return_count": return_count,
                 "sales_net": str(sales_net),
                 "discount_total": str(amount(sales_totals["discount"])),
-                "sales_tax": str(amount(sales_totals["tax"])),
+                "sales_tax": str(money_amount(sales_totals["tax"])),
                 "sales_total": str(amount(sales_totals["total"])),
                 "return_net": str(returned_net),
-                "return_tax": str(amount(return_totals["tax"])),
+                "return_tax": str(money_amount(return_totals["tax"])),
                 "return_total": str(amount(return_totals["total"])),
                 "net_sales": str(net_sales),
                 "net_cost": str(net_cost),
