@@ -650,12 +650,25 @@ class FiscalYearViewSet(viewsets.ModelViewSet):
     def periods(self, request, pk=None):
         """عرض الفترات الشهرية للسنة المالية وحالات إقفالها."""
         fiscal_year = self.get_object()
-        rows = FiscalPeriod.objects.filter(fiscal_year=fiscal_year).select_related(
-            "closed_by", "reopened_by",
-        ).order_by("start_date", "id")
+        branch_id = request.query_params.get("branch")
+        rows = FiscalPeriod.objects.filter(fiscal_year=fiscal_year)
+        if branch_id:
+            try:
+                branch_id = int(branch_id)
+            except (TypeError, ValueError):
+                raise ValidationError({"branch": "معرّف الفرع غير صالح."}) from None
+            if not accessible_branches(request.user, fiscal_year.company_id).filter(pk=branch_id).exists():
+                from rest_framework.exceptions import PermissionDenied
+                raise PermissionDenied("لا تملك صلاحية الوصول إلى فترات هذا الفرع.")
+            rows = rows.filter(branch_id=branch_id)
+        else:
+            rows = rows.filter(branch__isnull=True)
+        rows = rows.select_related("branch", "closed_by", "reopened_by").order_by("start_date", "id")
         return Response([{
             "id": row.pk, "name": row.name, "start_date": row.start_date,
             "end_date": row.end_date, "status": row.status,
+            "branch": row.branch_id, "branch_code": row.branch.code if row.branch_id else None,
+            "branch_name": row.branch.name_ar if row.branch_id else None,
             "closed_at": row.closed_at, "closed_by": row.closed_by_id,
             "reopened_at": row.reopened_at, "reopened_by": row.reopened_by_id,
             "reopen_reason": row.reopen_reason,
@@ -673,6 +686,15 @@ class FiscalYearViewSet(viewsets.ModelViewSet):
         fiscal_year = FiscalYear.objects.select_for_update().get(pk=fiscal_year.pk)
         if fiscal_year.status != FiscalYear.Status.OPEN:
             raise ValidationError("لا يمكن إنشاء فترات شهرية داخل سنة مالية مغلقة.")
+        branch_id = request.data.get("branch")
+        branch = None
+        if branch_id not in (None, ""):
+            try:
+                branch = Branch.objects.get(
+                    pk=int(branch_id), company_id=fiscal_year.company_id, is_active=True,
+                )
+            except (Branch.DoesNotExist, TypeError, ValueError):
+                raise ValidationError({"branch": "اختر فرعًا نشطًا تابعًا للشركة."}) from None
         cursor = fiscal_year.start_date
         created = 0
         while cursor <= fiscal_year.end_date:
@@ -680,15 +702,19 @@ class FiscalYearViewSet(viewsets.ModelViewSet):
             period_end = min(month_end, fiscal_year.end_date)
             period_name = f"{cursor.year:04d}-{cursor.month:02d}"
             _, was_created = FiscalPeriod.objects.get_or_create(
-                fiscal_year=fiscal_year, name=period_name,
+                fiscal_year=fiscal_year, branch=branch, name=period_name,
                 defaults={"start_date": cursor, "end_date": period_end},
             )
             created += int(was_created)
             cursor = period_end + timedelta(days=1)
+        period_rows = FiscalPeriod.objects.filter(fiscal_year=fiscal_year, branch=branch)
         return Response({
-            "detail": "تم تجهيز الفترات الشهرية دون تكرار الفترات الموجودة.",
+            "detail": (
+                f"تم تجهيز الفترات الشهرية لفرع {branch.name_ar} دون تكرار الفترات الموجودة."
+                if branch else "تم تجهيز الفترات الشهرية العامة لكل الفروع دون تكرار الفترات الموجودة."
+            ),
             "created": created,
-            "periods": FiscalPeriod.objects.filter(fiscal_year=fiscal_year).count(),
+            "periods": period_rows.count(),
         }, status=201 if created else 200)
 
     @action(detail=True, methods=("post",), url_path="close-period")
@@ -713,10 +739,13 @@ class FiscalYearViewSet(viewsets.ModelViewSet):
             raise ValidationError({"period_id": "الفترة الشهرية غير موجودة ضمن السنة المالية."}) from None
         if period.status == FiscalPeriod.Status.CLOSED:
             raise ValidationError("الفترة الشهرية مغلقة بالفعل.")
-        drafts = JournalEntry.objects.filter(
+        drafts_query = JournalEntry.objects.filter(
             fiscal_year=fiscal_year, status=JournalEntry.Status.DRAFT,
             entry_date__range=(period.start_date, period.end_date),
-        ).count()
+        )
+        if period.branch_id:
+            drafts_query = drafts_query.filter(branch_id=period.branch_id)
+        drafts = drafts_query.count()
         if drafts:
             raise ValidationError({
                 "detail": "لا يمكن إقفال الفترة مع وجود قيود يومية مسودة.",
@@ -728,10 +757,11 @@ class FiscalYearViewSet(viewsets.ModelViewSet):
         period.save(update_fields=("status", "closed_at", "closed_by"))
         from audit.models import AuditEvent
         AuditEvent.objects.create(
-            actor=request.user, company_id=fiscal_year.company_id,
+            actor=request.user, company_id=fiscal_year.company_id, branch_id=period.branch_id,
             action=AuditEvent.Action.ACTION, resource="companies.fiscal_period.closed",
             object_id=str(period.pk), http_method="POST", status_code=200, succeeded=True,
             metadata={"fiscal_year_id": fiscal_year.pk, "name": period.name,
+                      "branch_id": period.branch_id,
                       "start_date": period.start_date.isoformat(), "end_date": period.end_date.isoformat()},
         )
         return Response({"detail": f"تم إقفال الفترة {period.name}.", "period_id": period.pk})
@@ -767,9 +797,10 @@ class FiscalYearViewSet(viewsets.ModelViewSet):
         period.save(update_fields=("status", "reopened_at", "reopened_by", "reopen_reason"))
         from audit.models import AuditEvent
         AuditEvent.objects.create(
-            actor=request.user, company_id=fiscal_year.company_id,
+            actor=request.user, company_id=fiscal_year.company_id, branch_id=period.branch_id,
             action=AuditEvent.Action.ACTION, resource="companies.fiscal_period.reopened",
             object_id=str(period.pk), http_method="POST", status_code=200, succeeded=True,
-            metadata={"fiscal_year_id": fiscal_year.pk, "name": period.name, "reason": reason},
+            metadata={"fiscal_year_id": fiscal_year.pk, "name": period.name,
+                      "branch_id": period.branch_id, "reason": reason},
         )
         return Response({"detail": f"تمت إعادة فتح الفترة {period.name} مع تسجيل السبب.", "period_id": period.pk})
