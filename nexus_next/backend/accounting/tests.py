@@ -2229,6 +2229,43 @@ class TaxCodeConfigurationApiTests(TestCase):
         self.assertEqual([row["code"] for row in saudi_codes.data], ["VAT-SA-STD"])
         self.assertEqual(egyptian_codes.data, [])
 
+    def test_country_tax_presets_use_egyptian_and_saudi_standard_rates(self):
+        egypt = self.client.post(
+            "/api/accounting/tax-codes/initialize-country-presets/",
+            {"company": self.company.pk}, format="json",
+        )
+        self.assertEqual(egypt.status_code, 200, egypt.data)
+        self.assertEqual(egypt.data["country"], "EG")
+        egypt_standard = TaxCode.objects.get(company=self.company, code="VAT-STD")
+        self.assertEqual(egypt_standard.rate, Decimal("14"))
+        self.assertEqual(egypt_standard.effective_from, date(2017, 7, 1))
+
+        saudi = Company.objects.create(
+            code="TAX-PRESET-SA", name_ar="شركة إعدادات سعودية", country="SA",
+            activity="commercial", base_currency=self.sar,
+        )
+        Branch.objects.create(company=saudi, code="HQ-SA", name_ar="الرئيسي")
+        CompanyMembership.objects.create(
+            user=self.admin, company=saudi, role="admin", all_branches=True,
+        )
+        saudi_response = self.client.post(
+            "/api/accounting/tax-codes/initialize-country-presets/",
+            {"company": saudi.pk}, format="json",
+        )
+        self.assertEqual(saudi_response.status_code, 200, saudi_response.data)
+        self.assertEqual(saudi_response.data["country"], "SA")
+        saudi_standard = TaxCode.objects.get(company=saudi, code="VAT-STD")
+        self.assertEqual(saudi_standard.rate, Decimal("15"))
+        self.assertEqual(saudi_standard.effective_from, date(2020, 7, 1))
+
+        repeated = self.client.post(
+            "/api/accounting/tax-codes/initialize-country-presets/",
+            {"company": saudi.pk}, format="json",
+        )
+        self.assertEqual(repeated.status_code, 200, repeated.data)
+        self.assertEqual(len(repeated.data["created"]), 0)
+        self.assertEqual(len(repeated.data["existing"]), 4)
+
     def test_tax_code_rate_change_creates_a_new_effective_version(self):
         base = {
             "company": self.company.pk, "country": "EG", "code": "VAT-VERSIONED",
