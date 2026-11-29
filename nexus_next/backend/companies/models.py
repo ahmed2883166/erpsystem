@@ -201,7 +201,7 @@ class FiscalPeriod(models.Model):
             models.CheckConstraint(condition=Q(end_date__gte=models.F("start_date")), name="ck_fiscal_period_dates"),
         ]
         indexes = [
-            models.Index(fields=("fiscal_year", "status", "start_date"), name="fiscal_period_status_idx"),
+            models.Index(fields=("fiscal_year", "branch", "status", "start_date"), name="fiscal_period_status_idx"),
         ]
 
     @property
