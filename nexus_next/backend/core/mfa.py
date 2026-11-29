@@ -12,7 +12,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured
 
-from companies.models import CompanyMembership
+from companies.models import CompanyMembership, PlatformOwner
 
 _SESSION_USER = "mfa_pending_user_id"
 _SESSION_BACKEND = "mfa_pending_backend"
@@ -26,6 +26,7 @@ _MAX_ATTEMPTS = 5
 def requires_mfa(user):
     return bool(
         user.is_staff or user.is_superuser
+        or PlatformOwner.objects.filter(user=user, is_active=True).exists()
         or CompanyMembership.objects.filter(
             user=user, is_active=True, company__is_active=True,
             role__in=(CompanyMembership.Role.ADMIN, CompanyMembership.Role.ACCOUNTANT),
@@ -83,7 +84,7 @@ def _clear_challenge(session):
 
 def begin_mfa_challenge(request, user):
     _fernet()
-    request.session.cycle_key()
+    request.session.flush()
     enrollment = not user.totp_enabled
     if enrollment and not user.totp_pending_secret_encrypted:
         user.totp_pending_secret_encrypted = encrypt_totp_secret(_new_secret())
@@ -134,7 +135,6 @@ def complete_mfa_challenge(request, token):
         raise ValueError("رمز التحقق غير صحيح أو سبق استخدامه.")
     # Conditional UPDATE makes replay prevention atomic even when two requests
     # submit the same valid time-step concurrently.
-    from django.contrib.auth import get_user_model
     updates = {"totp_last_counter": counter}
     if enrollment:
         updates.update({
