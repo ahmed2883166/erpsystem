@@ -274,6 +274,16 @@ class TaxCodeSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"rate": "هذه الفئة يجب أن تكون بنسبة صفر."})
         if category == TaxCode.Category.STANDARD and rate <= 0:
             raise serializers.ValidationError({"rate": "أدخل نسبة موجبة للفئة القياسية."})
+        if self.instance and "effective_to" in attrs and attrs["effective_to"] != self.instance.effective_to:
+            new_end = attrs["effective_to"]
+            used = self.instance.sales_invoice_lines.exists() or self.instance.purchase_invoice_lines.exists()
+            if used:
+                if new_end is None or (self.instance.effective_to and new_end > self.instance.effective_to):
+                    raise serializers.ValidationError({"effective_to": "يمكن إغلاق فترة الكود أو تقصيرها فقط؛ لا يمكن إعادة فتحها أو تمديدها."})
+                future_sales = self.instance.sales_invoice_lines.filter(invoice__invoice_date__gt=new_end).exists()
+                future_purchases = self.instance.purchase_invoice_lines.filter(invoice__invoice_date__gt=new_end).exists()
+                if future_sales or future_purchases:
+                    raise serializers.ValidationError({"effective_to": "توجد فواتير بعد تاريخ الإغلاق المقترح؛ يلزم إجراء تسوية ضريبية معتمد."})
         code = attrs.get("code", getattr(self.instance, "code", None))
         if company and code and effective_from:
             overlapping = TaxCode.objects.filter(company=company, code=code)
