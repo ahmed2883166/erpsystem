@@ -45,6 +45,18 @@ def _accounting_report_profile():
     return work_mem, int(parallel_workers)
 
 
+def _accounting_report_statement_timeout_ms():
+    """Return an optional bounded timeout for report transactions only."""
+    raw_value = os.environ.get("ADMRAIL_REPORT_STATEMENT_TIMEOUT_MS", "0")
+    try:
+        timeout_ms = int(raw_value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("ADMRAIL_REPORT_STATEMENT_TIMEOUT_MS must be an integer.") from exc
+    if timeout_ms != 0 and not 1000 <= timeout_ms <= 300000:
+        raise ValueError("ADMRAIL_REPORT_STATEMENT_TIMEOUT_MS must be 0 or between 1000 and 300000.")
+    return timeout_ms
+
+
 @contextmanager
 def _accounting_report_work_mem():
     """Give large PostgreSQL report aggregates a bounded memory budget per request."""
@@ -59,6 +71,13 @@ def _accounting_report_work_mem():
             cursor.execute(f"SET LOCAL work_mem = '{work_mem}'")
             cursor.execute(f"SET LOCAL max_parallel_workers_per_gather = {parallel_workers}")
             cursor.execute("SET LOCAL jit = off")
+            statement_timeout_ms = _accounting_report_statement_timeout_ms()
+            if statement_timeout_ms:
+                # set_config(..., true) is transaction-local and cannot leak through the pool.
+                cursor.execute(
+                    "SELECT set_config('statement_timeout', %s, true)",
+                    [f"{statement_timeout_ms}ms"],
+                )
         yield
 
 
