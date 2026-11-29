@@ -574,7 +574,10 @@ def _aggregate_trial_balance_period_totals(
             }
         return result
 
-    first_rollup_month = next_month(start)
+    # A month beginning on day 1 is a complete rollup month, not a left boundary.
+    # Previously we always skipped the start month, forcing a full JournalLine scan
+    # for January even when the report covered the entire month (or fiscal year).
+    first_rollup_month = start.replace(day=1) if start.day == 1 else next_month(start)
     end_is_month_end = end.day == monthrange(end.year, end.month)[1]
     last_rollup_month = end.replace(day=1) if end_is_month_end else (
         end.replace(day=1) - timedelta(days=1)
