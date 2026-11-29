@@ -1,6 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.db.models.functions import TruncMonth
 
 from accounting.models import AccountPeriodBalance, AccountPeriodBalanceBuildState, JournalEntry, JournalLine
@@ -49,7 +49,7 @@ class Command(BaseCommand):
                     "entry__company_id", "entry__branch_id", "account_id",
                     "period_start", "entry__source_type",
                 )
-                .annotate(debit_total=Sum("debit"), credit_total=Sum("credit"))
+                .annotate(debit_total=Sum("debit"), credit_total=Sum("credit"), line_count=Count("pk"))
                 .iterator(chunk_size=1000)
             )
             batch = []
@@ -63,6 +63,7 @@ class Command(BaseCommand):
                     source_type=row["entry__source_type"],
                     debit_total=row["debit_total"] or 0,
                     credit_total=row["credit_total"] or 0,
+                    line_count=row["line_count"],
                 ))
                 if len(batch) >= 1000:
                     AccountPeriodBalance.objects.bulk_create(batch, batch_size=1000)
