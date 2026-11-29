@@ -106,12 +106,23 @@ function TaxCodeSettingsPanel({ companyId, country }: { companyId: number | null
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const loadSequence = useRef(0);
   const load = async () => {
+    const requestId = ++loadSequence.current;
     if (!companyId || !country) { setItems([]); return; }
-    try { setItems((await api.taxCodes(companyId)).filter(item => item.country === country)); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل أكواد الضرائب."); }
+    try {
+      const nextItems = await api.taxCodes(companyId);
+      if (requestId === loadSequence.current) setItems(nextItems.filter(item => item.country === country));
+    } catch (reason) {
+      if (requestId === loadSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل أكواد الضرائب.");
+    }
   };
-  useEffect(() => { setItems([]); setError(""); setNotice(""); void load(); }, [companyId, country]);
+  useEffect(() => {
+    loadSequence.current += 1;
+    setItems([]); setError(""); setNotice("");
+    void load();
+    return () => { loadSequence.current += 1; };
+  }, [companyId, country]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!companyId || !country) return;
@@ -137,7 +148,7 @@ function TaxCodeSettingsPanel({ companyId, country }: { companyId: number | null
     finally { setBusy(false); }
   };
   const initializePresets = async () => {
-    if (!companyId) return;
+    if (!companyId || !country) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const result = await api.initializeTaxPresets(companyId);
@@ -150,7 +161,7 @@ function TaxCodeSettingsPanel({ companyId, country }: { companyId: number | null
     standard: "قياسية", zero_rated: "صفرية", exempt: "معفاة", out_of_scope: "خارج النطاق", reverse_charge: "احتساب عكسي",
   };
   return <section className="work-panel">
-    <div className="work-panel-head"><div><h2>{country === "SA" ? "ضريبة القيمة المضافة السعودية" : "ضريبة القيمة المضافة المصرية"}</h2><p>{country === "SA" ? "إعداد أكواد VAT ومتطلبات الإقرار وفق قواعد هيئة الزكاة والضريبة والجمارك" : "إعداد أكواد VAT ومتطلبات الإقرار وفق قواعد مصلحة الضرائب المصرية"} مع الاحتفاظ بكل إصدار حسب تاريخ سريانه</p></div><div className="report-actions"><span className="coming-soon">{country === "SA" ? "السعودية" : country === "EG" ? "مصر" : "اختر شركة"}</span><button type="button" className="subtle-button" disabled={!companyId || busy} onClick={() => void initializePresets()}>{busy ? "جارٍ التجهيز…" : "تهيئة أكواد البداية"}</button></div></div>
+    <div className="work-panel-head"><div><h2>{country === "SA" ? "ضريبة القيمة المضافة السعودية" : country === "EG" ? "ضريبة القيمة المضافة المصرية" : "اختر شركة لعرض الضرائب"}</h2><p>{country === "SA" ? "إعداد أكواد VAT ومتطلبات الإقرار وفق قواعد هيئة الزكاة والضريبة والجمارك" : country === "EG" ? "إعداد أكواد VAT ومتطلبات الإقرار وفق قواعد مصلحة الضرائب المصرية" : "حدد شركة لعرض إعدادات الضرائب الخاصة بدولتها"} مع الاحتفاظ بكل إصدار حسب تاريخ سريانه</p></div><div className="report-actions"><span className="coming-soon">{country === "SA" ? "السعودية" : country === "EG" ? "مصر" : "اختر شركة"}</span><button type="button" className="subtle-button" disabled={!companyId || busy} onClick={() => void initializePresets()}>{busy ? "جارٍ التجهيز…" : "تهيئة أكواد البداية"}</button></div></div>
     {!companyId && <div className="empty-state">اختر الشركة أولًا لإدارة أكواد الضرائب.</div>}
     {companyId && <>
       <form className="journal-form" onSubmit={submit}>
