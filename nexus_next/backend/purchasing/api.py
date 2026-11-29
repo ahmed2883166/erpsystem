@@ -294,6 +294,7 @@ class PurchaseOrderViewSet(PurchaseBaseViewSet):
             raise ValidationError({"company": "حدد الشركة لعرض تقرير المطابقة."}) from None
         if not can_access_company(request.user, company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة المحددة.")
+        company = Company.objects.only("country").get(pk=company_id)
         orders = self.get_queryset().filter(company_id=company_id).select_related(
             "supplier", "warehouse", "warehouse__branch",
         ).prefetch_related("lines__product", "lines__receipt_links__receipt_line__movement__purchase_receipt")
