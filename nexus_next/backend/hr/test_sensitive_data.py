@@ -1,0 +1,95 @@
+from types import SimpleNamespace
+
+from cryptography.fernet import Fernet
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.db import connection
+from django.test import TestCase, override_settings
+
+from companies.models import Branch, Company, Currency
+from hr.models import Employee
+from hr.security import sensitive_value_hash
+from hr.serializers import EmployeeSerializer
+
+
+class EmployeeSensitiveDataTests(TestCase):
+    def setUp(self):
+        self.encryption_key = Fernet.generate_key().decode("ascii")
+        self.settings_override = override_settings(
+            FIELD_ENCRYPTION_KEY=self.encryption_key,
+            FIELD_HASH_KEY="test-only-hmac-key-with-enough-entropy",
+        )
+        self.settings_override.enable()
+        self.addCleanup(self.settings_override.disable)
+
+        currency = Currency.objects.get_or_create(
+            code="EGP", defaults={"name_ar": "جنيه مصري"}
+        )[0]
+        company = Company.objects.create(
+            code="SENSITIVE-TEST", name_ar="شركة اختبار حماية البيانات",
+            country="EG", activity="commercial", base_currency=currency,
+        )
+        branch = Branch.objects.create(
+            company=company, code="HQ", name_ar="المركز الرئيسي", is_head_office=True,
+        )
+        User = get_user_model()
+        self.employee_user = User.objects.create_user(
+            username="sensitive_employee", password="test-password",
+        )
+        self.manager_user = User.objects.create_user(
+            username="sensitive_manager", password="test-password",
+        )
+        self.employee = Employee.objects.create(
+            company=company, branch=branch, user=self.employee_user,
+            code="SENSITIVE-001", full_name_ar="موظف اختبار",
+            hire_date="2026-01-01", currency=currency,
+            national_id="29001011234567",
+            insurance_number="INS-123456",
+            bank_account="EG123456789",
+        )
+
+    def test_sensitive_values_are_ciphertext_in_database_and_plaintext_in_model(self):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT national_id, insurance_number, bank_account FROM hr_employee WHERE id = %s",
+                [self.employee.pk],
+            )
+            stored = cursor.fetchone()
+
+        self.assertTrue(all(value.startswith("enc:v1:") for value in stored))
+        self.assertNotIn("29001011234567", stored[0])
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.national_id, "29001011234567")
+        self.assertEqual(self.employee.insurance_number, "INS-123456")
+        self.assertEqual(self.employee.bank_account, "EG123456789")
+        self.assertEqual(self.employee.national_id_hash, sensitive_value_hash("29001011234567"))
+        self.assertEqual(self.employee.insurance_number_hash, sensitive_value_hash("INS-123456"))
+        self.assertEqual(self.employee.bank_account_hash, sensitive_value_hash("EG123456789"))
+
+    def test_sensitive_values_hidden_from_users_without_permission(self):
+        data = EmployeeSerializer(
+            self.employee, context={"request": SimpleNamespace(user=self.manager_user)}
+        ).data
+        self.assertEqual(data["national_id"], "")
+        self.assertEqual(data["insurance_number"], "")
+        self.assertEqual(data["bank_account"], "")
+
+    def test_employee_can_view_own_sensitive_values(self):
+        data = EmployeeSerializer(
+            self.employee, context={"request": SimpleNamespace(user=self.employee_user)}
+        ).data
+        self.assertEqual(data["national_id"], "29001011234567")
+        self.assertEqual(data["insurance_number"], "INS-123456")
+        self.assertEqual(data["bank_account"], "EG123456789")
+
+    def test_explicit_sensitive_data_permission_allows_manager_to_view(self):
+        permission = Permission.objects.get(
+            content_type__app_label="hr", codename="view_sensitive_employee_data",
+        )
+        self.manager_user.user_permissions.add(permission)
+        data = EmployeeSerializer(
+            self.employee, context={"request": SimpleNamespace(user=self.manager_user)}
+        ).data
+        self.assertEqual(data["national_id"], "29001011234567")
+        self.assertEqual(data["insurance_number"], "INS-123456")
+        self.assertEqual(data["bank_account"], "EG123456789")
