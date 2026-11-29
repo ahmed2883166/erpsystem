@@ -3,6 +3,7 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 
+
 class User(AbstractUser):
     """يمثل مستخدم النظام؛ وتُدار الصلاحيات عبر مجموعات Django وأذوناتها."""
     display_name = models.CharField(max_length=160, blank=True)
@@ -16,6 +17,8 @@ class User(AbstractUser):
     totp_pending_secret_encrypted = models.CharField(max_length=512, blank=True)
     totp_enabled = models.BooleanField(default=False)
     totp_last_counter = models.BigIntegerField(default=-1)
+    # Password-hashed, single-use recovery codes. Plaintext is shown only once.
+    totp_recovery_codes = models.JSONField(default=list, blank=True)
 
     class Meta:
         verbose_name = "مستخدم"
