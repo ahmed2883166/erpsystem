@@ -65,7 +65,7 @@ def _new_secret():
 
 def _new_recovery_codes():
     """Return one-time plaintext codes and their non-reversible password hashes."""
-    codes = [secrets.token_hex(5).upper() for _ in range(_RECOVERY_CODE_COUNT)]
+    codes = [secrets.token_hex(10).upper() for _ in range(_RECOVERY_CODE_COUNT)]
     return codes, [make_password(code) for code in codes]
 
 
