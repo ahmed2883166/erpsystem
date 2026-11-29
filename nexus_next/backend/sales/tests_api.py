@@ -673,6 +673,22 @@ class SalesWorkflowTests(APITestCase):
         self.assertEqual(combined_period["sales"]["taxable_base"], "200.0000")
 
 
+    def test_sales_invoice_rejects_tax_code_from_another_country(self):
+        delivery_id, delivery_line_id = self._create_delivery("FOREIGN-TAX-DEL")
+        foreign_tax_code = TaxCode.objects.create(
+            company=self.company, country="SA", code="SA-FOREIGN-INVOICE",
+            name_ar="كود سعودي", category=TaxCode.Category.STANDARD,
+            rate=Decimal("15"), effective_from=date(2020, 7, 1),
+        )
+        response = self.client.post("/api/sales-documents/invoices/", {
+            "company": self.company.pk, "customer": self.customer.pk,
+            "delivery": delivery_id, "invoice_number": "FOREIGN-TAX-INV",
+            "invoice_date": "2026-03-10",
+            "lines": [{"delivery_line": delivery_line_id, "unit_price": "100",
+                       "tax_rate": "15", "tax_code": foreign_tax_code.pk}],
+        }, format="json")
+        self.assertEqual(response.status_code, 400, response.data)
+
     def test_sales_invoice_uses_configured_tax_code_rate_and_validity(self):
         delivery_id, line_id = self._create_delivery("DEL-TAX-1")
         code = TaxCode.objects.create(
