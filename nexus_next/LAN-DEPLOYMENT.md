@@ -28,6 +28,7 @@
    - `DJANGO_HTTPS_TERMINATED_BY_PROXY=True`
    - `DJANGO_ENV=production` و`DJANGO_DEBUG=False`
    - كلمة مرور PostgreSQL قوية ومفتاح Django عشوائي طويل.
+   - المفاتيح المستقلة `MFA_ENCRYPTION_KEY` و`FIELD_ENCRYPTION_KEY` و`FIELD_HASH_KEY`؛ ينشئها معالج التثبيت تلقائيًا للتثبيت الجديد. عند إعداد `.env` يدويًا، أنشئ مفتاحي Fernet بـ `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`، وأنشئ مفتاح HMAC بـ `python -c "import secrets; print(secrets.token_urlsafe(48))"`. لا تغيّر هذه المفاتيح بعد بدء الاستخدام ولا تفقد نسختها الاحتياطية.
 6. تأكد أن ملف تعريف الشبكة في Windows هو Private، وليس Public.
 
 ## تشغيل الإنتاج على الشبكة
