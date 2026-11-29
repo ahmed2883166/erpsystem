@@ -95,7 +95,7 @@ class FiscalYearJournalSafetyTests(APITestCase):
             index.fields,
             ["company", "branch", "-entry_date", "-entry_number"],
         )
-        self.assertEqual(index.include, ["status"])
+        self.assertEqual(tuple(index.include), ("status",))
 
     def test_journal_list_and_summary_resolve_access_scopes_before_counting(self):
         JournalEntry.objects.bulk_create([
