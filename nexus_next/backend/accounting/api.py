@@ -1059,11 +1059,21 @@ class JournalEntryViewSet(AccountingViewSet):
     ordering_fields = ("entry_date", "entry_number", "created_at")
 
     def get_queryset(self):
-        """تجهيز مجموعة السجلات المعروضة مع تطبيق نطاق الشركة والفرع وصلاحيات المستخدم."""
-        qs = super().get_queryset()
+        """تجهيز مجموعة السجلات مع حسم نطاق الصلاحيات إلى قوائم معرفات صغيرة قبل استعلام القيود."""
+        qs = self.queryset
         if self.request.user.is_superuser and not is_platform_owner(self.request.user):
             return qs
-        return qs.filter(branch__in=accessible_branches(self.request.user))
+        # Keep membership/branch authorization in the same request, but avoid
+        # embedding multi-join DISTINCT subqueries in every journal query.
+        # PostgreSQL otherwise chooses a full scan of the million-row journal
+        # table for COUNT/summary despite the company/branch covering index.
+        company_ids = tuple(
+            accessible_companies(self.request.user).values_list("pk", flat=True)
+        )
+        branch_ids = tuple(
+            accessible_branches(self.request.user).values_list("pk", flat=True)
+        )
+        return qs.filter(company_id__in=company_ids, branch_id__in=branch_ids)
 
     @decorators.action(detail=False, methods=("get",), url_path="summary")
     def summary(self, request):
