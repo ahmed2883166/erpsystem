@@ -47,6 +47,13 @@ class EmployeeSensitiveDataTests(TestCase):
             insurance_number="INS-123456",
             bank_account="EG123456789",
         )
+        self.manager_profile = Employee.objects.create(
+            company=company, branch=branch, user=self.manager_user,
+            code="SENSITIVE-MANAGER", full_name_ar="المدير المباشر",
+            hire_date="2020-01-01", currency=currency,
+        )
+        self.employee.manager = self.manager_profile
+        self.employee.save(update_fields=("manager", "national_id_hash", "insurance_number_hash", "bank_account_hash", "updated_at"))
 
     def test_sensitive_values_are_ciphertext_in_database_and_plaintext_in_model(self):
         with connection.cursor() as cursor:
@@ -77,6 +84,14 @@ class EmployeeSensitiveDataTests(TestCase):
     def test_employee_can_view_own_sensitive_values(self):
         data = EmployeeSerializer(
             self.employee, context={"request": SimpleNamespace(user=self.employee_user)}
+        ).data
+        self.assertEqual(data["national_id"], "29001011234567")
+        self.assertEqual(data["insurance_number"], "INS-123456")
+        self.assertEqual(data["bank_account"], "EG123456789")
+
+    def test_assigned_line_manager_can_view_direct_report_sensitive_values(self):
+        data = EmployeeSerializer(
+            self.employee, context={"request": SimpleNamespace(user=self.manager_user)}
         ).data
         self.assertEqual(data["national_id"], "29001011234567")
         self.assertEqual(data["insurance_number"], "INS-123456")
