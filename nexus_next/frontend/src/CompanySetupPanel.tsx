@@ -337,7 +337,7 @@ const createYear = async (event: FormEvent) => {
       <fieldset className="form-wide activity-selection"><legend>الأنشطة المفعّلة للشركة</legend><p className="asset-report-note">يمكن للشركة ممارسة أكثر من نشاط في نفس الوقت. اختر كل الأنشطة المطلوبة، وحدد النشاط الأساسي من القائمة السابقة.</p><div className="activity-checkbox-grid">{Object.entries(activityLabels).map(([key, label]) => <label key={key}><input type="checkbox" checked={enabledActivities.includes(key as NonNullable<Company["activity"]>)} onChange={e => toggleEnabledActivity(key as NonNullable<Company["activity"]>, e.target.checked)} />{label}</label>)}</div></fieldset>
       <label>العملة الأساسية<select required value={currencyId} onChange={e => setCurrencyId(e.target.value)} disabled={currencyLoading || !currencies.length}><option value="">{currencyLoading ? "جارٍ تحميل العملات…" : "اختر العملة"}</option>{currencies.map(item => <option key={item.id} value={item.id}>{item.code} · {item.name_ar}</option>)}</select></label>
       {currencyError && <div className="asset-report-note form-wide" role="alert">{currencyError} <button type="button" className="text-action-button" onClick={() => void loadCurrencies()} disabled={currencyLoading}>إعادة تحميل العملات</button></div>}
-      <label>رقم التسجيل الضريبي<input maxLength={80} value={taxNumber} onChange={e => setTaxNumber(e.target.value)} /></label>
+      <label>{country === "SA" ? "رقم تسجيل ضريبة القيمة المضافة" : "رقم التسجيل الضريبي"}<input maxLength={80} value={taxNumber} onChange={e => setTaxNumber(e.target.value)} /></label>
       <label>الهاتف<input maxLength={40} value={phone} onChange={e => setPhone(e.target.value)} /></label>
       <label>البريد الإلكتروني<input type="email" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} /></label>
       <label className="form-wide">العنوان<textarea rows={2} value={address} onChange={e => setAddress(e.target.value)} /></label>
@@ -351,7 +351,7 @@ const createYear = async (event: FormEvent) => {
       <form className="journal-form company-profile-form" onSubmit={saveCompanyProfile}>
         <label>اسم الشركة بالعربية<input required maxLength={180} value={profileName} onChange={e => setProfileName(e.target.value)} /></label>
         <label>اسم الشركة بالإنجليزية<input maxLength={180} value={profileNameEn} onChange={e => setProfileNameEn(e.target.value)} /></label>
-        <label>رقم التسجيل الضريبي<input maxLength={80} value={profileTaxNumber} onChange={e => setProfileTaxNumber(e.target.value)} /></label>
+        <label>{selectedCompany?.country === "SA" ? "رقم تسجيل ضريبة القيمة المضافة" : "رقم التسجيل الضريبي"}<input maxLength={80} value={profileTaxNumber} onChange={e => setProfileTaxNumber(e.target.value)} /></label>
         <label>رقم الهاتف<input maxLength={40} value={profilePhone} onChange={e => setProfilePhone(e.target.value)} /></label>
         <label>البريد الإلكتروني<input type="email" maxLength={254} value={profileEmail} onChange={e => setProfileEmail(e.target.value)} /></label>
         <label className="form-wide">العنوان<textarea rows={2} value={profileAddress} onChange={e => setProfileAddress(e.target.value)} /></label>
