@@ -49,6 +49,7 @@ jobs:
         run: >-
           python manage.py test
           accounting.tests.FinancialStatementsApiTests
+          accounting.tests.IndirectCashFlowApiTests
           accounting.tests.TrialBalanceClosingFilterTests
           accounting.tests_fiscal_year_journals.AccountPeriodBalancePostingTests
           --verbosity 2
