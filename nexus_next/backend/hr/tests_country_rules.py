@@ -107,10 +107,10 @@ class CountryPayrollRulesTests(TestCase):
         old.refresh_from_db()
         self.assertEqual(old.effective_to, date(2026, 12, 31))
 
-    def test_overlapping_payroll_rule_versions_can_roll_forward(self):
+    def test_open_payroll_rule_version_can_roll_forward(self):
         PayrollRuleSet.objects.create(
             company=self.egypt, country="EG", name="قواعد أولى",
-            effective_from=date(2026, 1, 1), effective_to=date(2026, 12, 31),
+            effective_from=date(2026, 1, 1),
             configuration={"monthly_daily_divisor": "30"},
         )
         serializer = PayrollRuleSetSerializer(data={
