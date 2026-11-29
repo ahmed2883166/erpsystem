@@ -695,6 +695,9 @@ class FiscalYearViewSet(viewsets.ModelViewSet):
                 )
             except (Branch.DoesNotExist, TypeError, ValueError):
                 raise ValidationError({"branch": "اختر فرعًا نشطًا تابعًا للشركة."}) from None
+            if not accessible_branches(request.user, fiscal_year.company_id).filter(pk=branch.pk).exists():
+                from rest_framework.exceptions import PermissionDenied
+                raise PermissionDenied("لا تملك صلاحية إدارة الفترات لهذا الفرع.")
         cursor = fiscal_year.start_date
         created = 0
         while cursor <= fiscal_year.end_date:
@@ -737,6 +740,10 @@ class FiscalYearViewSet(viewsets.ModelViewSet):
             )
         except (FiscalPeriod.DoesNotExist, TypeError, ValueError):
             raise ValidationError({"period_id": "الفترة الشهرية غير موجودة ضمن السنة المالية."}) from None
+        if period.branch_id and not accessible_branches(
+            request.user, fiscal_year.company_id
+        ).filter(pk=period.branch_id).exists():
+            raise PermissionDenied("لا تملك صلاحية إدارة الفترات لهذا الفرع.")
         if period.status == FiscalPeriod.Status.CLOSED:
             raise ValidationError("الفترة الشهرية مغلقة بالفعل.")
         drafts_query = JournalEntry.objects.filter(
@@ -788,6 +795,10 @@ class FiscalYearViewSet(viewsets.ModelViewSet):
             )
         except (FiscalPeriod.DoesNotExist, TypeError, ValueError):
             raise ValidationError({"period_id": "الفترة الشهرية غير موجودة ضمن السنة المالية."}) from None
+        if period.branch_id and not accessible_branches(
+            request.user, fiscal_year.company_id
+        ).filter(pk=period.branch_id).exists():
+            raise PermissionDenied("لا تملك صلاحية إدارة الفترات لهذا الفرع.")
         if period.status != FiscalPeriod.Status.CLOSED:
             raise ValidationError("الفترة الشهرية مفتوحة بالفعل.")
         period.status = FiscalPeriod.Status.OPEN
