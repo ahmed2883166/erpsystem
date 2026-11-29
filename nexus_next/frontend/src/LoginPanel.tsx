@@ -168,7 +168,7 @@ export default function LoginPanel({ onLogin }: Props) {
                 كود الاسترداد
                 <input dir="ltr" autoComplete="off" required value={recoveryCode}
                   onChange={(event) => setRecoveryCode(event.target.value.toUpperCase().replace(/[^A-F0-9]/g, ""))}
-                  maxLength={10} disabled={busy} />
+                  maxLength={20} disabled={busy} />
               </label>
             ) : (
               <label>
@@ -193,7 +193,7 @@ export default function LoginPanel({ onLogin }: Props) {
         {error && <div className="error-banner" role="alert">{error}</div>}
         <button className="primary-button auth-submit" type="submit"
           disabled={busy || (!mfaStep && (!username || !password)) ||
-            (mfaStep && (useRecovery ? recoveryCode.length !== 10 : token.length !== 6))}>
+            (mfaStep && (useRecovery ? recoveryCode.length !== 20 : token.length !== 6))}>
           {busy ? "جارٍ التحقق…" : mfaStep ? "تأكيد الرمز والدخول" : "دخول إلى النظام"}
         </button>
         {mfaStep && <button type="button" className="auth-submit" onClick={cancelMfa} disabled={busy}>إلغاء</button>}
