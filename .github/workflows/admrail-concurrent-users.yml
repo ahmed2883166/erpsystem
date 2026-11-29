@@ -7,6 +7,7 @@ on:
       - admrail-v2
     paths:
       - "nexus_next/backend/scripts/benchmark_concurrent_users.py"
+      - "nexus_next/backend/scripts/benchmark_million_journals.py"
       - "nexus_next/backend/scripts/benchmark_posting_concurrency.py"
       - "nexus_next/backend/scripts/explain_accounting_reports.py"
       - "nexus_next/backend/config/settings.py"
