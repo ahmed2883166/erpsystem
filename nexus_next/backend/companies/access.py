@@ -138,17 +138,41 @@ def acquire_fiscal_year_lock(fiscal_year, *, shared):
     return True
 
 
-def ensure_fiscal_period_open(fiscal_year, target_date):
-    """منع التعديل أو الترحيل داخل فترة شهرية مغلقة مع الحفاظ على السنوات القديمة غير المولدة."""
+def ensure_fiscal_period_open(fiscal_year, target_date, branch_id=None):
+    """Enforce company-wide and optional branch-specific period locks."""
     from django.core.exceptions import ValidationError
     from .models import FiscalPeriod
 
     periods = FiscalPeriod.objects.filter(fiscal_year_id=fiscal_year.pk)
     if not periods.exists():
         return None
-    period = periods.filter(start_date__lte=target_date, end_date__gte=target_date).first()
-    if not period:
-        raise ValidationError("لا توجد فترة شهرية معتمدة تغطي تاريخ المستند داخل هذه السنة المالية.")
-    if period.status != FiscalPeriod.Status.OPEN:
-        raise ValidationError(f"الفترة المالية {period.name} مغلقة؛ لا يمكن التعديل أو الترحيل بأثر رجعي.")
-    return period
+
+    checks = []
+    company_periods = periods.filter(branch__isnull=True)
+    if company_periods.exists():
+        company_period = company_periods.filter(
+            start_date__lte=target_date, end_date__gte=target_date
+        ).first()
+        if company_period is None:
+            raise ValidationError("لا توجد فترة شهرية عامة تغطي تاريخ المستند داخل السنة المالية.")
+        checks.append(company_period)
+
+    branch_periods = periods.filter(branch_id=branch_id) if branch_id else FiscalPeriod.objects.none()
+    if branch_periods.exists():
+        branch_period = branch_periods.filter(
+            start_date__lte=target_date, end_date__gte=target_date
+        ).first()
+        if branch_period is None:
+            raise ValidationError("لا توجد فترة شهرية معتمدة لهذا الفرع تغطي تاريخ المستند.")
+        checks.append(branch_period)
+
+    if not company_periods.exists() and not branch_periods.exists():
+        # Older companies without generated monthly periods keep their legacy behavior.
+        return None
+    for period in checks:
+        if period.status != FiscalPeriod.Status.OPEN:
+            scope = f" للفرع {period.branch.code}" if period.branch_id else ""
+            raise ValidationError(
+                f"الفترة المالية {period.name}{scope} مغلقة؛ لا يمكن التعديل أو الترحيل بأثر رجعي."
+            )
+    return checks[-1] if checks else None
