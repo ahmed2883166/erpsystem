@@ -2,7 +2,7 @@
  * دورة المشتريات: أوامر الشراء والاستلام وفواتير الموردين والمدفوعات وكشوف الموردين.
  * تربط مستندات الشراء بالمخزون وحساب البضاعة المستلمة غير المفوترة والضريبة والمورد.
  */
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import PurchaseDocumentPrint, { type PurchasePrintDocument } from "./PurchaseDocumentPrint";
 import DocumentTemplatesPanel from "./DocumentTemplatesPanel";
 import { divideDecimalToFixed, formatMoney, multiplyDecimalToFixed } from "./formatters";
@@ -122,8 +122,10 @@ export default function PurchasingPanel({ companyId, company, activityAssignment
   const openPrint=(documentType:PurchasePrintDocument["documentType"],title:string,number:string,date:string,party:string,lines:PurchasePrintDocument["lines"],summary:PurchasePrintDocument["summary"],notes="",related="")=>setPrintDocument({documentType,title,number,date,party,lines,summary,notes,related});
 
   // تحميل بيانات الموردين والأصناف والمخازن ومستندات الشراء للشركة.
-const refresh = async () => {
+const refreshSequence = useRef(0);
+  const refresh = async () => {
     if (!companyId) return;
+    const requestId = ++refreshSequence.current;
     setBusy(true); setError("");
     try {
       const [s, p, w, o, serviceAcceptanceRows, r, i, pay, ret, ref, t, ta, cur, fx, rq, rfqData, quoteData, accountRows, costCenterRows, branchRows, landedCostRows, policyRows] = await Promise.all([
@@ -131,6 +133,7 @@ const refresh = async () => {
         purchasingApi.orders(companyId), purchasingApi.serviceAcceptances(companyId), purchasingApi.receipts(companyId), purchasingApi.invoices(companyId), purchasingApi.payments(companyId), purchasingApi.returns(companyId), purchasingApi.refunds(companyId), api.taxCodes(companyId), treasuryApi.accounts(companyId), api.currencies(), api.exchangeRates(companyId), purchasingApi.requisitions(companyId), purchasingApi.rfqs(companyId), purchasingApi.quotations(companyId),
         api.accounts(companyId), api.allCostCenters(companyId), api.branches(companyId), purchasingApi.landedCosts(companyId), purchasingApi.branchPurchasePolicies(companyId),
       ]);
+      if (requestId !== refreshSequence.current) return;
       setSuppliers(s.filter((x) => x.is_active)); setProducts(p.filter((x) => x.is_active));
       setAccounts(accountRows); setCostCenters(costCenterRows.filter(x=>x.is_active)); setBranches(branchRows.filter(x=>x.is_active));
       setBranchPurchasePolicies(policyRows); setWarehouses(w.filter((x) => x.is_active)); setOrders(o); setServiceAcceptances(serviceAcceptanceRows); setRequisitions(rq); setRfqs(rfqData); setQuotations(quoteData); setReceipts(r); setInvoices(i); setPayments(pay); setReturns(ret); setRefunds(ref); setLandedCosts(landedCostRows); setTaxCodes(t.filter(x => x.is_active && x.category !== "reverse_charge" && x.country === company?.country)); setTreasuryAccounts(ta.filter((x) => x.is_active));
@@ -149,10 +152,10 @@ const refresh = async () => {
       }));
       setDirectInvoiceLines((old) => old.map(line=>({...line,expense_account:accountRows.some(x=>x.id===Number(line.expense_account) && x.is_active && !x.is_group && x.allow_posting && x.nature==="expense") ? line.expense_account : String(accountRows.find(x=>x.is_active && !x.is_group && x.allow_posting && x.nature==="expense")?.id || "")})));
       setReceiptLines((old) => old.map((line, index) => ({ ...line, product: line.product || (index === 0 ? String(p.find((x) => x.is_active && x.product_type === "goods")?.id || "") : "") })));
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المشتريات."); }
-    finally { setBusy(false); }
+    } catch (reason) { if (requestId === refreshSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المشتريات."); }
+    finally { if (requestId === refreshSequence.current) setBusy(false); }
   };
-  useEffect(() => { void refresh(); }, [companyId]);
+  useEffect(() => { setTaxCodes([]); void refresh(); return () => { refreshSequence.current += 1; }; }, [companyId, company?.country]);
   useEffect(() => {
     const preferred = activityAssignments?.find((item) => item.is_active && item.activity === primaryActivity)
       || activityAssignments?.find((item) => item.is_active);
