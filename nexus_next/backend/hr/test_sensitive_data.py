@@ -5,8 +5,10 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.db import connection
 from django.test import TestCase, override_settings
+from rest_framework.test import APIRequestFactory
 
 from companies.models import Branch, Company, Currency
+from hr.api import EmployeeSensitiveSearchFilter
 from hr.models import Employee
 from hr.security import sensitive_value_hash
 from hr.serializers import EmployeeSerializer
@@ -72,6 +74,16 @@ class EmployeeSensitiveDataTests(TestCase):
         self.assertEqual(self.employee.national_id_hash, sensitive_value_hash("29001011234567"))
         self.assertEqual(self.employee.insurance_number_hash, sensitive_value_hash("INS-123456"))
         self.assertEqual(self.employee.bank_account_hash, sensitive_value_hash("EG123456789"))
+
+    def test_employee_search_matches_encrypted_identifiers_by_hmac(self):
+        request = APIRequestFactory().get(
+            "/api/hr/employees/", {"search": "29001011234567"}
+        )
+        view = SimpleNamespace(search_fields=("code", "full_name_ar", "phone"))
+        results = EmployeeSensitiveSearchFilter().filter_queryset(
+            request, Employee.objects.all(), view,
+        )
+        self.assertEqual(list(results.values_list("pk", flat=True)), [self.employee.pk])
 
     def test_sensitive_values_hidden_from_users_without_permission(self):
         data = EmployeeSerializer(
