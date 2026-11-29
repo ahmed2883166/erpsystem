@@ -60,7 +60,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
         )
         if not can_view:
             for field in ("national_id", "insurance_number", "bank_account"):
-                data[field] = ""
+                data[field] = "••••••••" if data[field] else ""
         return data
 
     class Meta:
