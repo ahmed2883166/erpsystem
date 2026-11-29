@@ -107,11 +107,11 @@ function TaxCodeSettingsPanel({ companyId, country }: { companyId: number | null
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const load = async () => {
-    if (!companyId) { setItems([]); return; }
-    try { setItems(await api.taxCodes(companyId)); }
+    if (!companyId || !country) { setItems([]); return; }
+    try { setItems((await api.taxCodes(companyId)).filter(item => item.country === country)); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل أكواد الضرائب."); }
   };
-  useEffect(() => { setError(""); setNotice(""); void load(); }, [companyId]);
+  useEffect(() => { setItems([]); setError(""); setNotice(""); void load(); }, [companyId, country]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!companyId || !country) return;
@@ -150,7 +150,7 @@ function TaxCodeSettingsPanel({ companyId, country }: { companyId: number | null
     standard: "قياسية", zero_rated: "صفرية", exempt: "معفاة", out_of_scope: "خارج النطاق", reverse_charge: "احتساب عكسي",
   };
   return <section className="work-panel">
-    <div className="work-panel-head"><div><h2>أكواد وإعدادات الضرائب</h2><p>تعريف نسب الضريبة حسب بلد الشركة مع تاريخ بداية ونهاية السريان</p></div><div className="report-actions"><span className="coming-soon">{country === "SA" ? "السعودية" : country === "EG" ? "مصر" : "اختر شركة"}</span><button type="button" className="subtle-button" disabled={!companyId || busy} onClick={() => void initializePresets()}>{busy ? "جارٍ التجهيز…" : "تهيئة أكواد البداية"}</button></div></div>
+    <div className="work-panel-head"><div><h2>{country === "SA" ? "ضريبة القيمة المضافة السعودية" : "ضريبة القيمة المضافة المصرية"}</h2><p>{country === "SA" ? "إعداد أكواد VAT ومتطلبات الإقرار وفق قواعد هيئة الزكاة والضريبة والجمارك" : "إعداد أكواد VAT ومتطلبات الإقرار وفق قواعد مصلحة الضرائب المصرية"} مع الاحتفاظ بكل إصدار حسب تاريخ سريانه</p></div><div className="report-actions"><span className="coming-soon">{country === "SA" ? "السعودية" : country === "EG" ? "مصر" : "اختر شركة"}</span><button type="button" className="subtle-button" disabled={!companyId || busy} onClick={() => void initializePresets()}>{busy ? "جارٍ التجهيز…" : "تهيئة أكواد البداية"}</button></div></div>
     {!companyId && <div className="empty-state">اختر الشركة أولًا لإدارة أكواد الضرائب.</div>}
     {companyId && <>
       <form className="journal-form" onSubmit={submit}>
@@ -175,7 +175,7 @@ function TaxCodeSettingsPanel({ companyId, country }: { companyId: number | null
 }
 
 // شاشة الإقرار الضريبي: تجميع بيانات الفترة والفرع وعرض ملخص ضريبة القيمة المضافة.
-function VATReturnPanel({ companyId }: { companyId: number | null }) {
+function VATReturnPanel({ companyId, country }: { companyId: number | null; country: "EG" | "SA" | undefined }) {
   const today = localISODate();
   const [from, setFrom] = useState(new Date().getFullYear() + "-01-01");
   const [to, setTo] = useState(today);
@@ -206,7 +206,7 @@ function VATReturnPanel({ companyId }: { companyId: number | null }) {
     ...report.purchases.by_code.map(row => ["مشتريات", row.tax_code || "بدون كود", categoryNames[row.category] || row.category, row.tax_rate, row.taxable_base, row.tax_amount, row.recoverable_tax_amount, row.gross_amount]),
   ] : [];
   return <div className="asset-reports">
-    <div className="work-panel-head"><div><h2>تسوية ضريبة القيمة المضافة</h2><p>مراجعة المبيعات والمشتريات حسب كود الضريبة وتصنيفها ونسبة السريان والفترة والفرع</p></div><div className="report-actions">
+    <div className="work-panel-head"><div><h2>{country === "SA" ? "تسوية ضريبة القيمة المضافة السعودية" : "تسوية ضريبة القيمة المضافة المصرية"}</h2><p>مراجعة المبيعات والمشتريات حسب أكواد الدولة وتصنيفها ونسبة السريان والفترة والفرع</p></div><div className="report-actions">
       <button type="button" className="subtle-button" disabled={!report} onClick={() => report && downloadCsv(`vat-reconciliation-${report.date_from}-${report.date_to}.csv`, ["النوع", "كود الضريبة", "التصنيف", "النسبة %", "الوعاء", "قيمة الضريبة", "القابل للخصم", "الإجمالي"], rows)}>تصدير CSV (Excel)</button>
       <button type="button" className="subtle-button" onClick={(event) => { const target = event.currentTarget.closest(".asset-reports"); if (target) { target.classList.add("print-active"); window.print(); target.classList.remove("print-active"); } }}>طباعة / PDF</button>
       <button type="button" className="primary-button" disabled={busy || !companyId || !from || !to || from > to} onClick={() => void load()}>{busy ? "جارٍ الفحص…" : "تحديث التقرير"}</button>
@@ -962,7 +962,7 @@ const postDraft = async (entry: Journal) => {
             {!trialBalance && <div className="table-empty">{loading ? "جارٍ تحميل ميزان المراجعة…" : "لا توجد بيانات ميزان مراجعة."}</div>}
             <Suspense fallback={panelFallback}><ExpenseAnalysisPanel companyId={companyId} branches={branches} /></Suspense>
             <FinancialStatementsPanel companyId={companyId} /><LedgerAndEquityPanel companyId={companyId} /><CashFlowReportPanel companyId={companyId} /><DirectCashFlowStatementPanel companyId={companyId} /><IndirectCashFlowReportPanel companyId={companyId} /><Suspense fallback={panelFallback}><PartyStatementsPanel companyId={companyId} currency={selectedCompany?.base_currency_code || ""} /></Suspense><Suspense fallback={panelFallback}><OperationalReconciliationPanel companyId={companyId} currency={selectedCompany?.base_currency_code || ""} branches={branches} /></Suspense></section>}
-          {active === "tax" && <><TaxCodeSettingsPanel companyId={companyId} country={selectedCompany?.country} /><section className="work-panel"><VATReturnPanel companyId={companyId} /></section></>}
+          {active === "tax" && <><TaxCodeSettingsPanel companyId={companyId} country={selectedCompany?.country} /><section className="work-panel"><VATReturnPanel companyId={companyId} country={selectedCompany?.country} /></section></>}
           {active === "backup" && <Suspense fallback={panelFallback}><BackupPanel /></Suspense>}
           {active === "customers" && <Suspense fallback={panelFallback}><CustomersPanel companyId={companyId} /></Suspense>}
           {active === "sales-workflow" && <Suspense fallback={panelFallback}><SalesPanel companyId={companyId} /></Suspense>}
