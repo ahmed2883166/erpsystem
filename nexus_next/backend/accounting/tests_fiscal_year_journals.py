@@ -646,6 +646,60 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
         )
 
 
+    def test_general_ledger_branch_filter_scopes_opening_movements_and_closing_balance(self):
+        from accounting.models import AccountPeriodBalanceBuildState
+        from companies.models import Branch
+
+        second_branch = Branch.objects.create(
+            company=self.company, code="SECOND", name_ar="الفرع الثاني",
+        )
+        self._post(
+            "GL-BRANCH-A-OPEN", "2026-01-01", JournalEntry.Source.OPENING,
+            branch=self.branch,
+        )
+        self._post(
+            "GL-BRANCH-B-OPEN", "2026-01-01", JournalEntry.Source.OPENING,
+            branch=second_branch,
+        )
+        self._post(
+            "GL-BRANCH-A-MOVE", "2026-03-10", JournalEntry.Source.MANUAL,
+            branch=self.branch,
+        )
+        self._post(
+            "GL-BRANCH-B-MOVE", "2026-03-11", JournalEntry.Source.MANUAL,
+            branch=second_branch,
+        )
+        AccountPeriodBalanceBuildState.objects.create(company=self.company, is_complete=True)
+
+        base_url = (
+            f"/api/accounting/journal-entries/general-ledger/?company={self.company.pk}"
+            f"&account={self.debit_account.pk}&date_from=2026-03-01&date_to=2026-03-31"
+        )
+        all_branches = self.client.get(base_url)
+        self.assertEqual(all_branches.status_code, 200, all_branches.data)
+        self.assertEqual(
+            Decimal(str(all_branches.data["opening_balance"])), Decimal("250.0000"),
+        )
+        self.assertEqual(
+            Decimal(str(all_branches.data["closing_balance"])), Decimal("500.0000"),
+        )
+        self.assertEqual(all_branches.data["pagination"]["total_rows"], 2)
+
+        selected_branch = self.client.get(f"{base_url}&branch={second_branch.pk}")
+        self.assertEqual(selected_branch.status_code, 200, selected_branch.data)
+        self.assertEqual(
+            Decimal(str(selected_branch.data["opening_balance"])), Decimal("125.0000"),
+        )
+        self.assertEqual(
+            Decimal(str(selected_branch.data["closing_balance"])), Decimal("250.0000"),
+        )
+        self.assertEqual(selected_branch.data["pagination"]["total_rows"], 1)
+        self.assertEqual(
+            [row["entry_number"] for row in selected_branch.data["rows"]],
+            ["GL-BRANCH-B-MOVE"],
+        )
+
+
     def test_general_ledger_falls_back_to_direct_totals_until_rollup_is_verified(self):
         self._post("GL-DIRECT-FEB", "2026-02-10", JournalEntry.Source.MANUAL)
         result = self.client.get(
