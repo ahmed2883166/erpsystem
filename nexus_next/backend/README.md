@@ -49,3 +49,13 @@ Authenticated users can read setup records. Company administrators can manage th
 
 Use a superuser only for the first local acceptance test. Before shared LAN use, create least-privilege groups and users, and complete the LAN security review.
 Keep the server bound to localhost until LAN security acceptance is complete. Never connect this project to the legacy database during development.
+
+## Isolated realistic load-test dataset
+
+To create a repeatable test company (never against the existing live company), run from this directory:
+
+```powershell
+python manage.py seed_realistic_test_data --confirm --company-code ADMRAIL-LOADTEST
+```
+
+The command creates or reuses only the explicitly named test company. It refuses to mix seed records into a company that already has non-test branches, preserves existing records, and never deletes data. The fixture contains 150 chart-of-account records, 5 branches, 50 products, 100 customers, 100 suppliers, 100 employees, 100 sales orders, 100 purchase orders, a payroll cycle with 100 employee results, 5 cash accounts, and 100 draft treasury receipts. Operational documents remain drafts; the command does not post journals, alter the user's existing company, or reset a database. It is idempotent and verifies expected counts before returning success.
