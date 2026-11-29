@@ -78,10 +78,10 @@ export const authApi = {
       method: "POST", body: JSON.stringify({ username, password }),
     });
   },
-  verifyMfa: async (token: string) => {
+  verifyMfa: async (token: string, recovery_code = "") => {
     await request<{ detail: string }>("/api/csrf/");
-    return request<SessionResponse>("/api/auth/mfa/verify/", {
-      method: "POST", body: JSON.stringify({ token }),
+    return request<MfaVerifyResponse>("/api/auth/mfa/verify/", {
+      method: "POST", body: JSON.stringify({ token, recovery_code }),
     });
   },
   logout: async () => {
