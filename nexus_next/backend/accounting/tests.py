@@ -2183,6 +2183,28 @@ class TaxCodeConfigurationApiTests(TestCase):
         self.assertEqual(before.status_code, 200)
         self.assertEqual(len(before.data), 0)
 
+    def test_tax_code_list_never_exposes_codes_from_another_country(self):
+        TaxCode.objects.create(
+            company=self.company, country="SA", code="FOREIGN-SA",
+            name_ar="كود سعودي غير صحيح لشركة مصرية", category=TaxCode.Category.STANDARD,
+            rate=Decimal("15"), effective_from=date(2026, 1, 1),
+        )
+        TaxCode.objects.create(
+            company=self.company, country="EG", code="LOCAL-EG",
+            name_ar="كود مصري", category=TaxCode.Category.STANDARD,
+            rate=Decimal("14"), effective_from=date(2026, 1, 1),
+        )
+
+        default_list = self.client.get(f"/api/accounting/tax-codes/?company={self.company.pk}")
+        forged_country_filter = self.client.get(
+            f"/api/accounting/tax-codes/?company={self.company.pk}&country=SA"
+        )
+
+        self.assertEqual(default_list.status_code, 200)
+        self.assertEqual([row["code"] for row in default_list.data], ["LOCAL-EG"])
+        self.assertEqual(forged_country_filter.status_code, 200)
+        self.assertEqual(forged_country_filter.data, [])
+
     def test_tax_code_rate_change_creates_a_new_effective_version(self):
         base = {
             "company": self.company.pk, "country": "EG", "code": "VAT-VERSIONED",
