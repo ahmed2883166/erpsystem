@@ -157,7 +157,7 @@ export type SupplierQuotation = {
 
 
 export type PurchaseAnalysisReport = {
-  company:number; date_from:string|null; date_to:string|null; branch:number|null;supplier:number|null;product:number|null;activity:number|null;
+  company:number; country:"EG"|"SA"; date_from:string|null; date_to:string|null; branch:number|null;supplier:number|null;product:number|null;activity:number|null;
   totals:{purchase_net:string;returned_net:string;net_purchases:string;nonrecoverable_tax:string;inventory_nonrecoverable_tax:string;total_cost:string;tax_amount:string;invoice_count:number;line_count:number};
   rows:{
     kind:"inventory"|"direct_expense";supplier_id:number;supplier_name:string;
@@ -1189,7 +1189,7 @@ export type CustomerRefund = {
 };
 
 export type SalesPerformanceReport = {
-  company:number;date_from:string;date_to:string;branch:number|null;customer_filter:number|null;product_filter:number|null;
+  company:number;country:"EG"|"SA";date_from:string;date_to:string;branch:number|null;customer_filter:number|null;product_filter:number|null;
   totals:{
     invoice_count:number;return_count:number;sales_net:string;discount_total:string;sales_tax:string;sales_total:string;
     return_net:string;return_tax:string;return_total:string;net_sales:string;net_cost:string;gross_profit:string;
