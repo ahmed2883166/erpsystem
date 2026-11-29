@@ -365,6 +365,99 @@ def _aggregate_balance_sheet_account_totals(
 
     return totals
 
+def _aggregate_cash_flow_opening_totals(
+    company_id, account_ids, branch_ids, snapshot_branch_ids, cutoff, fiscal_year_start,
+):
+    """Aggregate cash-flow opening balances from verified monthly rollups and exact boundary lines."""
+    base = JournalLine.objects.filter(
+        account_id__in=account_ids,
+        entry__company_id=company_id,
+        entry__branch_id__in=branch_ids,
+        entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
+        entry__entry_date__lte=cutoff,
+    )
+    if not AccountPeriodBalanceBuildState.objects.filter(
+        company_id=company_id, is_complete=True,
+    ).exists():
+        return {
+            row["account_id"]: {
+                "debit": row["debit"] or Decimal("0"),
+                "credit": row["credit"] or Decimal("0"),
+            }
+            for row in base.filter(
+                _branch_aware_opening_filter(
+                    branch_ids, snapshot_branch_ids, cutoff, fiscal_year_start,
+                )
+            ).order_by().values("account_id").annotate(
+                debit=Sum("debit"), credit=Sum("credit"),
+            )
+        }
+
+    snapshot_ids = set(snapshot_branch_ids or ())
+    carry_forward_ids = set(branch_ids or ()) - snapshot_ids
+    cutoff_month = cutoff.replace(day=1)
+    first_full_snapshot_month = (
+        fiscal_year_start.replace(day=monthrange(fiscal_year_start.year, fiscal_year_start.month)[1])
+        + timedelta(days=1)
+    ).replace(day=1) if fiscal_year_start else cutoff_month
+    totals = {}
+
+    def add_rows(rows, debit_key, credit_key):
+        for row in rows:
+            current = totals.setdefault(row["account_id"], {
+                "debit": Decimal("0"), "credit": Decimal("0"),
+            })
+            current["debit"] += row[debit_key] or Decimal("0")
+            current["credit"] += row[credit_key] or Decimal("0")
+
+    def add_rollups(branch_scope, month_start=None):
+        if not branch_scope:
+            return
+        rollups = AccountPeriodBalance.objects.filter(
+            company_id=company_id, account_id__in=account_ids,
+            branch_id__in=branch_scope, period_start__lt=cutoff_month,
+        )
+        if month_start:
+            rollups = rollups.filter(period_start__gte=month_start)
+        add_rows(rollups.order_by().values("account_id").annotate(
+            debit=Sum("debit_total"), credit=Sum("credit_total"),
+        ), "debit", "credit")
+
+    if snapshot_ids:
+        add_rollups(snapshot_ids, first_full_snapshot_month)
+        snapshot_boundaries = Q(entry__branch_id__in=snapshot_ids) & (
+            Q(
+                entry__entry_date__gte=fiscal_year_start,
+                entry__entry_date__lt=first_full_snapshot_month,
+            )
+            | Q(
+                entry__entry_date__gte=cutoff_month,
+                entry__entry_date__lt=cutoff,
+            )
+            | Q(
+                entry__entry_date=cutoff,
+                entry__source_type=JournalEntry.Source.OPENING,
+            )
+        )
+        rows = base.filter(snapshot_boundaries).order_by().values("account_id").annotate(
+            debit=Sum("debit"), credit=Sum("credit"),
+        )
+        add_rows(rows, "debit", "credit")
+
+    if carry_forward_ids:
+        add_rollups(carry_forward_ids)
+        carry_boundaries = Q(entry__branch_id__in=carry_forward_ids) & (
+            Q(entry__entry_date__gte=cutoff_month, entry__entry_date__lt=cutoff)
+            | Q(entry__entry_date=cutoff, entry__source_type=JournalEntry.Source.OPENING)
+        )
+        rows = base.filter(carry_boundaries).order_by().values("account_id").annotate(
+            debit=Sum("debit"), credit=Sum("credit"),
+        )
+        add_rows(rows, "debit", "credit")
+
+    return totals
+
+
 def _treasury_fx_cash_flow_effect(company_id, date_from, date_to, visible_branches):
     """Return IAS 7 FX effects on cash, keeping original and reversal events in their own periods."""
     revaluations = list(TreasuryFxRevaluation.objects.filter(
@@ -1871,20 +1964,32 @@ class JournalEntryViewSet(AccountingViewSet):
             cash_flow_branch_ids, closing_snapshot_branch_ids, date_to,
             closing_fiscal_year.start_date if closing_fiscal_year else date_to,
         )
-        role_balance_rows = {
-            row["account_id"]: row
-            for row in JournalLine.objects.filter(
-                account_id__in=role_account_ids,
-                entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
-                entry__company_id=company_id,
-                entry__branch__in=visible_branches,
-            ).values("account_id").annotate(
-                opening_debit=Sum("debit", filter=opening_balance_filter),
-                opening_credit=Sum("credit", filter=opening_balance_filter),
-                closing_debit=Sum("debit", filter=closing_balance_filter),
-                closing_credit=Sum("credit", filter=closing_balance_filter),
-            )
-        }
+        role_lines = JournalLine.objects.filter(
+            account_id__in=role_account_ids,
+            entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
+            entry__company_id=company_id,
+            entry__branch__in=visible_branches,
+        )
+        opening_role_totals = _aggregate_cash_flow_opening_totals(
+            company_id, role_account_ids, cash_flow_branch_ids,
+            opening_snapshot_branch_ids, date_from,
+            opening_fiscal_year.start_date if opening_fiscal_year else date_from,
+        )
+        closing_role_totals = _aggregate_balance_sheet_account_totals(
+            role_lines, company_id, cash_flow_branch_ids,
+            closing_snapshot_branch_ids, date_to,
+            closing_fiscal_year.start_date if closing_fiscal_year else date_to,
+        )
+        role_balance_rows = {}
+        for account_id in role_account_ids:
+            opening = opening_role_totals.get(account_id, {})
+            closing = closing_role_totals.get(account_id, {})
+            role_balance_rows[account_id] = {
+                "opening_debit": opening.get("debit") or Decimal("0"),
+                "opening_credit": opening.get("credit") or Decimal("0"),
+                "closing_debit": closing.get("debit_total") or Decimal("0"),
+                "closing_credit": closing.get("credit_total") or Decimal("0"),
+            }
 
         working_capital = []
         operating_adjustments = Decimal("0")
