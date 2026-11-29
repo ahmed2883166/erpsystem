@@ -1,4 +1,5 @@
 from collections import deque
+import logging
 import os
 from statistics import median
 from threading import Lock
@@ -10,7 +11,8 @@ from django.db import DatabaseError, connection
 
 _EVENTS = deque(maxlen=250)
 _LOCK = Lock()
-_SLOW_REQUEST_MS = 1000.0
+_SLOW_REQUEST_MS = float(os.getenv("PERFORMANCE_SLOW_REQUEST_MS", "2000"))
+_LOGGER = logging.getLogger(__name__)
 _SLOW_QUERY_MS = float(os.getenv("PERFORMANCE_SLOW_QUERY_MS", "250"))
 _SLOW_QUERIES = deque(maxlen=100)
 
@@ -143,11 +145,19 @@ class PerformanceMetricsMiddleware:
         finally:
             route = getattr(getattr(request, "resolver_match", None), "route", None)
             safe_route = route or request.path_info.split("?")[0][:160]
-            _record({
+            duration_ms = round((perf_counter() - started) * 1000, 2)
+            event = {
                 "route": safe_route,
                 "method": request.method,
                 "status_code": status_code,
-                "duration_ms": round((perf_counter() - started) * 1000, 2),
+                "duration_ms": duration_ms,
                 "db_queries": query_count,
                 "db_duration_ms": round(query_duration, 2),
-            })
+            }
+            _record(event)
+            if duration_ms >= _SLOW_REQUEST_MS:
+                # Route templates and timings only; never log query strings, bodies, or identities.
+                _LOGGER.warning(
+                    "Slow request: route=%s method=%s status=%s duration_ms=%.2f db_queries=%s db_duration_ms=%.2f",
+                    safe_route, request.method, status_code, duration_ms, query_count, query_duration,
+                )
