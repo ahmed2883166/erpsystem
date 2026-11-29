@@ -1,6 +1,5 @@
 import os
 import unittest
-from datetime import date
 
 from django.core.management import call_command
 from django.db import connection
