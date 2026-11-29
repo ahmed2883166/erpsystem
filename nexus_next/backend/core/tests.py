@@ -181,6 +181,7 @@ class TotpLoginSecurityTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertTrue(response.json()["mfa_required"])
         self.assertTrue(response.json()["enrollment_required"])
+        self.assertTrue(response.json()["qr_data_uri"].startswith("data:image/svg+xml;base64,"))
         self.assertFalse(self.client.get("/api/auth/session/").json()["authenticated"])
 
     def test_first_enrollment_requires_valid_totp_before_session_is_created(self):
@@ -205,6 +206,10 @@ class TotpLoginSecurityTests(TestCase):
         self.assertTrue(self.user.totp_enabled)
         self.assertTrue(self.user.totp_secret_encrypted)
         self.assertFalse(self.user.totp_pending_secret_encrypted)
+        recovery_codes = verified.json()["recovery_codes"]
+        self.assertEqual(len(recovery_codes), 10)
+        self.assertEqual(len(self.user.totp_recovery_codes), 10)
+        self.assertNotIn(recovery_codes[0], self.user.totp_recovery_codes)
 
     def test_recovery_code_is_single_use_and_can_replace_lost_authenticator(self):
         import time
