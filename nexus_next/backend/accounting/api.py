@@ -976,7 +976,7 @@ class TaxCodeViewSet(AccountingViewSet):
 
     def get_queryset(self):
         """تجهيز مجموعة السجلات المعروضة مع تطبيق نطاق الشركة والفرع وصلاحيات المستخدم."""
-        qs = super().get_queryset()
+        qs = super().get_queryset().filter(country=F("company__country"))
         as_of = self.request.query_params.get("as_of")
         if as_of:
             tax_date = parse_date(as_of)
