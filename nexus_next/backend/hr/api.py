@@ -13,7 +13,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 
 from accounting.permissions import CompanyRolePermission
-from companies.models import FiscalYear
+from companies.models import CompanyMembership, FiscalYear
 from treasury.models import TreasuryAccount, TreasuryTransaction
 from treasury.services import post_treasury_transaction
 from approvals.models import FinancialApprovalRequest
@@ -168,7 +168,15 @@ class EmployeeViewSet(CompanyScopedViewSet):
         )
         can_view_all = self.request.user.has_perm("hr.view_sensitive_employee_data")
         if not can_view_all:
-            qs = qs.filter(Q(user=self.request.user) | Q(manager__user=self.request.user))
+            hr_manager_companies = CompanyMembership.objects.filter(
+                user=self.request.user, is_active=True,
+                role__in=("admin", "accountant"),
+            ).values("company_id")
+            qs = qs.filter(
+                Q(user=self.request.user)
+                | Q(manager__user=self.request.user)
+                | Q(company_id__in=hr_manager_companies, branch__in=accessible_branches(self.request.user))
+            )
         for parameter, hash_field in sensitive_filters:
             raw_value = self.request.query_params.get(parameter)
             if raw_value:
