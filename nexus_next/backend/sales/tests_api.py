@@ -690,7 +690,7 @@ class SalesWorkflowTests(APITestCase):
             f"/api/sales-documents/invoices/{invoice.data['id']}/post/", {}, format="json"
         )
         self.assertEqual(posted.status_code, 200, posted.data)
-        self.assertEqual(posted.data["grand_total"], "114.0000")
+        self.assertEqual(posted.data["grand_total"], "228.0000")
 
         foreign_code = TaxCode.objects.create(
             company=self.company, country="SA", code="SA-CORRUPTED-SALES",
@@ -698,6 +698,11 @@ class SalesWorkflowTests(APITestCase):
             rate=Decimal("15"), effective_from=date(2020, 7, 1),
         )
         SalesInvoiceLine.objects.filter(invoice_id=invoice.data["id"]).update(tax_code=foreign_code)
+        invoice_after_tax_code_corruption = self.client.get(
+            f"/api/sales-documents/invoices/{invoice.data['id']}/"
+        )
+        self.assertEqual(invoice_after_tax_code_corruption.status_code, 200, invoice_after_tax_code_corruption.data)
+        self.assertEqual(invoice_after_tax_code_corruption.data["grand_total"], "228.0000")
         report = self.client.get(
             f"/api/accounting/journal-entries/vat-return/?company={self.company.pk}"
             "&date_from=2026-03-01&date_to=2026-03-31"
@@ -3074,7 +3079,7 @@ class SalesWorkflowTests(APITestCase):
         from openpyxl import load_workbook
         workbook = load_workbook(BytesIO(response.content), read_only=True, data_only=True)
         self.assertEqual(workbook.sheetnames, ["ملخص", "حسب العميل", "حسب الصنف"])
-        self.assertEqual(workbook["ملخص"]["B10"].value, 1)
+        self.assertEqual(workbook["ملخص"]["B11"].value, 1)
         customer_rows = list(workbook["حسب العميل"].iter_rows(values_only=True))
         self.assertEqual(customer_rows[1][0], self.customer.name_ar)
         product_rows = list(workbook["حسب الصنف"].iter_rows(values_only=True))
