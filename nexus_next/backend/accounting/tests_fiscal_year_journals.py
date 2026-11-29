@@ -463,7 +463,7 @@ class FiscalYearJournalSafetyTests(APITestCase):
             (self.asset, "400", "0"), (revenue, "0", "400"),
         ])
         post(year_2027, "FY27-EXP", "2027-08-01", JournalEntry.Source.MANUAL, [
-            (expense, "500", "0"), (self.asset, "0", "500),
+            (expense, "500", "0"), (self.asset, "0", "500"),
         ])
         post(year_2027, "FY27-CLOSE", "2027-12-31", JournalEntry.Source.CLOSING, [
             (revenue, "400", "0"), (retained, "100", "0"), (expense, "0", "500"),
@@ -517,7 +517,7 @@ class FiscalYearJournalSafetyTests(APITestCase):
         self.assertEqual(account_net(year_2027, self.asset), Decimal("1200"))
         self.assertEqual(account_net(year_2028, self.asset), Decimal("1450"))
         self.assertEqual(account_net(self.year, retained), Decimal("-300"))
-        self.assertEqual(account_net(year_2027, retained), Decimal("-500"))
+        self.assertEqual(account_net(year_2027, retained), Decimal("-200"))
         self.assertEqual(account_net(year_2028, retained), Decimal("-450"))
 
         # The opening journal in each new year equals the prior year's closing balances.
