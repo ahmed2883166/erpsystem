@@ -118,6 +118,16 @@ class Employee(CompanyScopedModel):
         self.national_id_hash = sensitive_value_hash(self.national_id)
         self.insurance_number_hash = sensitive_value_hash(self.insurance_number)
         self.bank_account_hash = sensitive_value_hash(self.bank_account)
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            update_fields = set(update_fields)
+            if "national_id" in update_fields:
+                update_fields.add("national_id_hash")
+            if "insurance_number" in update_fields:
+                update_fields.add("insurance_number_hash")
+            if "bank_account" in update_fields:
+                update_fields.add("bank_account_hash")
+            kwargs["update_fields"] = update_fields
         if not self.currency_id and self.company_id:
             self.currency_id = self.company.base_currency_id
         if self.pk:
