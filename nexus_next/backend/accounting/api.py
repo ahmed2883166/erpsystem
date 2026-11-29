@@ -706,11 +706,14 @@ def _count_general_ledger_period_rows(
     after_last_full_month = last_full_month.replace(
         day=monthrange(last_full_month.year, last_full_month.month)[1]
     ) + timedelta(days=1)
-    edge_scope = period_scope.exclude(
-        entry__entry_date__gte=first_full_month,
-        entry__entry_date__lt=after_last_full_month,
-    )
-    return int(rollup_count) + edge_scope.count()
+    edge_count = 0
+    if start < first_full_month or after_last_full_month <= end:
+        edge_scope = period_scope.exclude(
+            entry__entry_date__gte=first_full_month,
+            entry__entry_date__lt=after_last_full_month,
+        )
+        edge_count = edge_scope.count()
+    return int(rollup_count) + edge_count
 
 
 class AccountingViewSet(viewsets.ModelViewSet):
