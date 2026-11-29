@@ -1,5 +1,4 @@
 """Time-based one-time password helpers and short-lived pre-authentication challenges."""
-import base64
 import secrets
 import time
 from urllib.parse import quote
