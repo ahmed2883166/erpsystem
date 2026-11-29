@@ -1332,7 +1332,7 @@ class IndirectCashFlowApiTests(TestCase):
         )
         self.assertEqual(rollup_response.status_code, 200, rollup_response.data)
         for field in (
-            "net_profit", "operating_adjustments", "operating_cash_flow",
+            "net_profit", "working_capital", "operating_adjustments", "operating_cash_flow",
             "investing_cash_flow", "financing_cash_flow", "net_change_in_cash",
             "opening_cash_balance", "closing_cash_balance",
             "ledger_cash_change", "ledger_closing_cash_balance",
@@ -1449,6 +1449,19 @@ class IndirectCashFlowApiTests(TestCase):
         self.assertEqual(receivable_row["closing_balance"], Decimal("55.0000"))
         self.assertEqual(receivable_row["cash_flow_adjustment"], Decimal("0.0000"))
         self.assertEqual(cash_flow.data["reconciliation_difference"], Decimal("0.0000"))
+
+        from django.core.management import call_command
+        call_command("rebuild_account_period_balances", company=company.pk, verbosity=0)
+        call_command("verify_account_period_balances", company=company.pk, verbosity=0)
+        rollup_cash_flow = client.get(
+            f"/api/accounting/journal-entries/indirect-cash-flow/?company={company.pk}"
+            "&date_from=2026-01-01&date_to=2026-01-31"
+        )
+        self.assertEqual(rollup_cash_flow.status_code, 200, rollup_cash_flow.data)
+        self.assertEqual(rollup_cash_flow.data["working_capital"], cash_flow.data["working_capital"])
+        self.assertEqual(rollup_cash_flow.data["opening_cash_balance"], cash_flow.data["opening_cash_balance"])
+        self.assertEqual(rollup_cash_flow.data["closing_cash_balance"], cash_flow.data["closing_cash_balance"])
+        self.assertEqual(rollup_cash_flow.data["reconciliation_difference"], Decimal("0.0000"))
         self.assertEqual(equity.data["opening_equity"], Decimal("175.0000"))
         self.assertEqual(equity.data["period_net_profit"], Decimal("0.0000"))
         self.assertEqual(equity.data["closing_equity"], Decimal("175.0000"))
