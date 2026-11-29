@@ -2339,6 +2339,27 @@ class PurchasingWorkflowTests(APITestCase):
         self.assertEqual(unchanged_after_repeat.inventory_value, Decimal("200.0000"))
         self.assertTrue(reversed_return.data["reversal_journal_number"])
 
+        def vat_for_period(date_from, date_to):
+            report = self.client.get(
+                f"/api/accounting/journal-entries/vat-return/?company={self.company.pk}"
+                f"&date_from={date_from}&date_to={date_to}"
+            )
+            self.assertEqual(report.status_code, 200, report.data)
+            return report.data
+
+        original_period = vat_for_period("2026-03-10", "2026-03-10")
+        self.assertEqual(original_period["input_tax"], "28.0000")
+        self.assertEqual(original_period["purchases"]["taxable_base"], "200.0000")
+        return_period = vat_for_period("2026-03-12", "2026-03-12")
+        self.assertEqual(return_period["input_tax"], "-14.0000")
+        self.assertEqual(return_period["purchases"]["taxable_base"], "-100.0000")
+        reversal_period = vat_for_period("2026-03-13", "2026-03-13")
+        self.assertEqual(reversal_period["input_tax"], "14.0000")
+        self.assertEqual(reversal_period["purchases"]["taxable_base"], "100.0000")
+        combined_period = vat_for_period("2026-03-10", "2026-03-13")
+        self.assertEqual(combined_period["input_tax"], "28.0000")
+        self.assertEqual(combined_period["purchases"]["taxable_base"], "200.0000")
+
         after_reverse = StockBalance.objects.get(product=self.product, warehouse=self.warehouse)
         self.assertEqual(after_reverse.quantity, Decimal("2.0000"))
         self.assertEqual(after_reverse.inventory_value, Decimal("200.0000"))
