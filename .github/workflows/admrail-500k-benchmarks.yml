@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/admrail-500k-benchmarks.yml
       - nexus_next/backend/accounting/tests_report_performance.py
+      - nexus_next/backend/accounting/api.py
 
 permissions:
   contents: read
