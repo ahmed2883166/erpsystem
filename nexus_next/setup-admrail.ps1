@@ -67,9 +67,14 @@ try {
     $Rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     try { $Rng.GetBytes($SecretBytes) } finally { $Rng.Dispose() }
     $DjangoSecret = [Convert]::ToBase64String($SecretBytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+    $GeneratedKeys = @(& $Python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()); print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()); print(secrets.token_urlsafe(48))")
+    if ($LASTEXITCODE -ne 0 -or $GeneratedKeys.Count -ne 3) { throw "Could not generate independent encryption and HMAC keys." }
     $EnvText = Get-Content -LiteralPath $EnvExample -Raw
     $Replacements = @{
         "DJANGO_SECRET_KEY" = $DjangoSecret
+        "MFA_ENCRYPTION_KEY" = $GeneratedKeys[0]
+        "FIELD_ENCRYPTION_KEY" = $GeneratedKeys[1]
+        "FIELD_HASH_KEY" = $GeneratedKeys[2]
         "DJANGO_DEBUG" = "False"
         "DJANGO_ALLOWED_HOSTS" = "127.0.0.1,localhost"
         "POSTGRES_DB" = "admrail_db"
