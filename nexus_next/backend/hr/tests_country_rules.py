@@ -97,5 +97,22 @@ class CountryPayrollRulesTests(TestCase):
             "effective_from": "2026-06-01", "effective_to": "2027-05-31",
             "configuration": {"monthly_daily_divisor": "30"}, "is_active": True,
         })
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_new_rule_version_is_rejected_when_an_old_cycle_crosses_its_start(self):
+        rule_set = PayrollRuleSet.objects.create(
+            company=self.egypt, country="EG", name="قواعد ممتدة",
+            effective_from=date(2026, 1, 1), configuration={"monthly_daily_divisor": "30"},
+        )
+        PayrollCycle.objects.create(
+            company=self.egypt, period_start=date(2026, 1, 1),
+            period_end=date(2026, 12, 31), payment_date=date(2027, 1, 1),
+            rule_set=rule_set,
+        )
+        serializer = PayrollRuleSetSerializer(data={
+            "company": self.egypt.pk, "country": "EG", "name": "إصدار جديد",
+            "effective_from": "2026-06-01", "configuration": {"monthly_daily_divisor": "30"},
+            "is_active": True,
+        })
         self.assertFalse(serializer.is_valid())
         self.assertIn("effective_from", serializer.errors)
