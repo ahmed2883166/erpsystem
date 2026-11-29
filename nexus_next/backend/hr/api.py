@@ -1,11 +1,12 @@
 from decimal import Decimal
 
-from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import decorators, response, status, viewsets
+from rest_framework.filters import SearchFilter
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 
@@ -125,9 +126,30 @@ class JobPositionViewSet(CompanyScopedViewSet):
     search_fields = ("code", "name_ar")
 
 
+class EmployeeSensitiveSearchFilter(SearchFilter):
+    """Search ordinary employee fields plus exact HMAC matches for encrypted identifiers."""
+
+    def filter_queryset(self, request, queryset, view):
+        text_matches = super().filter_queryset(request, queryset, view)
+        search = request.query_params.get(self.search_param, "").strip()
+        if not search:
+            return text_matches
+        try:
+            digest = sensitive_value_hash(search)
+        except ImproperlyConfigured:
+            return text_matches
+        exact_matches = queryset.filter(
+            Q(national_id_hash=digest)
+            | Q(insurance_number_hash=digest)
+            | Q(bank_account_hash=digest)
+        )
+        return (text_matches | exact_matches).distinct()
+
+
 class EmployeeViewSet(CompanyScopedViewSet):
     queryset = Employee.objects.select_related("company", "branch", "department", "position", "currency", "manager__user").all()
     serializer_class = EmployeeSerializer
+    filter_backends = (DjangoFilterBackend, EmployeeSensitiveSearchFilter, OrderingFilter)
     filterset_fields = ("company", "branch", "department", "position", "status", "contract_type")
     search_fields = ("code", "full_name_ar", "full_name_en", "phone")
     ordering_fields = ("code", "full_name_ar", "hire_date", "basic_salary")
