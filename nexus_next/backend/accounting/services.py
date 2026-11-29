@@ -4,7 +4,7 @@ from collections import defaultdict
 from decimal import Decimal, ROUND_HALF_UP
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.utils import timezone
 
 from companies.models import FiscalYear
@@ -34,28 +34,31 @@ def _accumulate_journal_period_balances(entry: JournalEntry) -> None:
     grouped = entry.lines.order_by().values("account_id").annotate(
         debit_total=Sum("debit"),
         credit_total=Sum("credit"),
+        line_count=Count("pk"),
     )
     period_start = entry.entry_date.replace(day=1)
     table = connection.ops.quote_name(AccountPeriodBalance._meta.db_table)
     debit_target = f"{table}.debit_total" if connection.vendor == "postgresql" else "debit_total"
     credit_target = f"{table}.credit_total" if connection.vendor == "postgresql" else "credit_total"
+    count_target = f"{table}.line_count" if connection.vendor == "postgresql" else "line_count"
     with connection.cursor() as cursor:
         for row in grouped.iterator(chunk_size=500):
             cursor.execute(
                 f"""
                 INSERT INTO {table}
                     (company_id, branch_id, account_id, period_start, source_type,
-                     debit_total, credit_total, updated_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+                     debit_total, credit_total, line_count, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
                 ON CONFLICT (company_id, branch_id, account_id, period_start, source_type)
                 DO UPDATE SET
                     debit_total = {debit_target} + EXCLUDED.debit_total,
                     credit_total = {credit_target} + EXCLUDED.credit_total,
+                    line_count = {count_target} + EXCLUDED.line_count,
                     updated_at = CURRENT_TIMESTAMP
                 """,
                 [
                     entry.company_id, entry.branch_id, row["account_id"], period_start,
-                    entry.source_type, row["debit_total"], row["credit_total"],
+                    entry.source_type, row["debit_total"], row["credit_total"], row["line_count"],
                 ],
             )
 
