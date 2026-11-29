@@ -27,12 +27,8 @@ $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Backend = Join-Path $Root "backend"
 $Frontend = Join-Path $Root "frontend"
 $EnvFile = Join-Path $Backend ".env"
-$ExampleEnvFile = Join-Path $Backend ".env.example"
 if (-not (Test-Path -LiteralPath $EnvFile)) {
-  if (-not (Test-Path -LiteralPath $ExampleEnvFile)) {
-    throw "ملف backend/.env.example غير موجود؛ تعذر إنشاء إعدادات التشغيل."
-  }
-  Copy-Item -LiteralPath $ExampleEnvFile -Destination $EnvFile
+  throw "ملف backend/.env غير موجود. استخدم setup-admrail.ps1 للتثبيت الجديد، أو استعد ملف .env الأصلي ومفاتيح التشفير للتثبيت القائم. لا تنشئ مفاتيح بديلة لقاعدة بيانات موجودة."
 }
 
 # Generate a fresh per-install Django secret locally; never print or commit it.
