@@ -285,7 +285,20 @@ class TaxCodeSerializer(serializers.ModelSerializer):
             if effective_to:
                 overlapping = overlapping.filter(effective_from__lte=effective_to)
             if overlapping.exists():
-                raise serializers.ValidationError({
-                    "effective_from": "فترة السريان تتداخل مع إصدار آخر لنفس كود الضريبة؛ أغلق الفترة السابقة أو اختر فترة غير متداخلة."
-                })
+                previous_versions = list(overlapping)
+                closable = [
+                    item for item in previous_versions
+                    if item.effective_to is None and item.effective_from < effective_from
+                ]
+                if len(previous_versions) != 1 or len(closable) != 1:
+                    raise serializers.ValidationError({
+                        "effective_from": "فترة السريان تتداخل مع إصدار آخر؛ يجب أن يبدأ الإصدار الجديد بعد الإصدار السابق."
+                    })
+                previous = closable[0]
+                future_sales = previous.sales_invoice_lines.filter(invoice__invoice_date__gte=effective_from).exists()
+                future_purchases = previous.purchase_invoice_lines.filter(invoice__invoice_date__gte=effective_from).exists()
+                if future_sales or future_purchases:
+                    raise serializers.ValidationError({
+                        "effective_from": "توجد فواتير مسجلة بتاريخ يساوي أو يتجاوز تاريخ السريان الجديد؛ لا يمكن تغييرها تلقائيًا. يلزم إجراء تسوية ضريبية معتمد."
+                    })
         return attrs
