@@ -2,7 +2,7 @@
  * دورة المبيعات: تسليمات العملاء وفواتير البيع والتحصيل ومتابعة أعمار الديون.
  * تربط مستندات البيع بالمخزون والإيراد والضريبة والذمم والتحصيلات.
  */
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import DocumentTemplatesPanel from "./DocumentTemplatesPanel";
 import SalesDocumentPrint from "./SalesDocumentPrint";
 import SalesReportsPanel from "./SalesReportsPanel";
@@ -63,21 +63,24 @@ export default function SalesPanel({ companyId }: Props) {
   const [returnForm, setReturnForm] = useState({invoice:"",invoice_line:"",return_number:"",return_date:new Date().toISOString().slice(0,10),quantity:"1",notes:""});
 
   // تحديث قوائم العملاء والأصناف والمخازن ومستندات البيع للشركة الحالية.
-const refresh = async () => {
+const refreshSequence = useRef(0);
+  const refresh = async () => {
     if (!companyId) return;
+    const requestId = ++refreshSequence.current;
     setBusy(true); setError("");
     try {
       const [c, p, w, b, d, i, r, sr, t, ta, cur, fx, q, so, companyRows, rb] = await Promise.all([
         api.customers(companyId), inventoryApi.products(companyId), inventoryApi.warehouses(companyId), api.allBranches(companyId),
         salesApi.deliveries(companyId), salesApi.invoices(companyId), salesApi.receipts(companyId), salesApi.returns(companyId), api.taxCodes(companyId), treasuryApi.accounts(companyId), api.currencies(), api.exchangeRates(companyId), salesApi.quotations(companyId), salesApi.orders(companyId), api.companies(), salesApi.receiptBatches(companyId),
       ]);
+      if (requestId !== refreshSequence.current) return;
       const activeCompany = companyRows.find(x=>x.id===companyId)||null;
       setCustomers(c); setProducts(p); setWarehouses(w); setBranches(b); setDeliveries(d); setOrders(so); setInvoices(i); setReceipts(r); setReceiptBatches(rb); setReturns(sr); setQuotations(q); setCompanyProfile(activeCompany); setTaxCodes(t.filter(x => x.is_active && x.category !== "reverse_charge" && x.country === activeCompany?.country)); setTreasuryAccounts(ta.filter(x => x.is_active)); setCurrencies(cur.filter(x => x.is_active)); setExchangeRates(fx);
       setReceiptForm((old) => ({ ...old, payment_account: String(ta.find(x => x.is_active && x.kind === old.method)?.account || "") }));
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المبيعات."); }
-    finally { setBusy(false); }
+    } catch (reason) { if (requestId === refreshSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المبيعات."); }
+    finally { if (requestId === refreshSequence.current) setBusy(false); }
   };
-  useEffect(() => { void refresh(); }, [companyId]);
+  useEffect(() => { setTaxCodes([]); setCompanyProfile(null); void refresh(); return () => { refreshSequence.current += 1; }; }, [companyId]);
 
   const invoicedQuantityByDeliveryLine = useMemo(() => {
     const totals = new Map<number, number>();
