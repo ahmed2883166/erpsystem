@@ -653,6 +653,7 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
         )
         self.assertEqual(manual_debit.period_start.isoformat(), "2026-03-01")
         self.assertEqual(manual_debit.debit_total, Decimal("125.0000"))
+        self.assertEqual(manual_debit.line_count, 1)
 
 
     def test_trial_balance_uses_rollups_for_full_months_and_direct_totals_for_boundaries(self):
@@ -704,6 +705,41 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
         self.assertEqual(result.data["pagination"]["total_rows"], 3)
         self.assertTrue(result.data["pagination"]["has_next"])
         self.assertEqual(Decimal(str(result.data["closing_balance"])), Decimal("375.0000"))
+
+    def test_general_ledger_full_month_pagination_count_uses_verified_rollup_line_counts(self):
+        from django.core.management import call_command
+        from accounting.models import AccountPeriodBalanceBuildState
+
+        self._post("GL-COUNT-OPENING", "2026-01-01", JournalEntry.Source.OPENING)
+        self._post("GL-COUNT-JAN", "2026-01-12", JournalEntry.Source.MANUAL)
+        self._post("GL-COUNT-JUN", "2026-06-10", JournalEntry.Source.MANUAL)
+        call_command("rebuild_account_period_balances", company=self.company.pk, verbosity=0)
+        call_command("verify_account_period_balances", company=self.company.pk, verbosity=0)
+        self.assertTrue(
+            AccountPeriodBalanceBuildState.objects.get(company=self.company).is_complete
+        )
+
+        url = (
+            f"/api/accounting/journal-entries/general-ledger/?company={self.company.pk}"
+            f"&account={self.debit_account.pk}&date_from=2026-01-01&date_to=2026-12-31"
+            "&page=1&page_size=1"
+        )
+        with CaptureQueriesContext(connection) as captured:
+            result = self.client.get(url)
+
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data["pagination"]["total_rows"], 2)
+        self.assertEqual(result.data["pagination"]["total_pages"], 2)
+        self.assertTrue(any(
+            "accounting_accountperiodbalance" in query["sql"].lower()
+            and "line_count" in query["sql"].lower()
+            for query in captured.captured_queries
+        ))
+        self.assertFalse(any(
+            "count(*)" in query["sql"].lower()
+            and "accounting_journalline" in query["sql"].lower()
+            for query in captured.captured_queries
+        ))
 
     def test_ledger_pagination_running_balances_and_trial_balance_order_match_after_rollup(self):
         from django.core.management import call_command
