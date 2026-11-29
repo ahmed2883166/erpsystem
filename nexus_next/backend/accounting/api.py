@@ -347,7 +347,7 @@ def _aggregate_balance_sheet_account_totals(
         snapshot_boundaries = Q(entry__branch_id__in=snapshot_ids) & (
             Q(
                 entry__entry_date__gte=fiscal_year_start,
-                entry__entry_date__lt=first_full_snapshot_month,
+                entry__entry_date__lt=min(first_full_snapshot_month, cutoff),
             )
             | Q(
                 entry__entry_date__gte=cutoff_month,
