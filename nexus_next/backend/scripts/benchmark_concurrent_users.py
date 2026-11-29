@@ -58,7 +58,9 @@ def deactivate_benchmark_users(usernames):
 
 BASE = os.getenv("BENCHMARK_BASE_URL", "http://127.0.0.1:8000")
 PASSWORD = secrets.token_urlsafe(32)
-ITERATIONS = 5
+ITERATIONS = int(os.getenv("BENCHMARK_ITERATIONS", "5"))
+if ITERATIONS < 1:
+    raise SystemExit("BENCHMARK_ITERATIONS must be a positive integer.")
 
 
 def client():
