@@ -83,8 +83,8 @@ def _clear_challenge(session):
 
 
 def begin_mfa_challenge(request, user):
-    _fernet()
     request.session.flush()
+    _fernet()
     enrollment = not user.totp_enabled
     if enrollment and not user.totp_pending_secret_encrypted:
         user.totp_pending_secret_encrypted = encrypt_totp_secret(_new_secret())
