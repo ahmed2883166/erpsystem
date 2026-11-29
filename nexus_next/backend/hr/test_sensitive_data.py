@@ -40,6 +40,9 @@ class EmployeeSensitiveDataTests(TestCase):
         self.manager_user = User.objects.create_user(
             username="sensitive_manager", password="test-password",
         )
+        self.outsider_user = User.objects.create_user(
+            username="sensitive_outsider", password="test-password",
+        )
         self.employee = Employee.objects.create(
             company=company, branch=branch, user=self.employee_user,
             code="SENSITIVE-001", full_name_ar="موظف اختبار",
@@ -84,7 +87,7 @@ class EmployeeSensitiveDataTests(TestCase):
 
     def test_sensitive_values_hidden_from_users_without_permission(self):
         data = EmployeeSerializer(
-            self.employee, context={"request": SimpleNamespace(user=self.manager_user)}
+            self.employee, context={"request": SimpleNamespace(user=self.outsider_user)}
         ).data
         self.assertEqual(data["national_id"], "••••••••")
         self.assertEqual(data["insurance_number"], "••••••••")
@@ -110,9 +113,9 @@ class EmployeeSensitiveDataTests(TestCase):
         permission = Permission.objects.get(
             content_type__app_label="hr", codename="view_sensitive_employee_data",
         )
-        self.manager_user.user_permissions.add(permission)
+        self.outsider_user.user_permissions.add(permission)
         data = EmployeeSerializer(
-            self.employee, context={"request": SimpleNamespace(user=self.manager_user)}
+            self.employee, context={"request": SimpleNamespace(user=self.outsider_user)}
         ).data
         self.assertEqual(data["national_id"], "29001011234567")
         self.assertEqual(data["insurance_number"], "INS-123456")
