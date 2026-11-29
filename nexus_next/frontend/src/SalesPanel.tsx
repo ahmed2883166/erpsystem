@@ -71,7 +71,8 @@ const refresh = async () => {
         api.customers(companyId), inventoryApi.products(companyId), inventoryApi.warehouses(companyId), api.allBranches(companyId),
         salesApi.deliveries(companyId), salesApi.invoices(companyId), salesApi.receipts(companyId), salesApi.returns(companyId), api.taxCodes(companyId), treasuryApi.accounts(companyId), api.currencies(), api.exchangeRates(companyId), salesApi.quotations(companyId), salesApi.orders(companyId), api.companies(), salesApi.receiptBatches(companyId),
       ]);
-      setCustomers(c); setProducts(p); setWarehouses(w); setBranches(b); setDeliveries(d); setOrders(so); setInvoices(i); setReceipts(r); setReceiptBatches(rb); setReturns(sr); setQuotations(q); setCompanyProfile(companyRows.find(x=>x.id===companyId)||null); setTaxCodes(t.filter(x => x.is_active && x.category !== "reverse_charge")); setTreasuryAccounts(ta.filter(x => x.is_active)); setCurrencies(cur.filter(x => x.is_active)); setExchangeRates(fx);
+      const activeCompany = companyRows.find(x=>x.id===companyId)||null;
+      setCustomers(c); setProducts(p); setWarehouses(w); setBranches(b); setDeliveries(d); setOrders(so); setInvoices(i); setReceipts(r); setReceiptBatches(rb); setReturns(sr); setQuotations(q); setCompanyProfile(activeCompany); setTaxCodes(t.filter(x => x.is_active && x.category !== "reverse_charge" && x.country === activeCompany?.country)); setTreasuryAccounts(ta.filter(x => x.is_active)); setCurrencies(cur.filter(x => x.is_active)); setExchangeRates(fx);
       setReceiptForm((old) => ({ ...old, payment_account: String(ta.find(x => x.is_active && x.kind === old.method)?.account || "") }));
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المبيعات."); }
     finally { setBusy(false); }
