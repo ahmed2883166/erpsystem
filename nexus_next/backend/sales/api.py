@@ -1271,7 +1271,8 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
             "invoice__customer_id", "invoice__customer__name_ar",
         ).annotate(
             invoice_count=Count("invoice_id", distinct=True),
-            quantity=Sum("quantity"), net=Sum("net_amount"), tax=Sum("tax_amount"),
+            quantity=Sum("quantity"), net=Sum("net_amount"),
+            tax=Sum("tax_amount", filter=Q(tax_code__isnull=True) | Q(tax_code__company_id=company_id, tax_code__country=company.country)),
             discount=Sum("discount_amount"), cost=Sum("_allocated_sales_cost"),
         )
         customer_returns = return_lines.values(
@@ -1279,7 +1280,8 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
             "sales_return__invoice__customer__name_ar",
         ).annotate(
             quantity=Sum("quantity"), net=Sum("net_amount"),
-            tax=Sum("tax_amount"), cost=Sum("cost_amount"),
+            tax=Sum("tax_amount", filter=Q(invoice_line__tax_code__isnull=True) | Q(invoice_line__tax_code__company_id=company_id, invoice_line__tax_code__country=company.country)),
+            cost=Sum("cost_amount"),
         )
         customer_return_reversals = return_reversal_lines.values(
             "sales_return__invoice__customer_id",
@@ -1331,7 +1333,8 @@ class SalesInvoiceViewSet(SalesBaseViewSet):
         product_sales = invoice_lines_with_allocated_cost().values(
             "product_id", "product__code", "product__name_ar",
         ).annotate(
-            quantity=Sum("quantity"), net=Sum("net_amount"), tax=Sum("tax_amount"),
+            quantity=Sum("quantity"), net=Sum("net_amount"),
+            tax=Sum("tax_amount", filter=Q(tax_code__isnull=True) | Q(tax_code__company_id=company_id, tax_code__country=company.country)),
             discount=Sum("discount_amount"), cost=Sum("_allocated_sales_cost"),
             invoice_count=Count("invoice_id", distinct=True),
         )
