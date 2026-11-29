@@ -3412,3 +3412,35 @@ class FixedAssetIAS36ReversalTests(TestCase):
             reversal.hypothetical_carrying_amount,
         )
 
+
+
+class AccountingReportTimeoutConfigTests(TestCase):
+    def test_report_statement_timeout_is_disabled_by_default(self):
+        from unittest.mock import patch
+
+        from accounting.api import _accounting_report_statement_timeout_ms
+
+        with patch.dict("os.environ", {}, clear=False):
+            import os
+            os.environ.pop("ADMRAIL_REPORT_STATEMENT_TIMEOUT_MS", None)
+            self.assertEqual(_accounting_report_statement_timeout_ms(), 0)
+
+    def test_report_statement_timeout_accepts_a_bounded_value(self):
+        from unittest.mock import patch
+
+        from accounting.api import _accounting_report_statement_timeout_ms
+
+        with patch.dict("os.environ", {"ADMRAIL_REPORT_STATEMENT_TIMEOUT_MS": "45000"}):
+            self.assertEqual(_accounting_report_statement_timeout_ms(), 45000)
+
+    def test_report_statement_timeout_rejects_unsafe_values(self):
+        from unittest.mock import patch
+
+        from accounting.api import _accounting_report_statement_timeout_ms
+
+        for value in ("-1", "500", "300001", "not-a-number"):
+            with self.subTest(value=value), patch.dict(
+                "os.environ", {"ADMRAIL_REPORT_STATEMENT_TIMEOUT_MS": value}
+            ):
+                with self.assertRaises(ValueError):
+                    _accounting_report_statement_timeout_ms()
