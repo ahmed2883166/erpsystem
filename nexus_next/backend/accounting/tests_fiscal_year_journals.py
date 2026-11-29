@@ -388,6 +388,173 @@ class FiscalYearJournalSafetyTests(APITestCase):
         self.assertEqual(closed.status_code, 200, closed.content)
 
 
+    def test_three_consecutive_fiscal_years_carry_forward_retained_earnings(self):
+        from accounting.models import JournalLine
+        from accounting.services import post_journal
+
+        year_2027 = FiscalYear.objects.create(
+            company=self.company, name="2027",
+            start_date="2027-01-01", end_date="2027-12-31",
+        )
+        year_2028 = FiscalYear.objects.create(
+            company=self.company, name="2028",
+            start_date="2028-01-01", end_date="2028-12-31",
+        )
+        retained = ChartOfAccount.objects.create(
+            company=self.company, code="3100", name_ar="الأرباح المحتجزة",
+            nature="equity", is_group=False, allow_posting=True,
+        )
+        revenue = ChartOfAccount.objects.create(
+            company=self.company, code="4000", name_ar="الإيرادات",
+            nature="revenue", is_group=False, allow_posting=True,
+        )
+        expense = ChartOfAccount.objects.create(
+            company=self.company, code="5000", name_ar="المصروفات",
+            nature="expense", is_group=False, allow_posting=True,
+        )
+
+        def post(year, number, entry_date, source, rows):
+            entry = JournalEntry.objects.create(
+                company=self.company, branch=self.branch, fiscal_year=year,
+                entry_number=number, entry_date=entry_date,
+                description=f"اختبار ترحيل السنوات المالية - {number}",
+                source_type=source,
+            )
+            JournalLine.objects.bulk_create([
+                JournalLine(
+                    entry=entry, account=account,
+                    debit=Decimal(debit), credit=Decimal(credit),
+                )
+                for account, debit, credit in rows
+            ])
+            post_journal(entry.pk)
+            return entry
+
+        def account_net(year, account):
+            totals = JournalLine.objects.filter(
+                entry__fiscal_year=year,
+                entry__status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED),
+                account=account,
+            ).aggregate(
+                debit=Sum("debit"), credit=Sum("credit"),
+            )
+            return (totals["debit"] or Decimal("0")) - (totals["credit"] or Decimal("0"))
+
+        # 2026: opening 1,000 + profit 300 -> closing cash 1,300, retained earnings 300.
+        post(self.year, "FY26-OPEN", "2026-01-01", JournalEntry.Source.OPENING, [
+            (self.asset, "1000", "0"), (self.equity, "0", "1000"),
+        ])
+        post(self.year, "FY26-REV", "2026-06-01", JournalEntry.Source.MANUAL, [
+            (self.asset, "500", "0"), (revenue, "0", "500"),
+        ])
+        post(self.year, "FY26-EXP", "2026-07-01", JournalEntry.Source.MANUAL, [
+            (expense, "200", "0"), (self.asset, "0", "200"),
+        ])
+        post(self.year, "FY26-CLOSE", "2026-12-31", JournalEntry.Source.CLOSING, [
+            (revenue, "500", "0"), (expense, "0", "200"), (retained, "0", "300"),
+        ])
+        post(year_2027, "FY27-OPEN", "2027-01-01", JournalEntry.Source.OPENING, [
+            (self.asset, "1300", "0"), (self.equity, "0", "1000"),
+            (retained, "0", "300"),
+        ])
+
+        # 2027: a 100 loss must reduce retained earnings from 300 to 200.
+        post(year_2027, "FY27-REV", "2027-05-01", JournalEntry.Source.MANUAL, [
+            (self.asset, "400", "0"), (revenue, "0", "400"),
+        ])
+        post(year_2027, "FY27-EXP", "2027-08-01", JournalEntry.Source.MANUAL, [
+            (expense, "500", "0"), (self.asset, "0", "500),
+        ])
+        post(year_2027, "FY27-CLOSE", "2027-12-31", JournalEntry.Source.CLOSING, [
+            (revenue, "400", "0"), (retained, "100", "0"), (expense, "0", "500"),
+        ])
+        post(year_2028, "FY28-OPEN", "2028-01-01", JournalEntry.Source.OPENING, [
+            (self.asset, "1200", "0"), (self.equity, "0", "1000"),
+            (retained, "0", "200"),
+        ])
+
+        # 2028: a 250 profit raises accumulated retained earnings to 450.
+        post(year_2028, "FY28-REV", "2028-04-01", JournalEntry.Source.MANUAL, [
+            (self.asset, "700", "0"), (revenue, "0", "700"),
+        ])
+        post(year_2028, "FY28-EXP", "2028-09-01", JournalEntry.Source.MANUAL, [
+            (expense, "450", "0"), (self.asset, "0", "450"),
+        ])
+        post(year_2028, "FY28-CLOSE", "2028-12-31", JournalEntry.Source.CLOSING, [
+            (revenue, "700", "0"), (expense, "0", "450"), (retained, "0", "250"),
+        ])
+
+        # Closing review must validate both closing journals and next-year openings.
+        for year in (self.year, year_2027):
+            review = self.client.get(
+                f"/api/setup/fiscal-years/{year.pk}/closing_review/"
+            )
+            self.assertEqual(review.status_code, 200, review.data)
+            self.assertEqual(review.data["opening_balance_mismatches"], 0, review.data)
+            self.assertTrue(review.data["can_close"], review.data)
+            closed = self.client.post(
+                f"/api/setup/fiscal-years/{year.pk}/close/", {}, format="json"
+            )
+            self.assertEqual(closed.status_code, 200, closed.data)
+
+        final_review = self.client.get(
+            f"/api/setup/fiscal-years/{year_2028.pk}/closing_review/"
+        )
+        self.assertEqual(final_review.status_code, 200, final_review.data)
+        self.assertTrue(final_review.data["can_close"], final_review.data)
+        final_close = self.client.post(
+            f"/api/setup/fiscal-years/{year_2028.pk}/close/", {}, format="json"
+        )
+        self.assertEqual(final_close.status_code, 200, final_close.data)
+
+        # Each year's revenue and expense accounts must be zero after closing.
+        for year in (self.year, year_2027, year_2028):
+            self.assertEqual(account_net(year, revenue), Decimal("0"))
+            self.assertEqual(account_net(year, expense), Decimal("0"))
+
+        # Net profit/loss is retained once, cumulatively: +300, then -100, then +250.
+        self.assertEqual(account_net(self.year, self.asset), Decimal("1300"))
+        self.assertEqual(account_net(year_2027, self.asset), Decimal("1200"))
+        self.assertEqual(account_net(year_2028, self.asset), Decimal("1450"))
+        self.assertEqual(account_net(self.year, retained), Decimal("-300"))
+        self.assertEqual(account_net(year_2027, retained), Decimal("-500"))
+        self.assertEqual(account_net(year_2028, retained), Decimal("-450"))
+
+        # The opening journal in each new year equals the prior year's closing balances.
+        opening_2027 = JournalEntry.objects.get(
+            fiscal_year=year_2027, source_type=JournalEntry.Source.OPENING,
+        )
+        opening_2028 = JournalEntry.objects.get(
+            fiscal_year=year_2028, source_type=JournalEntry.Source.OPENING,
+        )
+        self.assertEqual(
+            JournalLine.objects.filter(entry=opening_2027, account=retained).aggregate(
+                debit=Sum("debit"), credit=Sum("credit"),
+            ),
+            {"debit": Decimal("0.0000"), "credit": Decimal("300.0000")},
+        )
+        self.assertEqual(
+            JournalLine.objects.filter(entry=opening_2028, account=retained).aggregate(
+                debit=Sum("debit"), credit=Sum("credit"),
+            ),
+            {"debit": Decimal("0.0000"), "credit": Decimal("200.0000")},
+        )
+
+        # Income statements continue to show only the current year's result,
+        # not the closing journal or accumulated prior-year retained earnings.
+        for year, expected_profit in (
+            (self.year, Decimal("300.0000")),
+            (year_2027, Decimal("-100.0000")),
+            (year_2028, Decimal("250.0000")),
+        ):
+            report = self.client.get(
+                "/api/accounting/journal-entries/income-statement/"
+                f"?company={self.company.pk}&date_from={year.start_date}&date_to={year.end_date}"
+            )
+            self.assertEqual(report.status_code, 200, report.data)
+            self.assertEqual(Decimal(str(report.data["net_profit"])), expected_profit)
+
+
 class AccountingReportPostgresProfileTests(APITestCase):
     def test_large_report_scope_uses_bounded_single_worker_postgres_profile(self):
         if connection.vendor != "postgresql":
