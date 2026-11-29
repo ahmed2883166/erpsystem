@@ -146,7 +146,7 @@ def post_journal(entry_id: int, actor=None) -> JournalEntry:
         raise ValidationError("القيد الافتتاحي يجب أن يكون بتاريخ بداية السنة المالية.")
     if entry.source_type == JournalEntry.Source.CLOSING and entry.entry_date != fiscal_year.end_date:
         raise ValidationError("قيد الإقفال يجب أن يكون بتاريخ نهاية السنة المالية.")
-    ensure_fiscal_period_open(fiscal_year, entry.entry_date)
+    ensure_fiscal_period_open(fiscal_year, entry.entry_date, entry.branch_id)
     if entry.branch.company_id != entry.company_id:
         raise ValidationError("الفرع لا يتبع شركة القيد.")
 
