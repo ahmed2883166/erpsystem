@@ -90,4 +90,11 @@ class Migration(migrations.Migration):
         migrations.AlterField("employee", "national_id", field=EncryptedCharField(blank=True, max_length=512)),
         migrations.AlterField("employee", "insurance_number", field=EncryptedCharField(blank=True, max_length=512)),
         migrations.AlterField("employee", "bank_account", field=EncryptedCharField(blank=True, max_length=512)),
+        migrations.AlterModelOptions(
+            name="employee",
+            options={
+                "ordering": ("code",),
+                "permissions": [("view_sensitive_employee_data", "Can view full sensitive employee identifiers")],
+            },
+        ),
     ]
