@@ -1048,12 +1048,15 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
             entry_number="IS-ROLLUP-CLOSE", entry_date="2026-12-31",
             description="قيد إقفال لا يظهر في قائمة الدخل", source_type=JournalEntry.Source.CLOSING,
         )
-        self.JournalLine.objects.create(
-            entry=closing, account=revenue, debit="100.0000", credit="0",
-        )
-        self.JournalLine.objects.create(
-            entry=closing, account=self.credit_account, debit="0", credit="100.0000",
-        )
+        for account, debit, credit in (
+            (revenue, "100.0000", "0"),
+            (cogs, "0", "40.0000"),
+            (operating_expense, "0", "10.0000"),
+            (self.credit_account, "0", "50.0000"),
+        ):
+            self.JournalLine.objects.create(
+                entry=closing, account=account, debit=debit, credit=credit,
+            )
         post_journal(closing.pk)
 
         url = (
@@ -1066,6 +1069,14 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
         self.assertEqual(direct.data["cost_of_sales_total"], Decimal("40.0000"))
         self.assertEqual(direct.data["expenses_total"], Decimal("10.0000"))
         self.assertEqual(direct.data["net_profit"], Decimal("50.0000"))
+        balance_url = (
+            f"/api/accounting/journal-entries/balance-sheet/?company={self.company.pk}"
+            "&as_of=2026-12-31"
+        )
+        direct_balance = self.client.get(balance_url)
+        self.assertEqual(direct_balance.status_code, 200, direct_balance.data)
+        self.assertEqual(direct_balance.data["current_year_profit"], Decimal("0.0000"))
+        self.assertEqual(direct_balance.data["difference"], Decimal("0.0000"))
 
         call_command("rebuild_account_period_balances", company=self.company.pk, verbosity=0)
         call_command("verify_account_period_balances", company=self.company.pk, verbosity=0)
@@ -1076,3 +1087,6 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
         rolled_up = self.client.get(url)
         self.assertEqual(rolled_up.status_code, 200, rolled_up.data)
         self.assertEqual(rolled_up.data, direct.data)
+        rolled_up_balance = self.client.get(balance_url)
+        self.assertEqual(rolled_up_balance.status_code, 200, rolled_up_balance.data)
+        self.assertEqual(rolled_up_balance.data, direct_balance.data)
