@@ -74,6 +74,9 @@ if ($CreatedEnvironmentFile) {
   }
 }
 $EnvironmentText = Get-Content -LiteralPath $EnvFile -Raw
+$ProtectSecretFile = Join-Path $Root "scripts\Protect-Admrail-SecretFile.ps1"
+if (-not (Test-Path -LiteralPath $ProtectSecretFile)) { throw "ملف حماية أسرار Admrail غير موجود." }
+& $ProtectSecretFile -Path $EnvFile
 if ($EnvironmentText.Contains("POSTGRES_PASSWORD=replace-with-a-strong-local-password")) {
   throw "غيّر POSTGRES_PASSWORD في backend/.env إلى كلمة مرور PostgreSQL الفعلية."
 }
