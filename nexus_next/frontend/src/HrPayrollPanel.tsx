@@ -239,12 +239,14 @@ const submitRuleSet = async (event:FormEvent) => {
     event.preventDefault();if(!companyId||!country)return;
     setBusy(true);setError("");setNotice("");
     try {
-      const brackets=JSON.parse(ruleSetDraft.annual_brackets);
-      if(!Array.isArray(brackets)) throw new Error("شرائح الضريبة يجب أن تكون مصفوفة JSON.");
       const configuration={
         monthly_daily_divisor:Number(ruleSetDraft.monthly_daily_divisor),
         insurance:{min_base:Number(ruleSetDraft.min_base),max_base:Number(ruleSetDraft.max_base),employee_rate:Number(ruleSetDraft.employee_rate),employer_rate:Number(ruleSetDraft.employer_rate)},
-        tax:{annual_personal_exemption:Number(ruleSetDraft.annual_personal_exemption),annual_brackets:brackets},
+        ...(country === "EG" ? (() => {
+          const brackets=JSON.parse(ruleSetDraft.annual_brackets);
+          if(!Array.isArray(brackets)) throw new Error("شرائح ضريبة المرتبات يجب أن تكون مصفوفة JSON.");
+          return {tax:{annual_personal_exemption:Number(ruleSetDraft.annual_personal_exemption),annual_brackets:brackets}};
+        })() : {}),
       };
       await hrApi.createPayrollRuleSet({company:companyId,country,name:ruleSetDraft.name,effective_from:ruleSetDraft.effective_from,effective_to:ruleSetDraft.effective_to||null,configuration,is_active:true});
       setNotice("تم حفظ مجموعة القواعد بتاريخ سريان محدد. راجع القيم القانونية قبل استخدامها.");await load();
@@ -361,11 +363,11 @@ const exportEmployeePayReport = () => {
         <label>كود العنصر<input required maxLength={32} value={componentDraft.code} onChange={e=>setComponentDraft({...componentDraft,code:e.target.value})}/></label>
         <label>اسم العنصر<input required value={componentDraft.name_ar} onChange={e=>setComponentDraft({...componentDraft,name_ar:e.target.value})}/></label>
         <label>نوع العنصر<select value={componentDraft.kind} onChange={e=>setComponentDraft({...componentDraft,kind:e.target.value as HrPayrollComponent["kind"]})}><option value="earning">استحقاق</option><option value="deduction">استقطاع موظف</option><option value="employer_share">حصة صاحب العمل</option></select></label>
-        <label>طريقة الحساب<select value={componentDraft.method} onChange={e=>setComponentDraft({...componentDraft,method:e.target.value as HrPayrollComponent["method"]})}><option value="fixed">مبلغ ثابت</option><option value="percent_basic">نسبة من الأساسي</option><option value="per_day">حسب الأيام</option><option value="per_hour">حسب الساعات</option><option value="friday_double_day">عمل الجمعة بضعف اليومية</option><option value="employee_insurance">تأمينات الموظف حسب القواعد</option><option value="employer_insurance">تأمينات صاحب العمل حسب القواعد</option><option value="progressive_tax">ضريبة شرائح حسب القواعد</option><option value="manual">إدخال يدوي</option></select></label>
+        <label>طريقة الحساب<select value={componentDraft.method} onChange={e=>setComponentDraft({...componentDraft,method:e.target.value as HrPayrollComponent["method"]})}><option value="fixed">مبلغ ثابت</option><option value="percent_basic">نسبة من الأساسي</option><option value="per_day">حسب الأيام</option><option value="per_hour">حسب الساعات</option><option value="friday_double_day">عمل الجمعة بضعف اليومية</option><option value="employee_insurance">تأمينات الموظف حسب القواعد</option><option value="employer_insurance">تأمينات صاحب العمل حسب القواعد</option>{country === "EG" && <option value="progressive_tax">ضريبة شرائح حسب القواعد المصرية</option>}<option value="manual">إدخال يدوي</option></select></label>
         <label>القيمة الافتراضية<input type="number" min="0" step="0.0001" value={componentDraft.default_value} onChange={e=>setComponentDraft({...componentDraft,default_value:e.target.value})}/></label>
         <label>حساب المصروف (للاستحقاق/حصة صاحب العمل)<select value={componentDraft.expense_account} onChange={e=>setComponentDraft({...componentDraft,expense_account:e.target.value})}><option value="">الحساب الافتراضي لمصروف المرتبات</option>{accounts.filter(a=>a.nature==="expense"&&a.is_active&&!a.is_group&&a.allow_posting).map(a=><option key={a.id} value={a.id}>{a.code} — {a.name_ar}</option>)}</select></label>
         <label>حساب الالتزام (للاستقطاع/حصة صاحب العمل)<select value={componentDraft.payable_account} onChange={e=>setComponentDraft({...componentDraft,payable_account:e.target.value})}><option value="">اختر حساب الالتزام</option>{accounts.filter(a=>a.nature==="liability"&&a.is_active&&!a.is_group&&a.allow_posting).map(a=><option key={a.id} value={a.id}>{a.code} — {a.name_ar}</option>)}</select></label>
-        <label className="checkbox-filter"><input type="checkbox" checked={componentDraft.affects_taxable_base} onChange={e=>setComponentDraft({...componentDraft,affects_taxable_base:e.target.checked})}/> يدخل في وعاء الضريبة</label>
+        {country === "EG" && <label className="checkbox-filter"><input type="checkbox" checked={componentDraft.affects_taxable_base} onChange={e=>setComponentDraft({...componentDraft,affects_taxable_base:e.target.checked})}/> يدخل في وعاء ضريبة المرتبات</label>}
         <label className="checkbox-filter"><input type="checkbox" checked={componentDraft.affects_insurance_base} onChange={e=>setComponentDraft({...componentDraft,affects_insurance_base:e.target.checked})}/> يدخل في وعاء التأمينات</label>
         <label className="checkbox-filter"><input type="checkbox" checked={componentDraft.requires_approval} onChange={e=>setComponentDraft({...componentDraft,requires_approval:e.target.checked})}/> يتطلب اعتمادًا قبل الصرف</label>
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy}>حفظ عنصر المرتب</button></div>
@@ -469,22 +471,24 @@ const exportEmployeePayReport = () => {
       <div className="data-table-wrap"><table><thead><tr><th>رقم السلفة</th><th>الموظف</th><th>الأصل</th><th>الرصيد</th><th>قيمة القسط</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>{loans.map(x=><tr key={x.id}><td>{x.reference}</td><td>{x.employee_name}</td><td>{money(x.principal)}</td><td>{money(x.outstanding_balance)}</td><td>{money(x.installment_amount)}</td><td>{{draft:"مسودة",pending:"بانتظار الاعتماد",active:"سارية",settled:"مسددة",suspended:"موقوفة"}[x.status] || x.status}</td><td>{(x.status==="draft"||x.status==="pending") ? <button type="button" className="subtle-button" disabled={busy||(x.status==="draft"&&!loanDisbursementAccount)} onClick={()=>void disburseLoan(x.id)}>{x.status==="pending"?"إعادة محاولة الصرف":"صرف السلفة"}</button> : x.disbursement_transaction ? "تم الصرف" : "—"}</td></tr>)}</tbody></table>{!loans.length&&<div className="table-empty">لا توجد سلف مسجلة.</div>}</div>
     </>}
     {tab==="rules"&&<>
-      <div className="asset-report-note">لا توجد نسب قانونية افتراضية. أدخل القيم المعتمدة للشركة والسنة من مستنداتك الرسمية. محرك الحساب لن يستخدم قواعد ناقصة.</div>
+      <div className="asset-report-note">{country === "SA" ? "النظام السعودي: لا توجد ضريبة دخل على راتب الموظف. تُستخدم هذه الشاشة لإعداد اشتراكات التأمينات الاجتماعية GOSI فقط. لا تعتمد نسبًا موحدة قبل تحديد فئة اشتراك كل موظف." : "النظام المصري: تُسجل شرائح ضريبة المرتبات السنوية والتأمينات الاجتماعية كلٌ حسب تاريخ سريانه. أدخل القيم المعتمدة من المستندات الرسمية؛ لا يستخدم المحرك قواعد ضريبية ناقصة."}</div>
       <form className="journal-form" onSubmit={submitRuleSet}>
         <label>اسم مجموعة القواعد<input required value={ruleSetDraft.name} onChange={e=>setRuleSetDraft({...ruleSetDraft,name:e.target.value})}/></label>
         <label>الدولة<input readOnly value={country==="SA"?"السعودية":"مصر"}/></label>
         <label>تاريخ السريان<input type="date" required value={ruleSetDraft.effective_from} onChange={e=>setRuleSetDraft({...ruleSetDraft,effective_from:e.target.value})}/></label>
         <label>تاريخ الانتهاء<input type="date" value={ruleSetDraft.effective_to} onChange={e=>setRuleSetDraft({...ruleSetDraft,effective_to:e.target.value})}/></label>
         <label>مقسم اليوم الشهري<input type="number" min="1" step="1" required value={ruleSetDraft.monthly_daily_divisor} onChange={e=>setRuleSetDraft({...ruleSetDraft,monthly_daily_divisor:e.target.value})}/></label>
-        <label>الحد الأدنى لوعاء التأمين<input type="number" min="0" step="0.01" required value={ruleSetDraft.min_base} onChange={e=>setRuleSetDraft({...ruleSetDraft,min_base:e.target.value})}/></label>
-        <label>الحد الأقصى لوعاء التأمين<input type="number" min="0" step="0.01" required value={ruleSetDraft.max_base} onChange={e=>setRuleSetDraft({...ruleSetDraft,max_base:e.target.value})}/></label>
-        <label>نسبة الموظف %<input type="number" min="0" max="100" step="0.0001" required value={ruleSetDraft.employee_rate} onChange={e=>setRuleSetDraft({...ruleSetDraft,employee_rate:e.target.value})}/></label>
-        <label>نسبة صاحب العمل %<input type="number" min="0" max="100" step="0.0001" required value={ruleSetDraft.employer_rate} onChange={e=>setRuleSetDraft({...ruleSetDraft,employer_rate:e.target.value})}/></label>
-        <label>الإعفاء الضريبي السنوي<input type="number" min="0" step="0.01" required value={ruleSetDraft.annual_personal_exemption} onChange={e=>setRuleSetDraft({...ruleSetDraft,annual_personal_exemption:e.target.value})}/></label>
-        <label className="form-wide">شرائح الضريبة السنوية — JSON<textarea rows={4} value={ruleSetDraft.annual_brackets} onChange={e=>setRuleSetDraft({...ruleSetDraft,annual_brackets:e.target.value})}/></label>
+        <label>{country === "SA" ? "الحد الأدنى لأجر الاشتراك في GOSI" : "الحد الأدنى لأجر الاشتراك التأميني"}<input type="number" min="0" step="0.01" required value={ruleSetDraft.min_base} onChange={e=>setRuleSetDraft({...ruleSetDraft,min_base:e.target.value})}/></label>
+        <label>{country === "SA" ? "الحد الأعلى لأجر الاشتراك في GOSI" : "الحد الأقصى لأجر الاشتراك التأميني"}<input type="number" min="0" step="0.01" required value={ruleSetDraft.max_base} onChange={e=>setRuleSetDraft({...ruleSetDraft,max_base:e.target.value})}/></label>
+        <label>{country === "SA" ? "حصة المشترك من GOSI %" : "حصة الموظف من التأمينات %"}<input type="number" min="0" max="100" step="0.0001" required value={ruleSetDraft.employee_rate} onChange={e=>setRuleSetDraft({...ruleSetDraft,employee_rate:e.target.value})}/></label>
+        <label>{country === "SA" ? "حصة صاحب العمل من GOSI %" : "حصة الشركة من التأمينات %"}<input type="number" min="0" max="100" step="0.0001" required value={ruleSetDraft.employer_rate} onChange={e=>setRuleSetDraft({...ruleSetDraft,employer_rate:e.target.value})}/></label>
+        {country === "EG" && <>
+          <label>الإعفاء الضريبي السنوي المصري<input type="number" min="0" step="0.01" required value={ruleSetDraft.annual_personal_exemption} onChange={e=>setRuleSetDraft({...ruleSetDraft,annual_personal_exemption:e.target.value})}/></label>
+          <label className="form-wide">شرائح ضريبة المرتبات السنوية المصرية — JSON<textarea rows={4} value={ruleSetDraft.annual_brackets} onChange={e=>setRuleSetDraft({...ruleSetDraft,annual_brackets:e.target.value})}/></label>
+        </>}
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy||!country}>حفظ مجموعة القواعد</button></div>
       </form>
-      <div className="data-table-wrap"><table><thead><tr><th>الاسم</th><th>الدولة</th><th>من</th><th>إلى</th><th>الحالة</th></tr></thead><tbody>{ruleSets.map(x=><tr key={x.id}><td>{x.name}</td><td>{x.country}</td><td>{x.effective_from}</td><td>{x.effective_to||"مستمرة"}</td><td>{x.is_active?"نشطة":"غير نشطة"}</td></tr>)}</tbody></table>{!ruleSets.length&&<div className="table-empty">لا توجد مجموعات قواعد محفوظة.</div>}</div>
+      <div className="data-table-wrap"><table><thead><tr><th>الاسم</th><th>الدولة</th><th>من</th><th>إلى</th><th>الحالة</th></tr></thead><tbody>{ruleSets.map(x=><tr key={x.id}><td>{x.name}</td><td>{x.country === "SA" ? "السعودية" : "مصر"}</td><td>{x.effective_from}</td><td>{x.effective_to||"مستمرة"}</td><td>{x.is_active?"نشطة":"غير نشطة"}</td></tr>)}</tbody></table>{!ruleSets.length&&<div className="table-empty">لا توجد مجموعات قواعد محفوظة.</div>}</div>
     </>}
     {tab==="payroll"&&<>
       <form className="journal-form" onSubmit={submitCycle}>
