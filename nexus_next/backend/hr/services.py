@@ -127,7 +127,8 @@ def calculate_payroll_cycle(cycle_id, actor=None):
     if cycle.rule_set_id:
         if not cycle.rule_set.is_active or cycle.rule_set.country != cycle.company.country:
             raise ValidationError("مجموعة القواعد غير نشطة أو لا تطابق بلد الشركة.")
-        if cycle.company.country == "SA" and (cycle.rule_set.configuration or {}).get("tax"):
+        rule_configuration = cycle.rule_set.configuration if isinstance(cycle.rule_set.configuration, dict) else {}
+        if cycle.company.country == "SA" and rule_configuration.get("tax"):
             raise ValidationError("لا يجوز تطبيق ضريبة دخل على رواتب الموظفين في السعودية؛ راجع إعدادات GOSI.")
         if cycle.rule_set.effective_from > cycle.period_start or (
             cycle.rule_set.effective_to and cycle.rule_set.effective_to < cycle.period_end
