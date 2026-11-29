@@ -1758,7 +1758,8 @@ class JournalEntryViewSet(AccountingViewSet):
                 # Monthly rollups replace the full-period SUM; exact movement rows
                 # and pagination still come from the journal-line ledger.
                 account_totals = _aggregate_trial_balance_period_totals(
-                    base, company_id, branch_ids, date_from, date_to, not include_closing
+                    base, company_id, branch_ids, date_from, date_to, not include_closing,
+                    account_ids=[account_id],
                 ).get(account_id, {"debit_total": Decimal("0"), "credit_total": Decimal("0")})
                 period_total = account_totals["debit_total"] - account_totals["credit_total"]
             else:
