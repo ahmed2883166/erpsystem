@@ -5,7 +5,6 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.db import connection
 from django.test import TestCase, override_settings
-from rest_framework.test import APIRequestFactory
 
 from companies.models import Branch, Company, Currency
 from hr.api import EmployeeSensitiveSearchFilter
@@ -76,9 +75,7 @@ class EmployeeSensitiveDataTests(TestCase):
         self.assertEqual(self.employee.bank_account_hash, sensitive_value_hash("EG123456789"))
 
     def test_employee_search_matches_encrypted_identifiers_by_hmac(self):
-        request = APIRequestFactory().get(
-            "/api/hr/employees/", {"search": "29001011234567"}
-        )
+        request = SimpleNamespace(query_params={"search": "29001011234567"})
         view = SimpleNamespace(search_fields=("code", "full_name_ar", "phone"))
         results = EmployeeSensitiveSearchFilter().filter_queryset(
             request, Employee.objects.all(), view,
