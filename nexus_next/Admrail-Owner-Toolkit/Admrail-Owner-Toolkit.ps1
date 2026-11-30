@@ -31,7 +31,7 @@ function Get-AppPython {
         $candidate = Join-Path $script:AppRoot "runtime\python.exe"
     }
     if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
-        throw "Python runtime was not found. Run option 7 to prepare the Python environment."
+        throw "Python runtime was not found. Run option 6 and choose Python setup to prepare the environment."
     }
     return $candidate
 }
@@ -46,7 +46,7 @@ function Get-SetupPython {
         $version = & $pythonCommand.Source -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')"
         if ($LASTEXITCODE -eq 0 -and $version.Trim() -eq "3.12") { return @{ Path = $pythonCommand.Source; Prefix = @() } }
     }
-    throw "Python 3.12 was not found. Install Python 3.12 for Windows, then run option 7 again."
+    throw "Python 3.12 was not found. Install Python 3.12 for Windows, then run option 6 and choose Python setup again."
 }
 function Initialize-PythonEnvironment {
     $backend = Join-Path $script:AppRoot "backend"
