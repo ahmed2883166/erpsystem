@@ -4,6 +4,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 from companies.models import Branch, Company
 
@@ -595,7 +596,7 @@ class EmployeeFamilyMember(models.Model):
 
     def clean(self):
         super().clean()
-        if self.birth_date and self.birth_date > models.functions.Now():
+        if self.birth_date and self.birth_date > timezone.localdate():
             raise ValidationError({"birth_date": "تاريخ الميلاد لا يمكن أن يكون في المستقبل."})
 
 
