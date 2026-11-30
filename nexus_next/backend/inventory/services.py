@@ -38,7 +38,7 @@ def post_stock_movement(movement_id, user, *, inventory_count_id=None):
         if not fiscal_year:
             raise ValidationError("لا توجد سنة مالية مفتوحة تشمل تاريخ حركة المخزون.")
         try:
-            ensure_fiscal_period_open(fiscal_year, movement.movement_date)
+            ensure_fiscal_period_open(fiscal_year, movement.movement_date, branch.pk)
         except DjangoValidationError as exc:
             raise ValidationError(exc.messages) from exc
     lines = list(movement.lines.select_related("product").order_by("product_id", "id"))
