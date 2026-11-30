@@ -46,7 +46,7 @@ The database manager provides the following operations:
 ## Safety and security
 
 - The toolkit requires the owner PIN before exposing maintenance operations. The PIN is a local access gate, not a replacement for Windows account security or signed releases.
-- Existing `backend\.env` files are never overwritten by option 8. Existing encryption keys are not regenerated because they may be required to decrypt stored application data.
+- Existing `backend\.env` files are never overwritten by option 6. Existing encryption keys are not regenerated because they may be required to decrypt stored application data.
 - The application database role is not granted PostgreSQL superuser, CREATEDB, or CREATEROLE privileges automatically.
 - The active application database is protected from deletion. Database replacement uses a separate new database and retains the old database until successful verification and explicit confirmation.
 - Temporary SQL and plaintext backup files are removed after use. Access to sensitive temporary files is restricted where supported.
