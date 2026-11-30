@@ -206,7 +206,7 @@ function Get-WindowsPowerShellPath {
 function Get-PostgresTools {
     $root = Join-Path $env:ProgramFiles "PostgreSQL"
     $found = @{}
-    foreach ($version in @("16","17","18","15","14")) {
+    foreach ($version in @("16")) {
         $bin = Join-Path $root ($version + "\bin")
         foreach ($name in @("psql.exe","pg_dump.exe","pg_restore.exe")) {
             $path = Join-Path $bin $name
@@ -466,65 +466,149 @@ function Invoke-DatabaseManager {
     }
     Write-Log "Owner database manager closed."
 }
-try {
-    $script:AppRoot = Find-AppRoot
-    Test-OwnerAuthentication
-    Write-Log "Toolkit started. AppRoot=$script:AppRoot"
-    $script:ExitRequested = $false
-    while (-not $script:ExitRequested) {
+function Test-PostgreSQL16 {
+    $service = Get-Service -Name "postgresql-x64-16" -ErrorAction SilentlyContinue
+    if (-not $service) { throw "PostgreSQL 16 service was not found. Install PostgreSQL 16 yourself, then retry." }
+    if ($service.Status -ne "Running") { throw "PostgreSQL 16 is installed but not running. Start its Windows service, then retry." }
+    $bin = Join-Path $env:ProgramFiles "PostgreSQL\16\bin"
+    if (-not (Test-Path -LiteralPath (Join-Path $bin "psql.exe") -PathType Leaf)) {
+        $command = Get-Command "psql.exe" -ErrorAction SilentlyContinue
+        if (-not $command) { throw "PostgreSQL 16 Command Line Tools (psql.exe) were not found. Add PostgreSQL 16\bin to PATH or repair its installation." }
+        $bin = Split-Path -Parent $command.Source
+        if ($bin -notmatch '\\16\\bin$') { throw "The detected psql.exe is not from PostgreSQL 16. The toolkit requires PostgreSQL 16 client tools." }
+    }
+    foreach ($tool in @("psql.exe","pg_dump.exe","pg_restore.exe","createdb.exe")) {
+        if (-not (Test-Path -LiteralPath (Join-Path $bin $tool) -PathType Leaf)) {
+            throw "PostgreSQL 16 tool is missing: $tool. Repair PostgreSQL 16 Command Line Tools."
+        }
+    }
+    Write-Host "PostgreSQL 16 service and command-line tools are ready." -ForegroundColor Green
+}
+function Test-EmbeddedPythonRuntime {
+    $runtime = Join-Path $script:AppRoot "runtime\python.exe"
+    if (-not (Test-Path -LiteralPath $runtime -PathType Leaf)) {
+        throw "The embedded Python runtime is missing. Use the complete AdmRail portable package; do not install Python on the client PC as a workaround."
+    }
+    & $runtime -c "import sys, django, psycopg, waitress; print('Python ' + sys.version.split()[0] + ' | Django ' + django.get_version() + ' | psycopg ' + psycopg.__version__ + ' | Waitress ' + waitress.__version__)"
+    if ($LASTEXITCODE -ne 0) { throw "Embedded Python or one or more bundled backend libraries failed to import." }
+    if (-not (Test-Path -LiteralPath (Join-Path $script:AppRoot "frontend\dist\index.html") -PathType Leaf)) {
+        throw "The prebuilt React frontend is missing. Rebuild and distribute the complete AdmRail package."
+    }
+    Write-Host "Embedded Python, backend libraries, and prebuilt frontend passed the local checks." -ForegroundColor Green
+    Write-Log "Embedded Python runtime and frontend distribution verified."
+}
+function Invoke-NewClientSetup {
+    $envFile = Join-Path $script:AppRoot "backend\.env"
+    if (Test-Path -LiteralPath $envFile -PathType Leaf) {
+        throw "This installation already has backend\.env. New Client setup is blocked to protect existing configuration. Choose Existing Client."
+    }
+    Test-EmbeddedPythonRuntime
+    Test-PostgreSQL16
+    $setup = Join-Path $script:AppRoot "setup-admrail.ps1"
+    if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw "First-time setup script is missing from this package." }
+    Write-Host "The next step asks you to enter the PostgreSQL administrator password directly. The toolkit does not install PostgreSQL or change that password." -ForegroundColor Yellow
+    & (Get-WindowsPowerShellPath) -NoLogo -NoProfile -ExecutionPolicy Bypass -File $setup
+    if ($LASTEXITCODE -ne 0) { throw "New Client setup did not complete. Keep the database and all generated files; review the error before retrying." }
+    Write-Host "New Client setup script completed. Run final diagnostics before handing the system over." -ForegroundColor Green
+}
+function Start-AdmrailControlCenter {
+    $launcher = Join-Path $script:AppRoot "Admrail-Control-Center.cmd"
+    if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) {
+        throw "AdmRail Control Center launcher is missing. Check the portable package contents."
+    }
+    Start-Process -FilePath $launcher -WorkingDirectory $script:AppRoot
+    Write-Host "AdmRail Control Center opened. Use it to start or stop the secured LAN application." -ForegroundColor Green
+    Write-Log "AdmRail Control Center launched."
+}
+function Show-NewClientMenu {
+    while ($true) {
         Clear-Host
-        Write-Host "ADMRAIL OWNER TOOLKIT - Owner-only maintenance" -ForegroundColor Cyan
-        Write-Host "Application: $script:AppRoot"
+        Write-Host "ADMRAIL OWNER TOOLKIT - NEW CLIENT" -ForegroundColor Cyan
+        Write-Host "Use this path only for a first-time installation with no existing backend\.env."
         Write-Host ""
-        Write-Host "1) Diagnostics and database status (read-only)"
-        Write-Host "2) Guided setup / repair and start AdmRail"
-        Write-Host "3) Create encrypted backup"
-        Write-Host "4) Restore backup to a NEW database"
-        Write-Host "5) Database and PostgreSQL role management (includes safe schema update)"
-        Write-Host "6) Python and environment setup"
-        Write-Host "7) Configure encrypted backup location"
-        Write-Host "8) View toolkit/application logs"
-        Write-Host "0) Exit"
+        Write-Host "1) Check embedded Python and bundled libraries"
+        Write-Host "2) Check PostgreSQL 16 service and tools (read-only)"
+        Write-Host "3) Initialize a new client (creates a NEW database; asks for your PostgreSQL password)"
+        Write-Host "0) Back"
         $choice = Read-Host "Your choice"
         try {
             switch ($choice) {
-                "1" { Show-Diagnostics }
-                "2" {
-                    $guided = Join-Path $ToolkitRoot "Invoke-Guided-Setup.ps1"
-                    if (-not (Test-Path -LiteralPath $guided -PathType Leaf)) { throw "Guided setup helper was not found." }
-                    & (Get-WindowsPowerShellPath) -NoLogo -NoProfile -ExecutionPolicy Bypass -File $guided -AppRoot $script:AppRoot
-                    if ($LASTEXITCODE -ne 0) { throw "Guided setup or repair did not complete. Review the message above." }
-                }
-                "3" { Invoke-Backup }
-                "4" { Invoke-Restore }
-                "5" { Invoke-DatabaseManager }
-                "6" {
-                    do {
-                        Clear-Host
-                        Write-Host "PYTHON AND ENVIRONMENT SETUP" -ForegroundColor Cyan
-                        Write-Host "1) Install or repair Python 3.12 environment"
-                        Write-Host "2) Validate or create backend environment configuration"
-                        Write-Host "0) Back"
-                        $setupChoice = Read-Host "Your choice"
-                        switch ($setupChoice) {
-                            "1" { Initialize-PythonEnvironment }
-                            "2" { Configure-EnvironmentFile }
-                            "0" { }
-                            default { Write-Host "Invalid choice." -ForegroundColor Yellow }
-                        }
-                        if ($setupChoice -notin @("0")) { Read-Host "Press Enter to continue" | Out-Null }
-                    } while ($setupChoice -ne "0")
-                }
-                "7" { Set-BackupLocation }
-                "8" { Show-Logs }
-                "0" { $script:ExitRequested = $true }
+                "1" { Test-EmbeddedPythonRuntime }
+                "2" { Test-PostgreSQL16 }
+                "3" { Invoke-NewClientSetup }
+                "0" { return }
                 default { Write-Host "Invalid choice." -ForegroundColor Yellow }
             }
         } catch {
             Write-Host ("ERROR: " + $_.Exception.Message) -ForegroundColor Red
-            Write-Log ("ERROR: " + $_.Exception.Message)
+            Write-Log ("New Client error: " + $_.Exception.Message)
         }
-        if ($choice -ne "0") { Read-Host "Press Enter to continue" | Out-Null }
+        if ($choice -ne "0") { [void](Read-Host "Press Enter to continue") }
+    }
+}
+function Show-ExistingClientMenu {
+    while ($true) {
+        Clear-Host
+        Write-Host "ADMRAIL OWNER TOOLKIT - EXISTING CLIENT" -ForegroundColor Cyan
+        Write-Host "Existing database and encryption settings are preserved unless an explicitly confirmed operation is selected."
+        Write-Host ""
+        Write-Host "1) Diagnostics and database status (read-only)"
+        Write-Host "2) Start / stop AdmRail LAN Control Center"
+        Write-Host "3) Repair existing installation and apply approved updates"
+        Write-Host "4) Create encrypted backup"
+        Write-Host "5) Restore backup to a NEW database"
+        Write-Host "6) Database and PostgreSQL 16 role management"
+        Write-Host "7) Verify embedded Python and bundled libraries"
+        Write-Host "8) Configure encrypted backup location"
+        Write-Host "9) View toolkit/application logs"
+        Write-Host "0) Back"
+        $choice = Read-Host "Your choice"
+        try {
+            switch ($choice) {
+                "1" { Show-Diagnostics }
+                "2" { Start-AdmrailControlCenter }
+                "3" {
+                    $guided = Join-Path $ToolkitRoot "Invoke-Guided-Setup.ps1"
+                    if (-not (Test-Path -LiteralPath $guided -PathType Leaf)) { throw "Existing Client repair helper is missing." }
+                    & (Get-WindowsPowerShellPath) -NoLogo -NoProfile -ExecutionPolicy Bypass -File $guided -AppRoot $script:AppRoot
+                    if ($LASTEXITCODE -ne 0) { throw "Repair/update did not complete. Keep all databases, environment files, keys, and backups." }
+                }
+                "4" { Invoke-Backup }
+                "5" { Invoke-Restore }
+                "6" { Invoke-DatabaseManager }
+                "7" { Test-EmbeddedPythonRuntime }
+                "8" { Set-BackupLocation }
+                "9" { Show-Logs }
+                "0" { return }
+                default { Write-Host "Invalid choice." -ForegroundColor Yellow }
+            }
+        } catch {
+            Write-Host ("ERROR: " + $_.Exception.Message) -ForegroundColor Red
+            Write-Log ("Existing Client error: " + $_.Exception.Message)
+        }
+        if ($choice -ne "0") { [void](Read-Host "Press Enter to continue") }
+    }
+}
+try {
+    $script:AppRoot = Find-AppRoot
+    Test-OwnerAuthentication
+    Write-Log "Toolkit started. AppRoot=$script:AppRoot"
+    while ($true) {
+        Clear-Host
+        Write-Host "ADMRAIL OWNER TOOLKIT" -ForegroundColor Cyan
+        Write-Host "Application: $script:AppRoot"
+        Write-Host ""
+        Write-Host "1) New Client - first-time installation"
+        Write-Host "2) Existing Client - maintenance and support"
+        Write-Host "0) Exit"
+        $choice = Read-Host "Your choice"
+        switch ($choice) {
+            "1" { Show-NewClientMenu }
+            "2" { Show-ExistingClientMenu }
+            "0" { break }
+            default { Write-Host "Invalid choice." -ForegroundColor Yellow; [void](Read-Host "Press Enter to continue") }
+        }
+        if ($choice -eq "0") { break }
     }
 } catch {
     Write-Host ("TOOLKIT STOPPED: " + $_.Exception.Message) -ForegroundColor Red
