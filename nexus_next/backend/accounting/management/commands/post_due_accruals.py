@@ -61,7 +61,10 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"Due accrual processing finished for {as_of}: posted={posted}, skipped={skipped}, failed={len(failures)}."
+                (
+                    f"Due accrual processing finished for {as_of}: "
+                    f"posted={posted}, skipped={skipped}, failed={len(failures)}."
+                )
             )
         )
         for failure in failures:
