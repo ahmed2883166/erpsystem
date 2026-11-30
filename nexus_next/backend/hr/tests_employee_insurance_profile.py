@@ -1,13 +1,17 @@
 from datetime import date
 from decimal import Decimal
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from companies.models import Branch, Company, Currency
 from hr.models import Employee
 from hr.serializers import EmployeeSerializer
 
 
+@override_settings(
+    FIELD_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    FIELD_HASH_KEY="admrail-test-field-hash-key",
+)
 class EmployeeInsuranceProfileTests(TestCase):
     def setUp(self):
         self.currency = Currency.objects.create(code="EGP", name_ar="جنيه مصري")
