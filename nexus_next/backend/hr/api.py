@@ -35,8 +35,8 @@ from .services import calculate_payroll_cycle, post_payroll_cycle, prepare_payro
 from .security import sensitive_value_hash
 
 
-def _scope_employee_records(queryset, user, employee_path="employee", include_manager=False):
-    """Limit confidential HR records to HR staff and the employee; manager access is opt-in for operational records."""
+def _scope_employee_records(queryset, user, employee_path="employee"):
+    """Limit sensitive HR records to HR-capable company roles, the employee, or their manager."""
     if is_platform_owner(user):
         return queryset.none()
     if user.is_superuser:
@@ -52,10 +52,11 @@ def _scope_employee_records(queryset, user, employee_path="employee", include_ma
         is_active=True,
         role__in=("admin", "accountant"),
     ).values("company_id")
-    allowed = Q(**{f"{employee_path}__company_id__in": hr_company_ids}) | Q(**{f"{employee_path}__user_id": user.pk})
-    if include_manager:
-        allowed |= Q(**{f"{employee_path}__manager__user_id": user.pk})
-    return queryset.filter(allowed)
+    return queryset.filter(
+        Q(**{f"{employee_path}__company_id__in": hr_company_ids})
+        | Q(**{f"{employee_path}__user_id": user.pk})
+        | Q(**{f"{employee_path}__manager__user_id": user.pk})
+    )
 
 
 class CompanyScopedViewSet(viewsets.ModelViewSet):
@@ -95,11 +96,10 @@ class CompanyScopedViewSet(viewsets.ModelViewSet):
 
 class EmployeeScopedViewSet(viewsets.ModelViewSet):
     permission_classes = (IsAuthenticated,)
-    manager_access = False
 
     def get_queryset(self):
         """Restrict confidential employee records to authorized HR roles or the employee/manager."""
-        qs = _scope_employee_records(self.queryset, self.request.user, include_manager=self.manager_access)
+        qs = _scope_employee_records(self.queryset, self.request.user)
         company_id = self.request.query_params.get("company")
         if company_id:
             qs = qs.filter(employee__company_id=company_id)
@@ -256,7 +256,6 @@ class EmployeeComponentViewSet(EmployeeScopedViewSet):
 
 
 class AttendanceViewSet(EmployeeScopedViewSet):
-    manager_access = True
     queryset = AttendanceRecord.objects.select_related("employee", "employee__company").all()
     serializer_class = AttendanceRecordSerializer
     filterset_fields = ("employee", "employee__company", "work_date", "status")
@@ -269,7 +268,6 @@ class AttendanceViewSet(EmployeeScopedViewSet):
 
 
 class LeaveRequestViewSet(EmployeeScopedViewSet):
-    manager_access = True
     queryset = LeaveRequest.objects.select_related("employee", "employee__company").all()
     serializer_class = LeaveRequestSerializer
     filterset_fields = ("employee", "employee__company", "kind", "status")
