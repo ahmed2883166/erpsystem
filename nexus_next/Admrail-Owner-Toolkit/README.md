@@ -15,7 +15,7 @@ The toolkit locates the application by searching parent folders for `backend\man
 
 The Owner Toolkit starts with two clear client paths:
 
-1. **New Client** — first-time setup only. It checks the embedded Python runtime and bundled libraries, checks the PostgreSQL 16 Windows service and command-line tools, then runs the first-time wizard. The wizard asks the owner to enter the PostgreSQL administrator password securely, creates a dedicated application role and a NEW empty database, generates the application keys, protects `backend\\.env`, applies migrations, loads reference data, and creates the first administrator/platform owner. It refuses to overwrite an existing `.env`, role, or database.
+1. **New Client** — first-time setup only. It checks the embedded Python runtime and bundled libraries, checks the PostgreSQL 16 Windows service and command-line tools, then runs the first-time wizard. The wizard asks the owner to enter the PostgreSQL administrator password securely, creates a dedicated application role and a NEW empty database, generates the application keys, protects `backend\.env`, applies migrations, loads reference data, and creates the first administrator/platform owner. It refuses to overwrite an existing `.env`, role, or database. Optional LAN configuration and the Control Center are available after setup.
 2. **Existing Client** — maintenance for an already configured installation. It provides read-only diagnostics, opens the LAN Control Center, repairs the existing installation and applies migrations only after backup and explicit confirmation, creates encrypted backups, restores only to a NEW database, opens database/role management, verifies the embedded runtime, configures backup storage, and displays logs.
 
 The toolkit and client package include the Python 3.12 runtime and backend dependencies. A client computer does **not** need a separate Python, pip, Node.js, or npm installation. The package builder still needs a Windows build environment with Python 3.12 and a prebuilt React frontend. PostgreSQL 16 is an external prerequisite: the software owner installs it and enters the PostgreSQL administrator password in the setup wizard. The toolkit does not install PostgreSQL or change the PostgreSQL administrator password.
@@ -42,7 +42,7 @@ The database manager provides the following operations:
 ## Safety and security
 
 - The toolkit requires the owner PIN before exposing maintenance operations. The PIN is a local access gate, not a replacement for Windows account security or signed releases.
-- Existing `backend\.env` files are never overwritten by option 6. Existing encryption keys are not regenerated because they may be required to decrypt stored application data.
+- New Client setup refuses to overwrite an existing `backend\.env`; Existing Client repair preserves existing values and encryption keys. Existing encryption keys are not regenerated because they may be required to decrypt stored application data.
 - The application database role is not granted PostgreSQL superuser, CREATEDB, or CREATEROLE privileges automatically.
 - The active application database is protected from deletion. Database replacement uses a separate new database and retains the old database until successful verification and explicit confirmation.
 - Temporary SQL and plaintext backup files are removed after use. Access to sensitive temporary files is restricted where supported.
