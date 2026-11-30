@@ -11,7 +11,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from companies.access import can_access_branch, can_access_company, has_company_role
+from companies.access import accessible_branches, can_access_branch, can_access_company, ensure_fiscal_period_open, has_company_role
 from companies.models import Branch, FiscalYear
 from audit.models import AuditEvent
 from .models import (
@@ -37,13 +37,16 @@ class AccrualScheduleView(APIView):
         company_id = request.query_params.get("company")
         if not str(company_id or "").isdigit() or not can_access_company(request.user, int(company_id)):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة المحددة.")
-        rows = AccrualSchedule.objects.filter(company_id=int(company_id)).select_related(
+        rows = AccrualSchedule.objects.filter(
+            company_id=int(company_id),
+            branch_id__in=accessible_branches(request.user, int(company_id)).values_list("pk", flat=True),
+        ).select_related(
             "branch", "fiscal_year", "debit_account", "credit_account", "cost_center",
             "source_journal", "created_by", "approved_by",
         ).prefetch_related("installments__journal_entry")
         branch_id = request.query_params.get("branch")
         if branch_id:
-            if not str(branch_id).isdigit() or not can_access_branch(request.user, int(branch_id)):
+            if not str(branch_id).isdigit() or not can_access_branch(request.user, int(branch_id), int(company_id)):
                 raise PermissionDenied("لا تملك صلاحية الوصول إلى الفرع المحدد.")
             rows = rows.filter(branch_id=int(branch_id))
         return Response([self._serialize(row) for row in rows])
@@ -63,7 +66,7 @@ class AccrualScheduleView(APIView):
             raise ValidationError("راجع الشركة والفرع والسنة والحسابات والمبلغ والتواريخ.")
         if not can_access_company(request.user, company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة المحددة.")
-        if not can_access_branch(request.user, branch_id):
+        if not can_access_branch(request.user, branch_id, company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الفرع المحدد.")
         if not has_company_role(request.user, company_id, ("admin", "accountant")):
             raise PermissionDenied("إنشاء التسويات متاح لمدير الشركة أو المحاسب.")
@@ -108,6 +111,11 @@ class AccrualScheduleView(APIView):
             raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else exc.messages) from exc
 
         ranges = list(_month_ranges(start, end))
+        try:
+            for _, period_end in ranges:
+                ensure_fiscal_period_open(company_year, period_end, branch_id)
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.messages) from exc
         places = company_year.company.base_currency.decimal_places
         quantum = Decimal("1").scaleb(-places)
         rounded_total = total.quantize(quantum, rounding=ROUND_HALF_UP)
@@ -162,7 +170,7 @@ class AccrualScheduleActionView(APIView):
                 "debit_account", "credit_account",
             ).get(pk=schedule_id)
             if not can_access_company(request.user, schedule.company_id) or not can_access_branch(
-                request.user, schedule.branch_id
+                request.user, schedule.branch_id, schedule.company_id
             ):
                 raise PermissionDenied("لا تملك صلاحية الوصول إلى التسوية.")
             if not has_company_role(request.user, schedule.company_id, ("admin", "accountant")):
