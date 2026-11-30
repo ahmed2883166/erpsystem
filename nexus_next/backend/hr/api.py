@@ -21,12 +21,12 @@ from approvals.services import refresh_financial_approval
 
 from companies.access import accessible_branches, accessible_companies, can_access_branch, can_access_company, has_company_role, is_platform_owner
 from .models import (
-    AttendanceRecord, Department, Employee, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, LoanInstallment,
+    AttendanceRecord, Department, Employee, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet,
 )
 from .serializers import (
-    AttendanceRecordSerializer, DepartmentSerializer, EmployeeComponentSerializer,
+    AttendanceRecordSerializer, DepartmentSerializer, EmployeeComponentSerializer, EmployeeFamilyMemberSerializer, EmployeeContractSerializer, EmployeeEmploymentEventSerializer,
     EmployeeLoanSerializer, EmployeeSerializer, JobPositionSerializer, LoanInstallmentSerializer,
     LeaveRequestSerializer, EmployeeSalaryHistorySerializer, PayrollComponentSerializer, PayrollCycleSerializer,
     PayrollResultSerializer, PayrollRuleSetSerializer,
@@ -130,6 +130,63 @@ class EmployeeScopedViewSet(viewsets.ModelViewSet):
         """حذف أو تعطيل السجل وفق قيود الارتباط والحالة المالية."""
         self.check_employee_write(instance.employee, admin_only=True)
         instance.delete()
+
+
+
+
+class EmployeeFamilyMemberViewSet(EmployeeScopedViewSet):
+    queryset = EmployeeFamilyMember.objects.select_related(
+        "employee", "employee__company", "employee__manager",
+    ).all()
+    serializer_class = EmployeeFamilyMemberSerializer
+    filterset_fields = ("employee", "relation", "is_dependent")
+    search_fields = ("full_name", "phone")
+
+    def perform_create(self, serializer):
+        employee = serializer.validated_data["employee"]
+        self.check_employee_write(employee)
+        serializer.save()
+
+
+class EmployeeContractViewSet(EmployeeScopedViewSet):
+    queryset = EmployeeContract.objects.select_related(
+        "employee", "employee__company", "employee__currency", "currency",
+    ).all()
+    serializer_class = EmployeeContractSerializer
+    filterset_fields = ("employee", "status", "contract_type")
+    ordering_fields = ("start_date", "end_date", "created_at")
+
+    def perform_create(self, serializer):
+        employee = serializer.validated_data["employee"]
+        self.check_employee_write(employee)
+        serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        if serializer.instance.status != EmployeeContract.Status.DRAFT:
+            raise ValidationError("لا يمكن تعديل عقد غير مسودة؛ أنشئ ملحقًا أو نسخة عقد جديدة.")
+        super().perform_update(serializer)
+
+    def perform_destroy(self, instance):
+        self.check_employee_write(instance.employee, admin_only=True)
+        if instance.status != EmployeeContract.Status.DRAFT:
+            raise ValidationError("لا يمكن حذف عقد غير مسودة.")
+        instance.delete()
+
+
+class EmployeeEmploymentEventViewSet(EmployeeScopedViewSet):
+    queryset = EmployeeEmploymentEvent.objects.select_related(
+        "employee", "employee__company", "previous_branch", "new_branch",
+        "previous_department", "new_department", "previous_position", "new_position",
+    ).all()
+    serializer_class = EmployeeEmploymentEventSerializer
+    filterset_fields = ("employee", "event_type", "effective_date")
+    ordering_fields = ("effective_date", "created_at")
+    http_method_names = ("get", "post", "head", "options")
+
+    def perform_create(self, serializer):
+        employee = serializer.validated_data["employee"]
+        self.check_employee_write(employee, admin_only=True)
+        serializer.save(created_by=self.request.user)
 
 
 class DepartmentViewSet(CompanyScopedViewSet):
