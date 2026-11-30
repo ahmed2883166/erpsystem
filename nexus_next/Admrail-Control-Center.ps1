@@ -15,7 +15,7 @@ $script:PowerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-[System.System.Windows.Forms.Application]::EnableVisualStyles()
+[System.Windows.Forms.Application]::EnableVisualStyles()
 
 function Get-LanHost {
     $envFile = Join-Path $script:AppRoot "backend\.env"
