@@ -1,0 +1,68 @@
+name: AdmRail Windows PowerShell validation
+
+on:
+  push:
+    branches:
+      - admrail-v2
+  pull_request:
+    branches:
+      - admrail-v2
+  workflow_dispatch:
+
+jobs:
+  powershell-validation:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Parse all PowerShell scripts
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -Path "nexus_next" -Filter "*.ps1" -File -Recurse)
+          if ($files.Count -eq 0) { throw "No PowerShell scripts were found." }
+          $failed = $false
+          foreach ($file in $files) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $file.FullName,
+              [ref]$tokens,
+              [ref]$parseErrors
+            ) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $failed = $true
+              Write-Host "::error file=$($file.FullName)::PowerShell syntax errors"
+              foreach ($parseError in $parseErrors) {
+                Write-Host ("{0}:{1}: {2}" -f $parseError.Extent.StartLineNumber, $parseError.Extent.StartColumnNumber, $parseError.Message)
+              }
+            }
+          }
+          Write-Host "Parsed $($files.Count) PowerShell scripts."
+          if ($failed) { throw "PowerShell parser reported syntax errors." }
+
+      - name: Validate client workflows and runtime assumptions
+        shell: pwsh
+        run: |
+          $toolkitPath = "nexus_next/Admrail-Owner-Toolkit/Admrail-Owner-Toolkit.ps1"
+          $guidedPath = "nexus_next/Admrail-Owner-Toolkit/Invoke-Guided-Setup.ps1"
+          $managerPath = "nexus_next/scripts/Admrail-Database-Manager.ps1"
+          $builderPath = "nexus_next/scripts/package-portable-windows.ps1"
+          foreach ($path in @($toolkitPath, $guidedPath, $managerPath, $builderPath)) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required file missing: $path" }
+          }
+          $toolkit = Get-Content -LiteralPath $toolkitPath -Raw
+          $guided = Get-Content -LiteralPath $guidedPath -Raw
+          $manager = Get-Content -LiteralPath $managerPath -Raw
+          $builder = Get-Content -LiteralPath $builderPath -Raw
+          foreach ($label in @("New Client", "Existing Client", "runtime\\python.exe", "Test-PostgreSQL16")) {
+            if ($toolkit -notmatch [regex]::Escape($label)) { throw "Owner Toolkit is missing required item: $label" }
+          }
+          if ($guided -match "npm\\.cmd\\s+ci|Get-Command\\s+['\"]node\\.exe") {
+            throw "Existing Client repair must not require Node.js or npm on the client computer."
+          }
+          if ($manager -notmatch "Assert-OwnerPin") { throw "Database Manager must enforce the owner PIN even when launched directly." }
+          if ($builder -notmatch "python312\\._pth|python.exe" -or $builder -notmatch "requirements\\.txt") {
+            throw "Portable package builder does not show the embedded Python/dependency workflow."
+          }
+          Write-Host "New Client, Existing Client, owner PIN, and embedded-runtime checks passed."
