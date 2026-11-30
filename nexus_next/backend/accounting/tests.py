@@ -296,6 +296,38 @@ class PostingEngineTests(TestCase):
         with self.assertRaises(ValidationError):
             post_journal(reversal.pk)
 
+    def test_reversal_can_reuse_inactive_historical_cost_center(self):
+        center = CostCenter.objects.create(
+            company=self.company, code="REV-INACTIVE", name_ar="مركز تكلفة تاريخي",
+        )
+        original = self.make_entry()
+        cash_line = original.lines.get(account=self.cash)
+        cash_line.cost_center = center
+        cash_line.save(update_fields=("cost_center",))
+        post_journal(original.pk)
+
+        center.is_active = False
+        center.save(update_fields=("is_active",))
+        reversal = JournalEntry.objects.create(
+            company=self.company, branch=self.branch, fiscal_year=self.year,
+            entry_number="JV-REV-INACTIVE", entry_date=date(2026, 1, 3),
+            description="عكس قيد بمركز تكلفة موقوف", reversal_of=original,
+        )
+        JournalLine.objects.create(
+            entry=reversal, account=self.cash, debit=0, credit=Decimal("100.00"),
+            cost_center=center,
+        )
+        JournalLine.objects.create(
+            entry=reversal, account=self.capital, debit=Decimal("100.00"), credit=0,
+        )
+
+        post_journal(reversal.pk)
+
+        original.refresh_from_db()
+        reversal.refresh_from_db()
+        self.assertEqual(original.status, JournalEntry.Status.REVERSED)
+        self.assertEqual(reversal.status, JournalEntry.Status.POSTED)
+
     def test_account_from_another_company_is_rejected(self):
         other_currency = Currency.objects.create(code="SAR", name_ar="ريال سعودي")
         other_company = Company.objects.create(code="OTH", name_ar="شركة أخرى", country="SA",
