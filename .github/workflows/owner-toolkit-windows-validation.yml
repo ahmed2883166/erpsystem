@@ -11,6 +11,8 @@ on:
       - "nexus_next/scripts/restore-postgres-to-new-db.ps1"
       - "nexus_next/scripts/initialize-backup-encryption.ps1"
       - "nexus_next/scripts/Protect-Admrail-SecretFile.ps1"
+      - "nexus_next/scripts/install-accrual-task.ps1"
+      - "nexus_next/scripts/run-due-accruals.ps1"
       - ".github/workflows/owner-toolkit-windows-validation.yml"
   workflow_dispatch:
 
@@ -36,7 +38,9 @@ jobs:
             "nexus_next/scripts/backup-postgres.ps1",
             "nexus_next/scripts/restore-postgres-to-new-db.ps1",
             "nexus_next/scripts/initialize-backup-encryption.ps1",
-            "nexus_next/scripts/Protect-Admrail-SecretFile.ps1"
+            "nexus_next/scripts/Protect-Admrail-SecretFile.ps1",
+            "nexus_next/scripts/install-accrual-task.ps1",
+            "nexus_next/scripts/run-due-accruals.ps1"
           )
           foreach ($file in $files) {
             if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
@@ -57,42 +61,55 @@ jobs:
             Write-Host "PASS: $file"
           }
 
-      - name: Verify all eight menu options and helper guidance
+      - name: Verify New Client and Existing Client menus and accrual task wiring
         shell: powershell
         run: |
+          $ErrorActionPreference = "Stop"
           $toolkit = Get-Content -LiteralPath "nexus_next/Admrail-Owner-Toolkit/Admrail-Owner-Toolkit.ps1" -Raw
-          $manager = Get-Content -LiteralPath "nexus_next/scripts/Admrail-Database-Manager.ps1" -Raw
           $backup = Get-Content -LiteralPath "nexus_next/scripts/backup-postgres.ps1" -Raw
+          $runner = Get-Content -LiteralPath "nexus_next/scripts/run-due-accruals.ps1" -Raw
+          $installer = Get-Content -LiteralPath "nexus_next/scripts/install-accrual-task.ps1" -Raw
 
-          $requiredRoutes = @(
-            @{ Pattern = '(?m)"1"\s*\{\s*Show-Diagnostics'; Name = "Diagnostics" },
-            @{ Pattern = '(?m)"2"\s*\{\s*\$guided'; Name = "Guided setup" },
-            @{ Pattern = '(?m)"3"\s*\{\s*Invoke-Backup'; Name = "Encrypted backup" },
-            @{ Pattern = '(?m)"4"\s*\{\s*Invoke-Restore'; Name = "Separate-database restore" },
-            @{ Pattern = '(?m)"5"\s*\{\s*Invoke-DatabaseManager'; Name = "Database manager" },
-            @{ Pattern = '(?m)"7"\s*\{\s*Set-BackupLocation'; Name = "Backup location" },
-            @{ Pattern = '(?m)"8"\s*\{\s*Show-Logs'; Name = "Logs" }
+          $newStart = $toolkit.IndexOf("function Show-NewClientMenu")
+          $existingStart = $toolkit.IndexOf("function Show-ExistingClientMenu")
+          if ($newStart -lt 0 -or $existingStart -le $newStart) { throw "Client menu functions are missing or out of order." }
+          $newMenu = $toolkit.Substring($newStart, $existingStart - $newStart)
+          $existingMenu = $toolkit.Substring($existingStart)
+
+          $newRoutes = @(
+            @{ Pattern = '(?m)"1"\s*\{\s*Test-EmbeddedPythonRuntime'; Name = "New Client runtime check" },
+            @{ Pattern = '(?m)"2"\s*\{\s*Test-PostgreSQL16'; Name = "New Client PostgreSQL check" },
+            @{ Pattern = '(?m)"3"\s*\{\s*Invoke-NewClientSetup'; Name = "New Client setup" },
+            @{ Pattern = '(?m)"9"\s*\{\s*Install-AccrualAutoPostingTask'; Name = "New Client automatic accrual task" }
           )
-          foreach ($route in $requiredRoutes) {
-            if ($toolkit -notmatch $route.Pattern) {
-              throw "Owner menu route is missing: $($route.Name)"
-            }
+          foreach ($route in $newRoutes) {
+            if ($newMenu -notmatch $route.Pattern) { throw "Missing route: $($route.Name)" }
           }
-          if ($toolkit -notmatch '(?s)"6"\s*\{.*?Initialize-PythonEnvironment.*?Configure-EnvironmentFile') {
-            throw "Python/environment submenu is not wired to both setup tasks."
+
+          $existingRoutes = @(
+            @{ Pattern = '(?m)"1"\s*\{\s*Show-Diagnostics'; Name = "Existing Client diagnostics" },
+            @{ Pattern = '(?m)"3"\s*\{\s*\$guided'; Name = "Existing Client repair" },
+            @{ Pattern = '(?m)"4"\s*\{\s*Invoke-Backup'; Name = "Existing Client backup" },
+            @{ Pattern = '(?m)"5"\s*\{\s*Invoke-Restore'; Name = "Existing Client restore" },
+            @{ Pattern = '(?m)"6"\s*\{\s*Invoke-DatabaseManager'; Name = "Existing Client database manager" },
+            @{ Pattern = '(?m)"11"\s*\{\s*Install-AccrualAutoPostingTask'; Name = "Existing Client automatic accrual task" }
+          )
+          foreach ($route in $existingRoutes) {
+            if ($existingMenu -notmatch $route.Pattern) { throw "Missing route: $($route.Name)" }
           }
-          foreach ($number in 1..8) {
-            if ($toolkit -notmatch ('Write-Host "' + $number + '\) ')) {
-              throw "Owner menu option $number is missing."
-            }
+
+          if ($toolkit -notmatch '(?s)function Install-AccrualAutoPostingTask.*?install-accrual-task\.ps1') {
+            throw "Owner Toolkit does not invoke the accrual task installer."
           }
-          if ($toolkit -match 'Write-Host "(9|10|11)\)') {
-            throw "Owner menu must expose exactly eight main options."
+          if ($installer -notmatch 'New-ScheduledTaskTrigger -Daily -At "10:15PM"' -or
+              $installer -notmatch 'AdmRail Due Accrual Posting') {
+            throw "Daily accrual scheduled task definition is incomplete."
           }
-          if ($manager -match 'Owner Toolkit option 7' -or $manager -notmatch 'Owner Toolkit option 6, then choose Python setup') {
-            throw "Database manager Python setup guidance does not match the current menu."
+          if ($runner -notmatch 'manage.py post_due_accruals' -or
+              $runner -notmatch 'due-accrual-posting\.log') {
+            throw "Scheduled accrual runner does not invoke and log the management command."
           }
-          if ($backup -match 'Owner Toolkit option 10' -or $backup -notmatch 'Owner Toolkit option 7') {
-            throw "Backup destination guidance does not match the current menu."
+          if ($backup -match 'Owner Toolkit option 10') {
+            throw "Backup script still references a removed toolkit menu option."
           }
-          Write-Host "PASS: eight menu routes and current option references are consistent."
+          Write-Host "PASS: New Client and Existing Client routes plus daily accrual task wiring."
