@@ -1056,3 +1056,58 @@ class HRSensitiveRecordAccessTests(TestCase):
                 result = self.client.get(endpoint)
                 self.assertEqual(result.status_code, 200, result.data)
                 self.assertEqual(len(result.data), 1)
+
+
+class EmployeeConfidentialDataVisibilityTests(TestCase):
+    def setUp(self):
+        self.currency = Currency.objects.get_or_create(
+            code="EGP", defaults={"name_ar": "جنيه مصري"},
+        )[0]
+        self.company = Company.objects.create(
+            code="HR-PRIVACY", name_ar="شركة اختبار خصوصية الموظفين",
+            country="EG", activity="commercial", base_currency=self.currency,
+        )
+        self.branch = Branch.objects.create(
+            company=self.company, code="MAIN", name_ar="الرئيسي", is_head_office=True,
+        )
+        self.manager_user = User.objects.create_user(
+            username="hr-privacy-manager", password="test-password",
+        )
+        self.employee_user = User.objects.create_user(
+            username="hr-privacy-employee", password="test-password",
+        )
+        self.manager_employee = Employee.objects.create(
+            company=self.company, user=self.manager_user, code="MGR-001",
+            full_name_ar="مدير اختبار", branch=self.branch,
+            hire_date=date(2025, 1, 1), currency=self.currency,
+        )
+        self.employee = Employee.objects.create(
+            company=self.company, user=self.employee_user, manager=self.manager_employee,
+            code="EMP-PRIVACY", full_name_ar="موظف اختبار خصوصية",
+            branch=self.branch, hire_date=date(2026, 1, 1),
+            basic_salary=Decimal("12500"), currency=self.currency,
+            national_id="12345678901234", insurance_number="INS-12345",
+            bank_account="BANK-12345", bank_name="بنك الاختبار",
+        )
+
+    def _serialize_as(self, user):
+        request = APIRequestFactory().get("/api/hr/employees/")
+        request.user = user
+        return EmployeeSerializer(self.employee, context={"request": request}).data
+
+    def test_direct_manager_does_not_receive_salary_or_full_identifiers(self):
+        data = self._serialize_as(self.manager_user)
+        self.assertNotIn("basic_salary", data)
+        self.assertNotIn("payment_method", data)
+        self.assertNotIn("bank_name", data)
+        self.assertNotIn("currency", data)
+        self.assertEqual(data["national_id"], "••••••••")
+        self.assertEqual(data["insurance_number"], "••••••••")
+        self.assertEqual(data["bank_account"], "••••••••")
+
+    def test_employee_can_view_own_salary_and_full_identifiers(self):
+        data = self._serialize_as(self.employee_user)
+        self.assertEqual(data["basic_salary"], "12500.0000")
+        self.assertEqual(data["national_id"], "12345678901234")
+        self.assertEqual(data["insurance_number"], "INS-12345")
+        self.assertEqual(data["bank_account"], "BANK-12345")
