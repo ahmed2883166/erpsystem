@@ -125,42 +125,95 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
     return `${change > 0 ? "+" : ""}${change.toFixed(1)}%`;
   };
 
+  const chartItems = [
+    {label:"الإيرادات",value:Number(income?.revenue_total||0),tone:"revenue"},
+    {label:"المصروفات",value:Number(income?.expenses_total||0),tone:"expenses"},
+    {label:"مجمل الربح",value:Number(income?.gross_profit||0),tone:"gross"},
+    {label:"صافي الربح",value:Number(income?.net_profit||0),tone:"net"},
+  ];
+  const chartMax = Math.max(1,...chartItems.map(item=>Math.abs(item.value)));
+  const formatChange = (current?:string|number|null, previous?:string|number|null) => {
+    if(current===undefined||current===null||previous===undefined||previous===null||Number(previous)===0)return "لا توجد مقارنة";
+    const change=((Number(current)-Number(previous))/Math.abs(Number(previous)))*100;
+    return `${change>0?"+":""}${change.toFixed(1)}% عن الفترة السابقة`;
+  };
+
   return <section className="work-panel finance-dashboard">
-    <div className="work-panel-head"><div><h2>لوحة المؤشرات المالية</h2><p>المؤشرات من القيود والفواتير المرحلة فقط — {selectedBranch ? `فرع: ${selectedBranch.name_ar}` : "كل الفروع المسموح بها"}</p></div><span className="coming-soon">{busy ? "جارٍ التحديث…" : "بيانات فعلية"}</span></div>
-    <div className="asset-report-filters dashboard-filters">
-      <label>من تاريخ<input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} /></label>
-      <label>إلى تاريخ<input type="date" value={to} min={from} max={today} onChange={e => setTo(e.target.value)} /></label>
-      <label>الفرع<select value={branchId} onChange={e => setBranchId(e.target.value)}><option value="">كل الفروع المسموح بها</option>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name_ar} ({branch.code})</option>)}</select></label>
-      <button className="primary-button" type="button" disabled={busy || !companyId || from > to} onClick={() => void load()}>{busy ? "جارٍ التحميل…" : "تحديث المؤشرات"}</button>
+    <div className="dashboard-hero">
+      <div className="dashboard-hero-copy">
+        <span className="dashboard-overline"><i/> لوحة الإدارة المالية</span>
+        <h2>صورة واضحة لأداء شركتك</h2>
+        <p>{selectedBranch ? `مؤشرات فرع ${selectedBranch.name_ar}` : "ملخص موحد لكل الفروع المسموح بها"} · الأرقام من الحركات المرحلة فقط</p>
+      </div>
+      <div className="dashboard-hero-side">
+        <span className={`dashboard-live-state ${busy?"is-loading":""}`}><i/>{busy?"جارٍ تحديث البيانات":"البيانات محدثة"}</span>
+        <strong>{to}</strong>
+        <small>تاريخ نهاية التقرير</small>
+      </div>
+      <div className="dashboard-hero-decoration" aria-hidden="true"><span/><span/><span/></div>
     </div>
-    {error && <div className="error-banner">{error}</div>}
-    {!companyId && <div className="empty-state">اختر شركة لعرض المؤشرات المالية.</div>}
-    {companyId && !filtersMatch && !busy && !error && <div className="empty-state">تم تغيير الفلاتر. اضغط «تحديث المؤشرات» لعرض الأرقام المطابقة للاختيارات الجديدة.</div>}
-    {filtersMatch && <div className="table-wrap">
-      <table className="financial-summary-table">
-        <thead><tr><th>المؤشر</th><th>القيمة الحالية</th><th>الفترة المقارنة / الملاحظة</th><th>التغير</th><th>التفاصيل</th></tr></thead>
-        <tbody>{cards.map(card => <tr key={card.label}>
-          <td>{card.label}</td>
-          <td>{busy ? "…" : money(card.value, currency)}</td>
-          <td>{card.previous !== undefined ? money(card.previous, currency) : card.note || "—"}</td>
-          <td>{card.previous !== undefined ? changePercent(card.value, card.previous) : "—"}</td>
-          <td><button className="subtle-button" type="button" disabled={(card.label === "النقدية والبنوك" && !liquidity) || (card.label === "قيمة المخزون الحالية" && !inventory)} onClick={card.action}>فتح التفاصيل</button></td>
-        </tr>)}</tbody>
-      </table>
-    </div>}
-    {filtersMatch && balance && <div className="finance-balance-strip">
-      <div><span>حقوق الملكية</span><strong>{money(balance.total_equity, currency)}</strong></div>
-      <div><span>الالتزامات وحقوق الملكية</span><strong>{money(balance.liabilities_and_equity, currency)}</strong></div>
-      <div><span>فرق الميزانية</span><strong>{money(balance.difference, currency)}</strong></div>
-    </div>}
-    {filtersMatch && (customers || suppliers) && <div className="finance-aging-grid">
-      <div className="activity-panel"><div className="activity-title"><div><h2>أعمار مديونية العملاء</h2><p>حتى {to} · {selectedBranch ? selectedBranch.name_ar : "كل الفروع"}</p></div><button className="subtle-button" onClick={() => onNavigate("sales-workflow")}>التفاصيل ←</button></div>
-        <div className="aging-buckets"><span>غير مستحق {money(customers?.totals.not_due, currency)}</span><span>1–30 يوم {money(customers?.totals["1_30"], currency)}</span><span>31–60 يوم {money(customers?.totals["31_60"], currency)}</span><span>61–90 يوم {money(customers?.totals["61_90"], currency)}</span><span>أكثر من 90 {money(customers?.totals.over_90, currency)}</span><span>الإجمالي {money(customers?.totals.total_due, currency)}</span></div>
+
+    <div className="dashboard-filter-bar">
+      <div className="dashboard-filter-title"><strong>نطاق التقرير</strong><span>حدد الفترة والفرع</span></div>
+      <label>من تاريخ<input type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)}/></label>
+      <label>إلى تاريخ<input type="date" value={to} min={from} max={today} onChange={e=>setTo(e.target.value)}/></label>
+      <label>الفرع<select value={branchId} onChange={e=>setBranchId(e.target.value)}><option value="">كل الفروع</option>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.name_ar} ({branch.code})</option>)}</select></label>
+      <button className="primary-button dashboard-refresh" type="button" disabled={busy||!companyId||from>to} onClick={()=>void load()}><span>↻</span>{busy?"جارٍ التحديث":"تحديث المؤشرات"}</button>
+    </div>
+
+    {error&&<div className="error-banner">{error}</div>}
+    {!companyId&&<div className="empty-state">اختر شركة لعرض المؤشرات المالية.</div>}
+    {companyId&&!filtersMatch&&!busy&&!error&&<div className="empty-state">تم تغيير الفلاتر. اضغط تحديث المؤشرات لعرض الأرقام المطابقة.</div>}
+
+    {filtersMatch&&<>
+      <div className="dashboard-section-heading"><div><span>01 / الأداء المالي</span><h3>المؤشرات الرئيسية</h3><p>القيمة الحالية ومقارنتها بالفترة السابقة المماثلة</p></div><span className="dashboard-currency">{currency||"العملة الأساسية"}</span></div>
+      <div className="dashboard-kpi-grid">
+        {cards.map((card,index)=><button type="button" className={`dashboard-kpi dashboard-kpi-${index%5}`} key={card.label} onClick={card.action}>
+          <span className="dashboard-kpi-top"><span>{card.label}</span><i>{["↗","◈","✦","−","▤","▦","◇","⇄","♙","♧"][index]}</i></span>
+          <strong>{busy?"…":money(card.value,currency)}</strong>
+          <small>{card.previous!==undefined?formatChange(card.value,card.previous):card.note||"عرض التفاصيل"}</small>
+          <span className="dashboard-kpi-link">عرض التفاصيل <b>←</b></span>
+        </button>)}
       </div>
-      <div className="activity-panel"><div className="activity-title"><div><h2>أعمار مستحقات الموردين</h2><p>حتى {to} · {selectedBranch ? selectedBranch.name_ar : "كل الفروع"}</p></div><button className="subtle-button" onClick={() => onNavigate("purchasing")}>التفاصيل ←</button></div>
-        <div className="aging-buckets"><span>غير مستحق {money(suppliers?.totals.not_due, currency)}</span><span>1–30 يوم {money(suppliers?.totals["1_30"], currency)}</span><span>31–60 يوم {money(suppliers?.totals["31_60"], currency)}</span><span>61–90 يوم {money(suppliers?.totals["61_90"], currency)}</span><span>أكثر من 90 {money(suppliers?.totals.over_90, currency)}</span><span>الإجمالي {money(suppliers?.totals.total_due, currency)}</span></div>
+
+      <div className="dashboard-content-grid">
+        <section className="dashboard-chart-panel">
+          <div className="dashboard-panel-heading"><div><span>02 / تحليل الفترة</span><h3>قراءة سريعة للأداء</h3><p>مقارنة أحجام المؤشرات المالية داخل الفترة</p></div><span className="dashboard-chart-mark">FINANCE</span></div>
+          <div className="dashboard-chart">
+            {chartItems.map(item=><div className="dashboard-chart-row" key={item.label}>
+              <div className="dashboard-chart-label"><span>{item.label}</span><strong>{money(item.value,currency)}</strong></div>
+              <div className="dashboard-chart-track"><i className={item.tone} style={{width:`${Math.max(0,Math.min(100,Math.abs(item.value)/chartMax*100))}%`}}/></div>
+            </div>)}
+          </div>
+          <p className="dashboard-chart-footnote">الأعمدة نسبية إلى أكبر قيمة ظاهرة، وليست توقعات أو بيانات تقديرية.</p>
+        </section>
+        <section className="dashboard-balance-panel">
+          <div className="dashboard-panel-heading"><div><span>03 / المركز المالي</span><h3>ملخص الميزانية</h3><p>كما في {to}</p></div><i>◫</i></div>
+          {balance?<div className="dashboard-balance-list">
+            <div><span>إجمالي الأصول</span><strong>{money(balance.total_assets,currency)}</strong></div>
+            <div><span>إجمالي الالتزامات</span><strong>{money(balance.total_liabilities,currency)}</strong></div>
+            <div><span>حقوق الملكية</span><strong>{money(balance.total_equity,currency)}</strong></div>
+            <div className="dashboard-balance-total"><span>فرق الميزانية</span><strong>{money(balance.difference,currency)}</strong></div>
+          </div>:<div className="table-empty">لا تتوفر بيانات الميزانية حاليًا.</div>}
+          <button className="subtle-button" type="button" onClick={()=>onNavigate("reports")}>فتح القوائم المالية ←</button>
+        </section>
       </div>
-    </div>}
+
+      <div className="dashboard-section-heading dashboard-aging-heading"><div><span>04 / إدارة السيولة والذمم</span><h3>متابعة العملاء والموردين</h3><p>أعمار الأرصدة المستحقة حتى تاريخ التقرير</p></div></div>
+      <div className="finance-aging-grid">
+        <div className="dashboard-aging-card">
+          <div className="dashboard-aging-head"><i className="receivable">↗</i><div><h3>مديونية العملاء</h3><p>إجمالي المبالغ المطلوب تحصيلها</p></div><button onClick={()=>onNavigate("sales-workflow")}>التفاصيل ←</button></div>
+          <strong className="dashboard-aging-total">{money(customers?.totals.total_due,currency)}</strong>
+          <div className="dashboard-aging-buckets"><span>غير مستحق <b>{money(customers?.totals.not_due,currency)}</b></span><span>1–30 يوم <b>{money(customers?.totals["1_30"],currency)}</b></span><span>31–60 يوم <b>{money(customers?.totals["31_60"],currency)}</b></span><span>61–90 يوم <b>{money(customers?.totals["61_90"],currency)}</b></span><span>أكثر من 90 <b>{money(customers?.totals.over_90,currency)}</b></span></div>
+        </div>
+        <div className="dashboard-aging-card">
+          <div className="dashboard-aging-head"><i className="payable">↙</i><div><h3>مستحقات الموردين</h3><p>إجمالي المبالغ المطلوب سدادها</p></div><button onClick={()=>onNavigate("purchasing")}>التفاصيل ←</button></div>
+          <strong className="dashboard-aging-total">{money(suppliers?.totals.total_due,currency)}</strong>
+          <div className="dashboard-aging-buckets"><span>غير مستحق <b>{money(suppliers?.totals.not_due,currency)}</b></span><span>1–30 يوم <b>{money(suppliers?.totals["1_30"],currency)}</b></span><span>31–60 يوم <b>{money(suppliers?.totals["31_60"],currency)}</b></span><span>61–90 يوم <b>{money(suppliers?.totals["61_90"],currency)}</b></span><span>أكثر من 90 <b>{money(suppliers?.totals.over_90,currency)}</b></span></div>
+        </div>
+      </div>
+      <div className="dashboard-quick-actions"><span>انتقال سريع</span><button onClick={()=>onNavigate("reports")}>القوائم المالية</button><button onClick={()=>onNavigate("sales-workflow")}>المبيعات والتحصيل</button><button onClick={()=>onNavigate("purchasing")}>المشتريات والموردون</button><button onClick={()=>onNavigate("treasury")}>الخزينة والبنوك</button><button onClick={()=>onNavigate("inventory")}>المخزون</button></div>
+    </>}
     <p className="asset-report-note">المقارنة مع الفترة السابقة مباشرة وبنفس عدد الأيام. القيم غير المحملة تظهر بشرطة بدلًا من صفر حتى لا تُفهم على أنها أرصدة فعلية.</p>
   </section>;
 }
