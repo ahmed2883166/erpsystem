@@ -505,3 +505,99 @@ class AccountPeriodBalance(models.Model):
         ]
         verbose_name = "رصيد حساب مجمع شهري"
         verbose_name_plural = "الأرصدة الحسابية المجمعة شهريًا"
+
+
+class AccrualSchedule(models.Model):
+    """Approved periodic recognition schedule for prepaid/deferred/accrued balances."""
+
+    class Kind(models.TextChoices):
+        PREPAID_EXPENSE = "prepaid_expense", "مصروفات مقدمة"
+        DEFERRED_REVENUE = "deferred_revenue", "إيرادات مقدمة"
+        ACCRUED_EXPENSE = "accrued_expense", "مصروفات مستحقة"
+        ACCRUED_REVENUE = "accrued_revenue", "إيرادات مستحقة"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "مسودة"
+        APPROVED = "approved", "معتمدة"
+        COMPLETED = "completed", "مكتملة"
+        CANCELLED = "cancelled", "ملغاة"
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="accrual_schedules")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="accrual_schedules")
+    fiscal_year = models.ForeignKey(FiscalYear, on_delete=models.PROTECT, related_name="accrual_schedules")
+    kind = models.CharField(max_length=24, choices=Kind.choices)
+    description = models.CharField(max_length=300)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    total_amount = models.DecimalField(max_digits=20, decimal_places=4)
+    debit_account = models.ForeignKey(ChartOfAccount, on_delete=models.PROTECT, related_name="accrual_debit_schedules")
+    credit_account = models.ForeignKey(ChartOfAccount, on_delete=models.PROTECT, related_name="accrual_credit_schedules")
+    cost_center = models.ForeignKey(CostCenter, null=True, blank=True, on_delete=models.PROTECT, related_name="accrual_schedules")
+    source_journal = models.ForeignKey(JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="accrual_schedules")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    created_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="created_accrual_schedules")
+    approved_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="approved_accrual_schedules")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-start_date", "-id")
+        indexes = [models.Index(fields=("company", "branch", "status", "start_date"), name="accrual_scope_status_idx")]
+        constraints = [
+            models.CheckConstraint(condition=Q(total_amount__gt=0), name="ck_accrual_amount_positive"),
+            models.CheckConstraint(condition=Q(end_date__gte=models.F("start_date")), name="ck_accrual_dates"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.branch_id and self.branch.company_id != self.company_id:
+            raise ValidationError({"branch": "الفرع يجب أن يتبع نفس الشركة."})
+        if self.fiscal_year_id and self.fiscal_year.company_id != self.company_id:
+            raise ValidationError({"fiscal_year": "السنة المالية يجب أن تتبع نفس الشركة."})
+        if self.fiscal_year_id and (
+            self.start_date < self.fiscal_year.start_date or self.end_date > self.fiscal_year.end_date
+        ):
+            raise ValidationError("مدة التسوية يجب أن تقع بالكامل داخل السنة المالية المحددة.")
+        expected = {
+            self.Kind.PREPAID_EXPENSE: (ChartOfAccount.Nature.EXPENSE, ChartOfAccount.Nature.ASSET),
+            self.Kind.DEFERRED_REVENUE: (ChartOfAccount.Nature.LIABILITY, ChartOfAccount.Nature.REVENUE),
+            self.Kind.ACCRUED_EXPENSE: (ChartOfAccount.Nature.EXPENSE, ChartOfAccount.Nature.LIABILITY),
+            self.Kind.ACCRUED_REVENUE: (ChartOfAccount.Nature.ASSET, ChartOfAccount.Nature.REVENUE),
+        }.get(self.kind)
+        if expected and self.debit_account_id and self.credit_account_id:
+            if (self.debit_account.nature, self.credit_account.nature) != expected:
+                raise ValidationError("طبيعة الحسابات لا تتوافق مع نوع التسوية؛ راجع الحساب المدين والدائن.")
+        for field in ("debit_account", "credit_account"):
+            account = getattr(self, field, None)
+            if account and (
+                account.company_id != self.company_id or not account.is_active
+                or account.is_group or not account.allow_posting
+            ):
+                raise ValidationError({field: "اختر حسابًا تفصيليًا نشطًا تابعًا للشركة وقابلًا للترحيل."})
+        if self.cost_center_id and self.cost_center.company_id != self.company_id:
+            raise ValidationError({"cost_center": "مركز التكلفة يجب أن يتبع نفس الشركة."})
+        if self.source_journal_id and (
+            self.source_journal.company_id != self.company_id
+            or self.source_journal.status != JournalEntry.Status.POSTED
+        ):
+            raise ValidationError({"source_journal": "القيد المرجعي يجب أن يكون مرحلًا ويتبع نفس الشركة."})
+
+
+class AccrualInstallment(models.Model):
+    """One scheduled recognition amount; journal_entry is the idempotency anchor."""
+
+    schedule = models.ForeignKey(AccrualSchedule, on_delete=models.PROTECT, related_name="installments")
+    period_start = models.DateField()
+    period_end = models.DateField()
+    amount = models.DecimalField(max_digits=20, decimal_places=4)
+    journal_entry = models.OneToOneField(JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="accrual_installment")
+    posted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("period_start", "id")
+        constraints = [
+            models.UniqueConstraint(fields=("schedule", "period_start"), name="uq_accrual_schedule_period"),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="ck_accrual_installment_positive"),
+            models.CheckConstraint(condition=Q(period_end__gte=models.F("period_start")), name="ck_accrual_installment_dates"),
+        ]
