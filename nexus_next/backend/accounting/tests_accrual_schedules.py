@@ -1,4 +1,6 @@
+from datetime import date
 from decimal import Decimal
+from unittest.mock import patch
 from io import StringIO
 
 from django.core.management import call_command
@@ -192,6 +194,29 @@ class AccrualScheduleApiTests(APITestCase):
         self.assertEqual(amounts, [Decimal("53.13"), Decimal("46.87")])
         self.assertEqual(sum(amounts), Decimal("100.00"))
 
+
+    def test_manual_action_cannot_post_a_future_installment(self):
+        payload = self.payload()
+        payload["start_date"] = "2026-02-01"
+        payload["end_date"] = "2026-04-30"
+        result = self.create_schedule(payload)
+        approval = self.client.post(
+            f"/api/accounting/accrual-schedules/{result['id']}/approve/", {}, format="json",
+        )
+        self.assertEqual(approval.status_code, 200, approval.data)
+
+        with patch("accounting.accruals.timezone.localdate", return_value=date(2026, 1, 15)):
+            response = self.client.post(
+                f"/api/accounting/accrual-schedules/{result['id']}/post/",
+                {"installment": result["installments"][0]["id"]}, format="json",
+            )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(
+            AccrualSchedule.objects.get(pk=result["id"]).installments.filter(
+                journal_entry__isnull=False
+            ).exists()
+        )
 
     def test_daily_command_posts_only_due_approved_installments_once(self):
         result = self.create_schedule()
