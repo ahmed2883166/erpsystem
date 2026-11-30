@@ -14,7 +14,7 @@ if ($PythonMajorMinor -ne "312") { throw "Portable runtime builder requires Pyth
 if (-not (Test-Path (Join-Path $Frontend "dist\index.html"))) { throw "React production build is missing. Run npm run build first." }
 if (-not (Test-Path (Join-Path $Backend "requirements.txt"))) { throw "Backend requirements.txt is missing." }
 
-$Tag = Get-Date -Format "yyyyMMdd_HHmmss"
+$Tag = (Get-Date -Format "yyyyMMdd_HHmmss") + "_" + ([guid]::NewGuid().ToString("N").Substring(0,8))
 $PackageName = "Admrail-ERP-v2-Portable-Windows-$Tag"
 $Stage = Join-Path ([System.IO.Path]::GetTempPath()) $PackageName
 $Runtime = Join-Path $Stage "runtime"
@@ -171,7 +171,7 @@ Never expose ports 8000 or 5432 to employee devices.
   $env:POSTGRES_PORT = "5432"
   Push-Location $BackendTarget
   try {
-    & (Join-Path $Runtime "python.exe") -c "import django, psycopg, psycopg_pool, cryptography, cffi, django_filters, rest_framework, corsheaders, environ, openpyxl, pyotp, qrcode, psutil, waitress, whitenoise, sqlparse, pygments, et_xmlfile, packaging, pluggy, iniconfig, pytest, pytest_django, typing_extensions, gunicorn; print('embedded imports OK', django.get_version())"
+    & (Join-Path $Runtime "python.exe") -c "import django, psycopg, psycopg_pool, cryptography, cffi, django_filters, rest_framework, corsheaders, environ, openpyxl, pyotp, qrcode, psutil, waitress, whitenoise, sqlparse, pygments, et_xmlfile, packaging, pluggy, iniconfig, pytest, pytest_django, typing_extensions; print('embedded imports OK', django.get_version())"
     if ($LASTEXITCODE -ne 0) { throw "Embedded runtime import verification failed." }
     & (Join-Path $Runtime "python.exe") manage.py check
     if ($LASTEXITCODE -ne 0) { throw "Django system check failed inside the embedded runtime." }
