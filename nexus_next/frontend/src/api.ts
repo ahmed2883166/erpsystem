@@ -47,7 +47,7 @@ export type AccountTemplateApplyResult = {
 };
 
 export type AccrualKind = "prepaid_expense" | "deferred_revenue" | "accrued_expense" | "accrued_revenue";
-export type AccrualInstallment = { id:number; period_start:string; period_end:string; amount:string; journal_entry:number|null; journal_number:string|null; posted_at:string|null };
+export type AccrualInstallment = { id:number; fiscal_year:number; fiscal_year_name:string; period_start:string; period_end:string; amount:string; journal_entry:number|null; journal_number:string|null; posted_at:string|null };
 export type AccrualSchedule = {
   id:number; company:number; branch:number; branch_name:string; fiscal_year:number; kind:AccrualKind;
   description:string; start_date:string; end_date:string; total_amount:string;
