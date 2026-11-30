@@ -55,14 +55,14 @@ jobs:
           $guided = Get-Content -LiteralPath $guidedPath -Raw
           $manager = Get-Content -LiteralPath $managerPath -Raw
           $builder = Get-Content -LiteralPath $builderPath -Raw
-          foreach ($label in @("New Client", "Existing Client", "runtime\\python.exe", "Test-PostgreSQL16")) {
+          foreach ($label in @("New Client", "Existing Client", "runtime\python.exe", "Test-PostgreSQL16")) {
             if ($toolkit -notmatch [regex]::Escape($label)) { throw "Owner Toolkit is missing required item: $label" }
           }
-          if ($guided -match "npm\\.cmd\\s+ci|Get-Command\\s+['\"]node\\.exe") {
+          if ($guided -match 'npm\.cmd\s+ci' -or $guided -match 'Get-Command.*node\.exe') {
             throw "Existing Client repair must not require Node.js or npm on the client computer."
           }
-          if ($manager -notmatch "Assert-OwnerPin") { throw "Database Manager must enforce the owner PIN even when launched directly." }
-          if ($builder -notmatch "python312\\._pth|python.exe" -or $builder -notmatch "requirements\\.txt") {
+          if ($manager -notmatch 'Assert-OwnerPin') { throw "Database Manager must enforce the owner PIN even when launched directly." }
+          if ($builder -notmatch 'python312\._pth|python\.exe' -or $builder -notmatch 'requirements\.txt') {
             throw "Portable package builder does not show the embedded Python/dependency workflow."
           }
           Write-Host "New Client, Existing Client, owner PIN, and embedded-runtime checks passed."
