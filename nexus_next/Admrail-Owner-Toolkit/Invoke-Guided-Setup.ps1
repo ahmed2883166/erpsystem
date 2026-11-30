@@ -236,32 +236,17 @@ try {
         }
     } finally { Pop-Location }
 
-    $node = Get-Command "node.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $node) { throw "Node.js 22 or newer was not found. Database setup remains intact." }
-    $nodeVersion = (& $node.Source --version).Trim()
-    if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch "^v?(\d+)\.") { throw "Could not read Node.js version." }
-    if ([int]$Matches[1] -lt 22) { throw "Node.js 22 or newer is required. Detected: $nodeVersion" }
-    $npm = Get-Command "npm.cmd" -ErrorAction SilentlyContinue | Select-Object -First 1
-    $npmPath = if ($npm) { $npm.Source } else { Join-Path $env:ProgramFiles "nodejs\npm.cmd" }
-    if (-not (Test-Path -LiteralPath $npmPath -PathType Leaf)) { throw "npm.cmd was not found. Install Node.js 22; database setup remains intact." }
-    if (-not (Test-Path -LiteralPath (Join-Path $Frontend "package-lock.json") -PathType Leaf)) { throw "frontend\package-lock.json is missing." }
-    Push-Location $Frontend
-    try {
-        & $npmPath ci
-        if ($LASTEXITCODE -ne 0) { throw "Frontend dependency installation failed. Backend/database setup remains intact." }
-    } finally { Pop-Location }
-
-    if (-not (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue)) {
-        Start-Process -FilePath $python -WorkingDirectory $Backend -ArgumentList @("manage.py","runserver","127.0.0.1:8000") | Out-Null
+    $frontendBuild = Join-Path $Frontend "dist\index.html"
+    if (-not (Test-Path -LiteralPath $frontendBuild -PathType Leaf)) {
+        throw "The prebuilt React frontend is missing. Use a complete AdmRail portable package; Node.js and npm are not required on the client PC."
     }
-    if (-not (Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue)) {
-        $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
-        Start-Process -FilePath $cmd -WorkingDirectory $Frontend -ArgumentList @("/c","npm.cmd run dev -- --host 127.0.0.1") | Out-Null
-    }
+    Write-Host "Prebuilt frontend verified. No Node.js or npm installation was attempted." -ForegroundColor Green
     Write-Host "GUIDED SETUP COMPLETED." -ForegroundColor Green
-    Write-Host "Backend: http://127.0.0.1:8000"
-    Write-Host "Frontend: http://127.0.0.1:5173"
+    Write-Host "Database connection, Django migrations, reference data, and administrator checks completed."
+    Write-Host "Use Admrail-Control-Center.cmd to start the secured LAN application."
+    Write-Host "Python and Node.js do not need to be installed separately on the client PC."
     Write-Host "Existing databases were never deleted. Existing encryption keys were preserved." -ForegroundColor Green
+
 }
 catch {
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
