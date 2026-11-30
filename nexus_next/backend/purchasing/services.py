@@ -17,6 +17,7 @@ from companies.models import Branch, ExchangeRate, FiscalYear
 from core.money import round_currency_amount
 from inventory.models import Product, StockBalance, StockCostConsumption, StockCostLayer, StockMovement, StockMovementJournalLink, StockMovementLine, Warehouse
 from inventory.services import post_stock_movement
+from suppliers.models import Supplier
 
 from .models import LandedCostAllocation, LandedCostDistribution, LandedCostDocument, PurchaseInvoice, PurchaseInvoiceLine, PurchaseInvoiceTaxAllocation, PurchaseOrder, PurchaseOrderLine, PurchaseOrderReceiptLine, PurchaseReceipt, SupplierPayment, SupplierRefund, SupplierReturn, SupplierReturnLine
 
@@ -1041,6 +1042,10 @@ def post_supplier_refund(refund_id, user):
         raise ValidationError("لا يمكن استرداد مبلغ عن مرتجع غير مرحّل أو معكوس.")
     if document.refund_date < return_document.return_date:
         raise ValidationError("تاريخ الاسترداد لا يجوز أن يسبق تاريخ المرتجع.")
+    # Serialize all refunds for one supplier, including refunds against different returns.
+    # Locking only this refund and its return allows concurrent requests to spend the
+    # same supplier credit balance twice.
+    Supplier.objects.select_for_update().get(pk=document.supplier_id, company_id=document.company_id)
     available_credit = supplier_credit_balance(
         document.company_id, document.supplier_id, document.refund_date,
     )
