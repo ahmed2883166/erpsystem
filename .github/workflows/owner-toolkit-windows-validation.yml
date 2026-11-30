@@ -54,8 +54,8 @@ jobs:
         shell: powershell
         run: |
           $toolkit = Get-Content -LiteralPath "nexus_next/Admrail-Owner-Toolkit/Admrail-Owner-Toolkit.ps1" -Raw
-          if ($toolkit -notmatch "function Invoke-GuidedSetupRepair") {
-            throw "Guided setup function is missing."
+          if ($toolkit -notmatch 'Invoke-Guided-Setup.ps1') {
+            throw "Guided setup helper is not referenced by the owner toolkit."
           }
           if ($toolkit -notmatch 'Join-Path \$ToolkitRoot "Invoke-Guided-Setup.ps1"') {
             throw "Guided setup helper is not called from the owner menu."
