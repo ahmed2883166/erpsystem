@@ -311,6 +311,24 @@ class PostingEngineTests(TestCase):
 
 
 
+    def test_inactive_cost_center_cannot_be_used_for_new_journal_posting(self):
+        center = CostCenter.objects.create(
+            company=self.company, code="INACTIVE", name_ar="مركز تكلفة موقوف",
+            is_active=False,
+        )
+        entry = self.make_entry()
+        line = entry.lines.first()
+        line.cost_center = center
+        line.save(update_fields=("cost_center",))
+
+        with self.assertRaises(ValidationError):
+            post_journal(entry.pk)
+
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, JournalEntry.Status.DRAFT)
+
+
+
 
 class DirectCashFlowApiTests(TestCase):
     def test_direct_cash_flow_groups_receipts_and_payments_and_reconciles_to_cash_ledger(self):
