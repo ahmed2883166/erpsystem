@@ -31,7 +31,11 @@ try {
     if ($Service.Status -ne "Running") { throw "PostgreSQL 16 is installed but not running. Start its Windows service, then retry." }
 
     $PsqlCommand = Get-Command "psql.exe" -ErrorAction SilentlyContinue
-    if ($PsqlCommand) { $script:Psql = $PsqlCommand.Source }
+    if ($PsqlCommand) {
+        $script:Psql = $PsqlCommand.Source
+        $PsqlVersion = & $script:Psql --version 2>&1
+        if ($LASTEXITCODE -ne 0 -or $PsqlVersion -notmatch '\b16\.') { throw "psql.exe from PostgreSQL 16 is required. Check PATH or use the PostgreSQL 16 Command Line Tools." }
+    }
     else {
         $PsqlPath = "C:\Program Files\PostgreSQL\16\bin\psql.exe"
         if (-not (Test-Path -LiteralPath $PsqlPath)) { throw "psql.exe was not found. In the PostgreSQL installer, include Command Line Tools." }
