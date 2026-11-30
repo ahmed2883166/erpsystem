@@ -308,6 +308,12 @@ class FiscalYearJournalSafetyTests(APITestCase):
         self.assertEqual(review.data["unposted_accrual_installments"], 1)
         self.assertFalse(review.data["checks"]["no_unposted_accruals"])
         self.assertFalse(review.data["can_close"])
+        closed = self.client.post(
+            f"/api/setup/fiscal-years/{self.year.pk}/close/", {}, format="json",
+        )
+        self.assertEqual(closed.status_code, 400, closed.data)
+        self.year.refresh_from_db()
+        self.assertEqual(self.year.status, FiscalYear.Status.OPEN)
 
     def test_closing_review_accepts_a_posted_closing_entry_that_clears_pnl(self):
         revenue = ChartOfAccount.objects.create(
