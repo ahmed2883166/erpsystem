@@ -67,7 +67,8 @@ describe("DashboardPanel", () => {
     render(<DashboardPanel companyId={1} currency="EGP" branches={[]} onNavigate={() => {}} />);
 
     expect(await screen.findByText("النقدية والبنوك")).toBeInTheDocument();
-    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByText("قراءة سريعة للأداء")).toBeInTheDocument();
+    expect(screen.getByText("ملخص الميزانية")).toBeInTheDocument();
     expect(screen.getByText("قيمة المخزون الحالية")).toBeInTheDocument();
     expect(screen.getByText("متطابق مع حساب المخزون")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(7);
