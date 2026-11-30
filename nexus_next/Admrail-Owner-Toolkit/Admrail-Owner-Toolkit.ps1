@@ -26,12 +26,12 @@ function Find-AppRoot {
     throw "Admrail application folder was not found. Place the toolkit inside the application folder or one of its subfolders."
 }
 function Get-AppPython {
-    $candidate = Join-Path $script:AppRoot "backend\.venv\Scripts\python.exe"
+    $candidate = Join-Path $script:AppRoot "runtime\python.exe"
     if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
-        $candidate = Join-Path $script:AppRoot "runtime\python.exe"
+        $candidate = Join-Path $script:AppRoot "backend\.venv\Scripts\python.exe"
     }
     if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
-        throw "Python runtime was not found. Run option 6 and choose Python setup to prepare the environment."
+        throw "Application Python runtime was not found. Use the complete portable package with embedded Python runtime."
     }
     return $candidate
 }
@@ -489,7 +489,7 @@ function Test-EmbeddedPythonRuntime {
     if (-not (Test-Path -LiteralPath $runtime -PathType Leaf)) {
         throw "The embedded Python runtime is missing. Use the complete AdmRail portable package; do not install Python on the client PC as a workaround."
     }
-    & $runtime -c "import sys, django, psycopg, waitress; print('Python ' + sys.version.split()[0] + ' | Django ' + django.get_version() + ' | psycopg ' + psycopg.__version__ + ' | Waitress ' + waitress.__version__)"
+    & $runtime -c "import sys, django, psycopg, importlib.metadata as m; print('Python ' + sys.version.split()[0] + ' | Django ' + django.get_version() + ' | psycopg ' + psycopg.__version__ + ' | Waitress ' + m.version('waitress'))"
     if ($LASTEXITCODE -ne 0) { throw "Embedded Python or one or more bundled backend libraries failed to import." }
     if (-not (Test-Path -LiteralPath (Join-Path $script:AppRoot "frontend\dist\index.html") -PathType Leaf)) {
         throw "The prebuilt React frontend is missing. Rebuild and distribute the complete AdmRail package."
