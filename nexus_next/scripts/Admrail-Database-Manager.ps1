@@ -108,7 +108,7 @@ function Save-VerifiedBackup([string]$Db) {
         & $restore --list $plain | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "PostgreSQL backup archive verification failed." }
         Push-Location $Backend
-        try { & $py manage.py encrypt_backup_file --input $plain --output $enc; if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." } } finally { Pop-Location }
+        try { & $py manage.py encrypt_backup_file --input $plain --output $enc; if ($LASTEXITCODE -ne 0) { throw "Django migration or system check failed. The encrypted backup was retained." } } finally { Pop-Location }
         if (-not (Test-Path $enc) -or (Get-Item $enc).Length -lt 1024) { throw "Encrypted backup file is missing or invalid." }
         Write-Host "Encrypted backup saved and verified: $enc" -ForegroundColor Green
         return $enc
@@ -120,18 +120,18 @@ function Save-VerifiedBackup([string]$Db) {
 function Update-Db {
     Assert-AppStopped
     $c = Read-Config
-    Write-Host "Operation completed successfully." -ForegroundColor Cyan
+    Write-Host "Updating the current database schema while preserving all existing data." -ForegroundColor Cyan
     $null = Save-VerifiedBackup $c.POSTGRES_DB
     Push-Location $Backend
     try {
         & $Python manage.py migrate --noinput
         if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." }
         & $Python manage.py seed_reference_data
-        if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the error details above." }
+        if ($LASTEXITCODE -ne 0) { throw "PostgreSQL rejected the requested operation." }
         & $Python manage.py check
         if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." }
     } finally { Pop-Location }
-    Write-Host "Operation completed successfully." -ForegroundColor Green
+    Write-Host "Database update and verification completed successfully. No data was deleted." -ForegroundColor Green
 }
 function Show-DbStatus {
     $c = Read-Config
@@ -140,21 +140,21 @@ function Show-DbStatus {
 }
 function Create-Db {
     Assert-AppStopped
-    $c = Read-Config; $name = (Read-Host "Database name").Trim()
+    $c = Read-Config; $name = (Read-Host "New database name").Trim()
     if ($name -notmatch '^[A-Za-z][A-Za-z0-9_]{2,62}$') { throw "Operation failed. Review the error details above." }
     $exists = Invoke-Psql "SELECT 1 FROM pg_database WHERE datname = '$($name.Replace("'","''"))';"
-    if ($exists) { throw "Database operation failed or the selection is invalid." }
+    if ($exists) { throw "A database with this name already exists." }
     $null = Invoke-Psql ("CREATE DATABASE " + (Quote-Name $name) + " OWNER " + (Quote-Name $c.POSTGRES_USER) + " ENCODING 'UTF8' TEMPLATE template0;")
-    Write-Host "Operation completed successfully." -ForegroundColor Green
-    $go = Read-Host "Do you want to continue? Type YES"
+    Write-Host "An empty database was created. The active database connection was not changed." -ForegroundColor Green
+    $go = Read-Host "Switch Admrail to this database and initialize its tables? Type YES"
     if ($go -ceq "YES") {
         $null = Save-VerifiedBackup $c.POSTGRES_DB
         Save-ConfigValue "POSTGRES_DB" $name
         try {
             Push-Location $Backend
             try { & $Python manage.py migrate --noinput; if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." }; & $Python manage.py seed_reference_data; if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." } } finally { Pop-Location }
-        } catch { Save-ConfigValue "POSTGRES_DB" $c.POSTGRES_DB; throw "Database operation failed or the selection is invalid." }
-        Write-Host "--------------------------------------------" -ForegroundColor Green
+        } catch { Save-ConfigValue "POSTGRES_DB" $c.POSTGRES_DB; throw "New database initialization failed. The application connection was rolled back to the previous database." }
+        Write-Host "Admrail is now connected to the new database. The previous database was preserved." -ForegroundColor Green
     }
 }
 function Get-DatabaseNames {
@@ -165,7 +165,7 @@ function Show-DatabaseList {
     $config = Read-Config
     $names = @(Get-DatabaseNames)
     Write-Host ""
-    Write-Host "Database operation details:" -ForegroundColor Cyan
+    Write-Host "Databases on the PostgreSQL server:" -ForegroundColor Cyan
     if ($names.Count -eq 0) { Write-Host "No matching items were found."; return }
     foreach ($name in $names) {
         $marker = if ($name -eq $config.POSTGRES_DB) { "  <== ACTIVE ADMRAIL DATABASE" } else { "" }
@@ -243,7 +243,7 @@ function Install-FreshDatabase {
     $config = Read-Config
     $names = @(Get-DatabaseNames)
     if ($names.Count -eq 0) { throw "No matching items were found." }
-    Write-Host "Select the requested item" -ForegroundColor Cyan
+    Write-Host "Select the database to manage:" -ForegroundColor Cyan
     for ($i = 0; $i -lt $names.Count; $i++) {
         $marker = if ($names[$i] -eq $config.POSTGRES_DB) { "  <== CURRENTLY ACTIVE" } else { "" }
         Write-Host ("[{0}] {1}{2}" -f ($i + 1),$names[$i],$marker)
@@ -254,16 +254,16 @@ function Install-FreshDatabase {
         throw "Database operation failed or the selection is invalid."
     }
     $oldDb = $names[[int]$pick - 1]
-    $newDb = (Read-Host "Database name").Trim()
+    $newDb = (Read-Host "New database name").Trim()
     if ($newDb -notmatch '^[A-Za-z][A-Za-z0-9_]{2,62}$' -or $newDb -eq $oldDb) {
-        throw "Database operation"
+        throw "Database operation failed or the selection is invalid."
     }
     $escapedNew = $newDb.Replace("'","''")
     $exists = Invoke-Psql "SELECT 1 FROM pg_database WHERE datname = '$escapedNew';"
-    if ($exists) { throw "Select the requested item" }
+    if ($exists) { throw "The new database already exists. Choose a different name." }
 
-    Write-Host "Operation completed successfully." -ForegroundColor Yellow
-    Write-Host "Type the exact value to confirm" -ForegroundColor Yellow
+    Write-Host "A verified encrypted backup will be created before initializing the new database." -ForegroundColor Yellow
+    Write-Host "The old database will only be deleted after successful initialization and two confirmations." -ForegroundColor Yellow
     $backup = Save-VerifiedBackup $oldDb
     $null = Invoke-Psql ("CREATE DATABASE " + (Quote-Name $newDb) + " OWNER " + (Quote-Name $config.POSTGRES_USER) + " ENCODING 'UTF8' TEMPLATE template0;")
     try {
@@ -282,18 +282,18 @@ function Install-FreshDatabase {
         throw "Database operation"
     }
 
-    Write-Host "Select the requested item from the list above." -ForegroundColor Green
-    Write-Host "Encrypted backup" -ForegroundColor Green
+    Write-Host "New database initialized and Admrail is connected to it." -ForegroundColor Green
+    Write-Host "Encrypted backup: $backup" -ForegroundColor Green
     Write-Host "WARNING: the old database is only eligible for deletion after the new database is initialized." -ForegroundColor Yellow
     if ((Read-Host "Type YES to delete the old database after verifying the new one") -cne "YES") {
         Write-Host "Cancelled. Existing data was preserved." -ForegroundColor Cyan
         return
     }
-    if ((Read-Host "Type the exact value to confirm") -cne $oldDb) {
+    if ((Read-Host "Type the exact old database name [$oldDb] to confirm deletion") -cne $oldDb) {
         Write-Host "Operation completed successfully." -ForegroundColor Cyan
         return
     }
-    if ((Read-Config).POSTGRES_DB -eq $oldDb) { throw "Operation refused by a safety check." }
+    if ((Read-Config).POSTGRES_DB -eq $oldDb) { throw "Deletion refused because the selected database is still active." }
     $escapedOld = $oldDb.Replace("'","''")
     $null = Invoke-Psql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$escapedOld' AND pid <> pg_backend_pid();"
     $null = Invoke-Psql ("DROP DATABASE " + (Quote-Name $oldDb) + " WITH (FORCE);")
@@ -326,9 +326,9 @@ function Rename-Db {
             $null = Invoke-Psql ("ALTER DATABASE " + (Quote-Name $new) + " RENAME TO " + (Quote-Name $old) + ";")
             throw "Operation failed. Review the error details above."
         }
-        Write-Host "Database name" -ForegroundColor Green
+        Write-Host "The active Admrail database was renamed and backend\.env was updated." -ForegroundColor Green
     } else {
-        Write-Host "Operation completed successfully." -ForegroundColor Green
+        Write-Host "The selected database was renamed. The active Admrail connection was unchanged." -ForegroundColor Green
     }
 }
 function Delete-Db {
@@ -344,7 +344,7 @@ function Delete-Db {
     if ($target -eq $c.POSTGRES_DB) { throw "Database operation" }
     $null = Save-VerifiedBackup $target
     Write-Host "WARNING: this operation may permanently remove data." -ForegroundColor Red
-    if ((Read-Host "Type the exact value to confirm") -cne $target) { Write-Host "Cancelled. Existing data was preserved."; return }
+    if ((Read-Host "Type the exact database name to confirm deletion: $target") -cne $target) { Write-Host "Cancelled. Existing data was preserved."; return }
     $null = Invoke-Psql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$($target.Replace("'","''"))' AND pid <> pg_backend_pid();"
     $null = Invoke-Psql ("DROP DATABASE " + (Quote-Name $target) + " WITH (FORCE);")
     Write-Host "Operation completed successfully." -ForegroundColor Green
@@ -450,6 +450,128 @@ function Select-LoginRole {
     $choice = (Read-Host "Role number (Enter to cancel)").Trim()
     if (-not $choice) { return $null }
     if ($choice -notmatch '^\d+
+}
+function Update-LoginRole {
+    $name = Select-LoginRole
+    if (-not $name) { return }
+    Write-Host "1) Change password"
+    Write-Host "2) Disable login"
+    Write-Host "3) Enable login"
+    $action = Read-Host "Select action"
+    $quoted = Quote-Name $name
+    $config = Read-Config
+    if ($action -eq "2" -and $name -eq $config.POSTGRES_USER) {
+        throw "The active Admrail application role cannot be disabled; doing so would stop the application."
+    }
+    switch ($action) {
+        "1" {
+            $password = Read-RolePassword "New password"
+            if ($password.Length -lt 12) { $password = $null; throw "Password must contain at least 12 characters." }
+            $escaped = $password.Replace("'","''")
+            try { Invoke-RoleSqlFile ("ALTER ROLE " + $quoted + " PASSWORD '" + $escaped + "';") }
+            finally { $password = $null; $escaped = $null }
+        }
+        "2" { Invoke-RoleSqlFile ("ALTER ROLE " + $quoted + " NOLOGIN;") }
+        "3" { Invoke-RoleSqlFile ("ALTER ROLE " + $quoted + " LOGIN;") }
+        default { throw "Invalid role action." }
+    }
+    Write-Host "PostgreSQL role update completed." -ForegroundColor Green
+}
+function Remove-LoginRole {
+    $name = Select-LoginRole
+    if (-not $name) { return }
+    $escaped = $name.Replace("'","''")
+    $info = (Invoke-Psql "SELECT json_build_object('superuser',rolsuper,'replication',rolreplication,'bypassrls',rolbypassrls,'createdb',rolcreatedb,'createrole',rolcreaterole)::text FROM pg_roles WHERE rolname='$escaped';") | ConvertFrom-Json
+    if (-not $info -or $info.superuser -or $info.replication -or $info.bypassrls -or $info.createdb -or $info.createrole) { throw "Deletion refused: this role has elevated privileges." }
+    $config = Read-Config
+    if ($name -eq $config.POSTGRES_USER) { throw "Deletion refused: this is the active Admrail database role." }
+    $owned = [int](Invoke-Psql "SELECT count(*) FROM pg_database WHERE datdba=(SELECT oid FROM pg_roles WHERE rolname='$escaped');")
+    if ($owned -gt 0) { throw "Deletion refused: this role owns a database. Review and transfer ownership first." }
+    Write-Host "PostgreSQL will drop only the role. Dependent privileges or objects will not be removed automatically." -ForegroundColor Yellow
+    if ((Read-Host "Type DELETE ROLE $name to confirm") -cne "DELETE ROLE $name") { Write-Host "Cancelled. Existing data was preserved."; return }
+    Invoke-RoleSqlFile ("DROP ROLE " + (Quote-Name $name) + ";")
+    Write-Host "Operation completed successfully." -ForegroundColor Green
+}
+function Manage-LoginRoles {
+    while ($true) {
+        Clear-Host
+        Write-Host "PostgreSQL Role Management" -ForegroundColor Cyan
+        Write-Host "1) List roles"
+        Write-Host "2) Create role"
+        Write-Host "3) Alter role (password / enable / disable login)"
+        Write-Host "4) Drop unused role"
+        Write-Host "0) Back"
+        $choice = Read-Host "Your choice"
+        try {
+            switch ($choice) {
+                "1" { Show-LoginRoles }
+                "2" { Create-LoginRole }
+                "3" { Update-LoginRole }
+                "4" { Remove-LoginRole }
+                "0" { return }
+                default { Write-Host "Invalid selection." }
+            }
+        } catch { Write-Host ("Operation failed: " + $_.Exception.Message) -ForegroundColor Red }
+        if ($choice -ne "0") { [void](Read-Host "Press Enter to continue") }
+    }
+}
+try {
+    $services = @(Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "Running" })
+    if ($services.Count -eq 0) { throw "No running PostgreSQL Windows service was found." }
+    if (-not (Test-Path $Python)) { throw "Application Python runtime was not found. Run Owner Toolkit option 7." }
+    Read-AdminPassword
+    while ($true) {
+        Clear-Host
+        Write-Host "============================================" -ForegroundColor Cyan
+        Write-Host "Admrail ERP v2 - PostgreSQL Database Manager" -ForegroundColor Cyan
+        Write-Host "============================================" -ForegroundColor Cyan
+        Write-Host "1 - Check connection and database status"
+        Write-Host "2 - Update current database (preserve data)"
+        Write-Host "3 - Create a new database"
+        Write-Host "4 - Rename a database"
+        Write-Host "5 - Delete inactive old database after encrypted backup"
+        Write-Host "6 - Change Admrail PostgreSQL user password"
+        Write-Host "7 - Change Admrail application user password"
+        Write-Host "8 - Restore backup to a separate database"
+        Write-Host "9 - List databases and show active database"
+        Write-Host "10 - Initialize new database; optionally delete old database after success"
+        Write-Host "11 - Manage PostgreSQL roles"
+        Write-Host "12 - Discover and connect an existing database"
+        Write-Host "0 - Exit"
+        Write-Host "Note: a forgotten postgres password requires Windows administrator recovery. This tool does not bypass PostgreSQL security." -ForegroundColor Yellow
+        $choice = Read-Host "Select operation"
+        try {
+            switch ($choice) {
+                "1" { Show-DbStatus }
+                "2" { Update-Db }
+                "3" { Create-Db }
+                "4" { Rename-Db }
+                "5" { Delete-Db }
+                "6" { Change-DbPassword }
+                "7" { Reset-AppPassword }
+                "8" {
+                    $file = Read-Host "Full path to the backup file"
+                    $target = Read-Host "Database name"
+                    $restore = Join-Path $PSScriptRoot "restore-postgres-to-new-db.ps1"
+                    if ($target) { & $restore -BackupFile $file -TargetDatabase $target } else { & $restore -BackupFile $file }
+                }
+                "9" { Show-DatabaseList }
+                "10" { Install-FreshDatabase }
+                "11" { Manage-LoginRoles }
+                "12" { Connect-ExistingDatabase }
+                "0" { break }
+                default { Write-Host "Select an item from the list above." }
+            }
+            if ($choice -eq "0") { break }
+        } catch { Write-Host ("Operation failed: " + $_.Exception.Message) -ForegroundColor Red }
+        [void](Read-Host "Press Enter to continue")
+    }
+} catch {
+    Write-Host ("Database manager stopped: " + $_.Exception.Message) -ForegroundColor Red
+    [void](Read-Host "Press Enter to close")
+    exit 1
+} finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue; $script:AdminPassword = $null }
+ -or [int]$choice -lt 1 -or [int]$choice -gt $roles.Count) { throw 'Invalid role selection.' }
     return [string]$roles[[int]$choice-1]
 }
 function Update-LoginRole {
@@ -488,7 +610,7 @@ function Remove-LoginRole {
     if ($name -eq $config.POSTGRES_USER) { throw "Operation refused by a safety check." }
     $owned = [int](Invoke-Psql "SELECT count(*) FROM pg_database WHERE datdba=(SELECT oid FROM pg_roles WHERE rolname='$escaped');")
     if ($owned -gt 0) { throw "Operation refused by a safety check." }
-    Write-Host "Operation refused by a safety check." -ForegroundColor Yellow
+    Write-Host "PostgreSQL will drop only the role. Dependent privileges or objects will not be removed automatically." -ForegroundColor Yellow
     if ((Read-Host "Type DELETE ROLE $name to confirm") -cne "DELETE ROLE $name") { Write-Host "Cancelled. Existing data was preserved."; return }
     Invoke-RoleSqlFile ("DROP ROLE " + (Quote-Name $name) + ";")
     Write-Host "Operation completed successfully." -ForegroundColor Green
