@@ -275,6 +275,40 @@ class FiscalYearJournalSafetyTests(APITestCase):
         self.assertEqual(posted.status_code, 200, posted.content)
         return posted.data
 
+    def test_closing_review_blocks_approved_accrual_installments_not_yet_posted(self):
+        from accounting.models import AccrualInstallment, AccrualSchedule
+
+        expense = ChartOfAccount.objects.create(
+            company=self.company, code="5100", name_ar="مصروف إيجار",
+            nature=ChartOfAccount.Nature.EXPENSE, is_group=False, allow_posting=True,
+        )
+        prepaid = ChartOfAccount.objects.create(
+            company=self.company, code="1200", name_ar="مصروفات مقدمة",
+            nature=ChartOfAccount.Nature.ASSET, is_group=False, allow_posting=True,
+        )
+        schedule = AccrualSchedule.objects.create(
+            company=self.company, branch=self.branch, fiscal_year=self.year,
+            kind=AccrualSchedule.Kind.PREPAID_EXPENSE,
+            description="تسوية إيجار معتمدة لم تُرحّل",
+            start_date="2026-01-01", end_date="2026-03-31",
+            total_amount=Decimal("100.00"), debit_account=expense,
+            credit_account=prepaid, status=AccrualSchedule.Status.APPROVED,
+            created_by=self.admin, approved_by=self.admin,
+        )
+        AccrualInstallment.objects.create(
+            schedule=schedule, fiscal_year=self.year,
+            period_start="2026-01-01", period_end="2026-01-31",
+            amount=Decimal("34.00"),
+        )
+
+        review = self.client.get(
+            f"/api/setup/fiscal-years/{self.year.pk}/closing_review/"
+        )
+        self.assertEqual(review.status_code, 200, review.content)
+        self.assertEqual(review.data["unposted_accrual_installments"], 1)
+        self.assertFalse(review.data["checks"]["no_unposted_accruals"])
+        self.assertFalse(review.data["can_close"])
+
     def test_closing_review_accepts_a_posted_closing_entry_that_clears_pnl(self):
         revenue = ChartOfAccount.objects.create(
             company=self.company, code="4000", name_ar="إيرادات", nature="revenue",
