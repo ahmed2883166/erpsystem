@@ -22,7 +22,7 @@ $SitePackages = Join-Path $Runtime "Lib\site-packages"
 $ZipPath = Join-Path $OutputDirectory "$PackageName.zip"
 $EmbedUrl = "https://www.python.org/ftp/python/$PythonVersion/python-$PythonVersion-embed-amd64.zip"
 $EmbedZip = Join-Path ([System.IO.Path]::GetTempPath()) "python-$PythonVersion-embed-amd64.zip"
-$EnvKeys = @("DJANGO_SECRET_KEY", "DJANGO_DEBUG", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_HOST", "POSTGRES_PORT")
+$EnvKeys = @("DJANGO_SECRET_KEY", "DJANGO_DEBUG", "MFA_ENCRYPTION_KEY", "FIELD_ENCRYPTION_KEY", "FIELD_HASH_KEY", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_HOST", "POSTGRES_PORT")
 $PreviousEnv = @{}
 foreach ($Key in $EnvKeys) { $PreviousEnv[$Key] = [Environment]::GetEnvironmentVariable($Key, "Process") }
 
@@ -161,6 +161,9 @@ Never expose ports 8000 or 5432 to employee devices.
 
   $env:DJANGO_SECRET_KEY = "portable-build-check-only-secret"
   $env:DJANGO_DEBUG = "False"
+  $env:MFA_ENCRYPTION_KEY = "portable-build-check-only-mfa-key"
+  $env:FIELD_ENCRYPTION_KEY = "portable-build-check-only-field-key"
+  $env:FIELD_HASH_KEY = "portable-build-check-only-hash-key"
   $env:POSTGRES_DB = "nexus_build_check"
   $env:POSTGRES_USER = "nexus_build_check"
   $env:POSTGRES_PASSWORD = "build-check-only"
@@ -168,7 +171,7 @@ Never expose ports 8000 or 5432 to employee devices.
   $env:POSTGRES_PORT = "5432"
   Push-Location $BackendTarget
   try {
-    & (Join-Path $Runtime "python.exe") -c "import django, psycopg, waitress; print('embedded imports OK', django.get_version())"
+    & (Join-Path $Runtime "python.exe") -c "import django, psycopg, psycopg_pool, cryptography, cffi, django_filters, rest_framework, corsheaders, environ, openpyxl, pyotp, qrcode, psutil, waitress, whitenoise, sqlparse, pygments, et_xmlfile, packaging, pluggy, iniconfig, pytest, pytest_django, typing_extensions, gunicorn; print('embedded imports OK', django.get_version())"
     if ($LASTEXITCODE -ne 0) { throw "Embedded runtime import verification failed." }
     & (Join-Path $Runtime "python.exe") manage.py check
     if ($LASTEXITCODE -ne 0) { throw "Django system check failed inside the embedded runtime." }
