@@ -41,7 +41,7 @@ class Command(BaseCommand):
                     installment = AccrualInstallment.objects.select_for_update().select_related(
                         "fiscal_year"
                     ).get(pk=installment_id)
-                    schedule = AccrualSchedule.objects.select_for_update().select_related(
+                    schedule = AccrualSchedule.objects.select_for_update(of=("self",)).select_related(
                         "company", "branch", "debit_account", "credit_account",
                         "cost_center", "approved_by", "created_by",
                     ).get(pk=installment.schedule_id)
