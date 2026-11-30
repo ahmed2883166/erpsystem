@@ -579,7 +579,777 @@ function Invoke-GuidedSetupRepair {
     $required = @("DJANGO_SECRET_KEY","MFA_ENCRYPTION_KEY","FIELD_ENCRYPTION_KEY","FIELD_HASH_KEY","POSTGRES_DB","POSTGRES_USER","POSTGRES_PASSWORD")
     $missing = @($required | Where-Object { -not $config[$_] -or $config[$_] -match '^replace-' })
     if ($missing.Count -gt 0) { throw "backend\.env is incomplete ($($missing -join ', ')). Existing keys were not changed." }
-    if ($config.POSTGRES_DB -notmatch '^[A-Za-z][A-Za-z0-9_]{2,62}
+    if ($config.POSTGRES_DB -notmatch '^[A-Za-z][A-Za-z0-9_]+
+    Write-Log "Toolkit started. AppRoot=$script:AppRoot"
+    $script:ExitRequested = $false
+    while (-not $script:ExitRequested) {
+        Clear-Host
+        Write-Host "ADMRAIL OWNER TOOLKIT - Owner-only maintenance" -ForegroundColor Cyan
+        Write-Host "Application: $script:AppRoot"
+        Write-Host ""
+        Write-Host "1) Diagnostics (system checks + database preflight when configured)"
+        Write-Host "2) Create encrypted backup"
+        Write-Host "3) Restore backup to a NEW database"
+        Write-Host "4) Apply Django migrations (backup + explicit confirmation)"
+        Write-Host "5) View toolkit/application logs"
+        Write-Host "6) Database and PostgreSQL role management (Owner only)"
+        Write-Host "7) Install or repair Python 3.12 environment"
+        Write-Host "8) Validate or create backend environment configuration"
+        Write-Host "9) Database connection and storage status (read-only)"
+        Write-Host "10) Configure backup location (automatic drive discovery)"
+        Write-Host "11) Guided setup / repair (database login, safe migrations, admin, frontend, launch)"
+        Write-Host "0) Exit"
+        $choice = Read-Host "Your choice"
+        try {
+            switch ($choice) {
+                "1" { Show-Diagnostics }
+                "2" { Invoke-Backup }
+                "3" { Invoke-Restore }
+                "4" { Invoke-Migrations }
+                "5" { Show-Logs }
+                "6" { Invoke-DatabaseManager }
+                "7" { Initialize-PythonEnvironment }
+                "8" { Configure-EnvironmentFile }
+                "9" { Show-DatabaseConnectionStatus }
+                "10" { Set-BackupLocation }
+                "11" { Invoke-GuidedSetupRepair }
+                "0" { $script:ExitRequested = $true }
+                default { Write-Host "Invalid choice." -ForegroundColor Yellow }
+            }
+        } catch {
+            Write-Host ("ERROR: " + $_.Exception.Message) -ForegroundColor Red
+            Write-Log ("ERROR: " + $_.Exception.Message)
+        }
+        if ($choice -ne "0") { Read-Host "Press Enter to continue" | Out-Null }
+    }
+} catch {
+    Write-Host ("TOOLKIT STOPPED: " + $_.Exception.Message) -ForegroundColor Red
+    Write-Log ("FATAL: " + $_.Exception.Message)
+    exit 1
+}
+ -or $config.POSTGRES_USER -notmatch '^[A-Za-z][A-Za-z0-9_]{2,62}
+    Test-OwnerAuthentication
+    Write-Log "Toolkit started. AppRoot=$script:AppRoot"
+    $script:ExitRequested = $false
+    while (-not $script:ExitRequested) {
+        Clear-Host
+        Write-Host "ADMRAIL OWNER TOOLKIT - Owner-only maintenance" -ForegroundColor Cyan
+        Write-Host "Application: $script:AppRoot"
+        Write-Host ""
+        Write-Host "1) Diagnostics (system checks + database preflight when configured)"
+        Write-Host "2) Create encrypted backup"
+        Write-Host "3) Restore backup to a NEW database"
+        Write-Host "4) Apply Django migrations (backup + explicit confirmation)"
+        Write-Host "5) View toolkit/application logs"
+        Write-Host "6) Database and PostgreSQL role management (Owner only)"
+        Write-Host "7) Install or repair Python 3.12 environment"
+        Write-Host "8) Validate or create backend environment configuration"
+        Write-Host "9) Database connection and storage status (read-only)"
+        Write-Host "10) Configure backup location (automatic drive discovery)"
+        Write-Host "0) Exit"
+        $choice = Read-Host "Your choice"
+        try {
+            switch ($choice) {
+                "1" { Show-Diagnostics }
+                "2" { Invoke-Backup }
+                "3" { Invoke-Restore }
+                "4" { Invoke-Migrations }
+                "5" { Show-Logs }
+                "6" { Invoke-DatabaseManager }
+                "7" { Initialize-PythonEnvironment }
+                "8" { Configure-EnvironmentFile }
+                "9" { Show-DatabaseConnectionStatus }
+                "10" { Set-BackupLocation }
+                "0" { $script:ExitRequested = $true }
+                default { Write-Host "Invalid choice." -ForegroundColor Yellow }
+            }
+        } catch {
+            Write-Host ("ERROR: " + $_.Exception.Message) -ForegroundColor Red
+            Write-Log ("ERROR: " + $_.Exception.Message)
+        }
+        if ($choice -ne "0") { Read-Host "Press Enter to continue" | Out-Null }
+    }
+} catch {
+    Write-Host ("TOOLKIT STOPPED: " + $_.Exception.Message) -ForegroundColor Red
+    Write-Log ("FATAL: " + $_.Exception.Message)
+    exit 1
+}
+) {
+        throw "Configured PostgreSQL database or role name is invalid."
+    }
+    Save-EnvironmentSnapshot
+
+    $connection = Get-DatabaseConnectionStatus
+    if ($connection.Status -ne "CONNECTED") {
+        Write-Host "The application login failed. The toolkit will verify the PostgreSQL administrator login, then repair only the application role password." -ForegroundColor Yellow
+        $secureAdmin = Read-Host "Enter PostgreSQL administrator (postgres) password" -AsSecureString
+        $script:AdminPassword = Convert-SecureStringToPlainText $secureAdmin
+        if ([string]::IsNullOrWhiteSpace($script:AdminPassword)) { throw "PostgreSQL administrator password is required." }
+        try {
+            $null = Invoke-AdminPsql "SELECT 1;" "postgres"
+            $roleSqlName = '"' + $config.POSTGRES_USER.Replace('"','""') + '"'
+            $dbLiteral = $config.POSTGRES_DB.Replace("'","''")
+            $roleLiteral = $config.POSTGRES_USER.Replace("'","''")
+            $stateJson = Invoke-AdminPsql "SELECT json_build_object('role_exists',EXISTS(SELECT 1 FROM pg_roles WHERE rolname='$roleLiteral'),'database_exists',EXISTS(SELECT 1 FROM pg_database WHERE datname='$dbLiteral'),'database_owner',(SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='$dbLiteral'))::text;" "postgres"
+            $state = $stateJson | ConvertFrom-Json
+            if (-not $state.role_exists -and $state.database_exists) {
+                throw "The configured application role is missing while its database still exists. No role or database was changed; use the database manager to inspect ownership first."
+            }
+            if ($state.database_exists -and $state.database_owner -and $state.database_owner -ne $config.POSTGRES_USER) {
+                throw "The existing database is owned by [$($state.database_owner)], not [$($config.POSTGRES_USER)]. No credentials or database ownership were changed; inspect it with the database manager first."
+            }
+            $oldPassword = $config.POSTGRES_PASSWORD
+            $newPassword = New-GuidedApplicationPassword
+            $escapedPassword = $newPassword.Replace("'","''")
+            if ($state.role_exists) {
+                Invoke-AdminSqlFile ("ALTER ROLE " + $roleSqlName + " LOGIN PASSWORD '" + $escapedPassword + "';")
+            } else {
+                Invoke-AdminSqlFile ("CREATE ROLE " + $roleSqlName + " LOGIN PASSWORD '" + $escapedPassword + "';")
+            }
+            try {
+                Write-AppConfigValue "POSTGRES_PASSWORD" $newPassword
+            } catch {
+                if ($state.role_exists) {
+                    $rollbackPassword = $oldPassword.Replace("'","''")
+                    try { Invoke-AdminSqlFile ("ALTER ROLE " + $roleSqlName + " LOGIN PASSWORD '" + $rollbackPassword + "';") }
+                    catch { throw "CRITICAL: backend\.env update failed and PostgreSQL password rollback failed. Keep the database and recover credentials before restarting." }
+                } else {
+                    try { Invoke-AdminSqlFile ("DROP ROLE " + $roleSqlName + ";") } catch { }
+                }
+                throw "Could not update backend\.env. The PostgreSQL password change was rolled back where possible."
+            }
+            if (-not $state.database_exists) {
+                $quotedDb = '"' + $config.POSTGRES_DB.Replace('"','""') + '"'
+                Invoke-AdminSqlFile ("CREATE DATABASE " + $quotedDb + " OWNER " + $roleSqlName + " ENCODING 'UTF8' TEMPLATE template0;")
+                Write-Host "The missing application database was created. No existing database was deleted." -ForegroundColor Green
+            } elseif ($state.database_owner -ne $config.POSTGRES_USER) {
+                Write-Host "Database owner is [$($state.database_owner)], not [$($config.POSTGRES_USER)]. Existing ownership was not changed." -ForegroundColor Yellow
+            }
+        } finally {
+            Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+            $script:AdminPassword = $null
+            $secureAdmin = $null
+            $newPassword = $null
+            $escapedPassword = $null
+        }
+        $connection = Get-DatabaseConnectionStatus
+        if ($connection.Status -ne "CONNECTED") { throw "Application database login still fails after credential repair: $($connection.Error)" }
+        Write-Host "Application database credentials now match PostgreSQL." -ForegroundColor Green
+    } else {
+        Write-Host "Application database login is already valid. No PostgreSQL password or encryption key was changed." -ForegroundColor Green
+    }
+
+    $schemaSql = "SELECT json_build_object('table_count',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'),'has_migrations',to_regclass('public.django_migrations') IS NOT NULL)::text;"
+    $pg = Get-PostgresTools
+    $config = Read-AppConfig
+    $env:PGPASSWORD = $config.POSTGRES_PASSWORD
+    try {
+        $schemaOutput = & $pg["psql.exe"] -X -q -v ON_ERROR_STOP=1 -h $config.POSTGRES_HOST -p $config.POSTGRES_PORT -U $config.POSTGRES_USER -d $config.POSTGRES_DB -Atc $schemaSql 2>&1
+        $schemaExit = $LASTEXITCODE
+    } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+    if ($schemaExit -ne 0) { throw ("Could not inspect the application database schema: " + (($schemaOutput | Out-String).Trim())) }
+    $schema = (($schemaOutput | Out-String).Trim()) | ConvertFrom-Json
+    if ([int]$schema.table_count -gt 0 -and -not [bool]$schema.has_migrations) {
+        throw "The database contains tables but no Django migration history. Automatic initialization is refused to protect existing data."
+    }
+    if ([int]$schema.table_count -gt 0) {
+        Write-Host "Existing database detected ($($schema.table_count) public tables). Creating a fresh encrypted backup before migration checks." -ForegroundColor Yellow
+        Invoke-Backup
+    } else {
+        Write-Host "The database is empty. No pre-migration backup is required." -ForegroundColor Cyan
+    }
+
+    Push-Location $backend
+    try {
+        & $python manage.py check
+        if ($LASTEXITCODE -ne 0) { throw "Django system check failed. No migration was applied." }
+        $plan = @(& $python manage.py migrate --plan 2>&1)
+        $planExit = $LASTEXITCODE
+        $plan | ForEach-Object { Write-Host $_ }
+        if ($planExit -ne 0) { throw "Could not read the Django migration plan." }
+        if ((Read-Host "Type APPLY to apply the migration plan (any other input cancels)") -cne "APPLY") {
+            Write-Host "Migration cancelled. Existing database and application data were preserved." -ForegroundColor Yellow
+            return
+        }
+        & $python manage.py migrate --noinput
+        if ($LASTEXITCODE -ne 0) { throw "Django migration failed. Keep the database and encrypted backup; do not delete either." }
+        & $python manage.py seed_reference_data
+        if ($LASTEXITCODE -ne 0) { throw "Reference data initialization failed. Keep the database and .env for diagnosis." }
+
+        $superusers = & $python manage.py shell -c "from django.contrib.auth import get_user_model; print(get_user_model().objects.filter(is_superuser=True).count())"
+        if ($LASTEXITCODE -ne 0) { throw "Could not inspect administrator accounts." }
+        if ([int]($superusers | Select-Object -Last 1) -eq 0) {
+            Write-Host "No Django superuser exists. Create the first administrator now." -ForegroundColor Cyan
+            & $python manage.py createsuperuser
+            if ($LASTEXITCODE -ne 0) { throw "Administrator creation did not complete." }
+        }
+        $owners = & $python manage.py shell -c "from companies.models import PlatformOwner; print(PlatformOwner.objects.filter(is_active=True).count())"
+        if ($LASTEXITCODE -ne 0) { throw "Could not inspect platform owner registration." }
+        if ([int]($owners | Select-Object -Last 1) -eq 0) {
+            $ownerUsername = (Read-Host "Username of the first active Django superuser to register as platform owner").Trim()
+            if (-not $ownerUsername) { throw "Platform owner username is required." }
+            & $python manage.py bootstrap_platform_owner --username $ownerUsername
+            if ($LASTEXITCODE -ne 0) { throw "Platform owner registration failed." }
+        }
+    } finally { Pop-Location }
+
+    if (-not (Test-Path -LiteralPath (Join-Path $frontend "package-lock.json") -PathType Leaf)) {
+        throw "frontend\package-lock.json is missing. Backend setup completed, but frontend installation was not attempted."
+    }
+    $nodeCommand = Get-Command "node.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $nodeCommand) { throw "Node.js 22 or newer was not found. Install Node.js 22, then rerun this option; database setup is already complete." }
+    $nodeVersion = (& $nodeCommand.Source --version).Trim()
+    $nodeMajor = 0
+    if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v?(\d+)\.' -or -not [int]::TryParse($Matches[1],[ref]$nodeMajor) -or $nodeMajor -lt 22) {
+        throw "Node.js 22 or newer is required. Detected version: $nodeVersion"
+    }
+    $npmPath = $null
+    $npmCommand = Get-Command "npm.cmd" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($npmCommand) { $npmPath = $npmCommand.Source }
+    if (-not $npmPath) {
+        $candidateNpm = Join-Path $env:ProgramFiles "nodejs\npm.cmd"
+        if (Test-Path -LiteralPath $candidateNpm -PathType Leaf) { $npmPath = $candidateNpm }
+    }
+    if (-not $npmPath) { throw "npm.cmd was not found. Install Node.js 22, then rerun this option; database setup is already complete." }
+    Push-Location $frontend
+    try {
+        Write-Host "Installing the locked frontend dependencies with npm.cmd ci..." -ForegroundColor Cyan
+        & $npmPath ci
+        if ($LASTEXITCODE -ne 0) { throw "Frontend dependency installation failed. Backend/database setup remains intact." }
+    } finally { Pop-Location }
+
+    $backendListener = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue
+    if (-not $backendListener) {
+        Start-Process -FilePath $python -WorkingDirectory $backend -ArgumentList @("manage.py","runserver","127.0.0.1:8000") | Out-Null
+    }
+    $frontendListener = Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue
+    if (-not $frontendListener) {
+        $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
+        Start-Process -FilePath $cmd -WorkingDirectory $frontend -ArgumentList @("/c","npm.cmd run dev -- --host 127.0.0.1") | Out-Null
+    }
+    Write-Host ""
+    Write-Host "GUIDED SETUP COMPLETED." -ForegroundColor Green
+    Write-Host "Backend: http://127.0.0.1:8000"
+    Write-Host "Frontend: http://127.0.0.1:5173"
+    Write-Host "Existing databases were never deleted. Existing encryption keys were preserved." -ForegroundColor Green
+    Write-Log "Guided setup/repair completed."
+}
+
+try {
+    $script:AppRoot = Find-AppRoot
+    Test-OwnerAuthentication
+    Write-Log "Toolkit started. AppRoot=$script:AppRoot"
+    $script:ExitRequested = $false
+    while (-not $script:ExitRequested) {
+        Clear-Host
+        Write-Host "ADMRAIL OWNER TOOLKIT - Owner-only maintenance" -ForegroundColor Cyan
+        Write-Host "Application: $script:AppRoot"
+        Write-Host ""
+        Write-Host "1) Diagnostics (system checks + database preflight when configured)"
+        Write-Host "2) Create encrypted backup"
+        Write-Host "3) Restore backup to a NEW database"
+        Write-Host "4) Apply Django migrations (backup + explicit confirmation)"
+        Write-Host "5) View toolkit/application logs"
+        Write-Host "6) Database and PostgreSQL role management (Owner only)"
+        Write-Host "7) Install or repair Python 3.12 environment"
+        Write-Host "8) Validate or create backend environment configuration"
+        Write-Host "9) Database connection and storage status (read-only)"
+        Write-Host "10) Configure backup location (automatic drive discovery)"
+        Write-Host "0) Exit"
+        $choice = Read-Host "Your choice"
+        try {
+            switch ($choice) {
+                "1" { Show-Diagnostics }
+                "2" { Invoke-Backup }
+                "3" { Invoke-Restore }
+                "4" { Invoke-Migrations }
+                "5" { Show-Logs }
+                "6" { Invoke-DatabaseManager }
+                "7" { Initialize-PythonEnvironment }
+                "8" { Configure-EnvironmentFile }
+                "9" { Show-DatabaseConnectionStatus }
+                "10" { Set-BackupLocation }
+                "0" { $script:ExitRequested = $true }
+                default { Write-Host "Invalid choice." -ForegroundColor Yellow }
+            }
+        } catch {
+            Write-Host ("ERROR: " + $_.Exception.Message) -ForegroundColor Red
+            Write-Log ("ERROR: " + $_.Exception.Message)
+        }
+        if ($choice -ne "0") { Read-Host "Press Enter to continue" | Out-Null }
+    }
+} catch {
+    Write-Host ("TOOLKIT STOPPED: " + $_.Exception.Message) -ForegroundColor Red
+    Write-Log ("FATAL: " + $_.Exception.Message)
+    exit 1
+}
+ -or $config.POSTGRES_DB.Length -gt 63 -or $config.POSTGRES_DB.Length -lt 3 -or $config.POSTGRES_USER -notmatch '^[A-Za-z][A-Za-z0-9_]+
+    Write-Log "Toolkit started. AppRoot=$script:AppRoot"
+    $script:ExitRequested = $false
+    while (-not $script:ExitRequested) {
+        Clear-Host
+        Write-Host "ADMRAIL OWNER TOOLKIT - Owner-only maintenance" -ForegroundColor Cyan
+        Write-Host "Application: $script:AppRoot"
+        Write-Host ""
+        Write-Host "1) Diagnostics (system checks + database preflight when configured)"
+        Write-Host "2) Create encrypted backup"
+        Write-Host "3) Restore backup to a NEW database"
+        Write-Host "4) Apply Django migrations (backup + explicit confirmation)"
+        Write-Host "5) View toolkit/application logs"
+        Write-Host "6) Database and PostgreSQL role management (Owner only)"
+        Write-Host "7) Install or repair Python 3.12 environment"
+        Write-Host "8) Validate or create backend environment configuration"
+        Write-Host "9) Database connection and storage status (read-only)"
+        Write-Host "10) Configure backup location (automatic drive discovery)"
+        Write-Host "11) Guided setup / repair (database login, safe migrations, admin, frontend, launch)"
+        Write-Host "0) Exit"
+        $choice = Read-Host "Your choice"
+        try {
+            switch ($choice) {
+                "1" { Show-Diagnostics }
+                "2" { Invoke-Backup }
+                "3" { Invoke-Restore }
+                "4" { Invoke-Migrations }
+                "5" { Show-Logs }
+                "6" { Invoke-DatabaseManager }
+                "7" { Initialize-PythonEnvironment }
+                "8" { Configure-EnvironmentFile }
+                "9" { Show-DatabaseConnectionStatus }
+                "10" { Set-BackupLocation }
+                "11" { Invoke-GuidedSetupRepair }
+                "0" { $script:ExitRequested = $true }
+                default { Write-Host "Invalid choice." -ForegroundColor Yellow }
+            }
+        } catch {
+            Write-Host ("ERROR: " + $_.Exception.Message) -ForegroundColor Red
+            Write-Log ("ERROR: " + $_.Exception.Message)
+        }
+        if ($choice -ne "0") { Read-Host "Press Enter to continue" | Out-Null }
+    }
+} catch {
+    Write-Host ("TOOLKIT STOPPED: " + $_.Exception.Message) -ForegroundColor Red
+    Write-Log ("FATAL: " + $_.Exception.Message)
+    exit 1
+}
+ -or $config.POSTGRES_USER -notmatch '^[A-Za-z][A-Za-z0-9_]{2,62}
+    Test-OwnerAuthentication
+    Write-Log "Toolkit started. AppRoot=$script:AppRoot"
+    $script:ExitRequested = $false
+    while (-not $script:ExitRequested) {
+        Clear-Host
+        Write-Host "ADMRAIL OWNER TOOLKIT - Owner-only maintenance" -ForegroundColor Cyan
+        Write-Host "Application: $script:AppRoot"
+        Write-Host ""
+        Write-Host "1) Diagnostics (system checks + database preflight when configured)"
+        Write-Host "2) Create encrypted backup"
+        Write-Host "3) Restore backup to a NEW database"
+        Write-Host "4) Apply Django migrations (backup + explicit confirmation)"
+        Write-Host "5) View toolkit/application logs"
+        Write-Host "6) Database and PostgreSQL role management (Owner only)"
+        Write-Host "7) Install or repair Python 3.12 environment"
+        Write-Host "8) Validate or create backend environment configuration"
+        Write-Host "9) Database connection and storage status (read-only)"
+        Write-Host "10) Configure backup location (automatic drive discovery)"
+        Write-Host "0) Exit"
+        $choice = Read-Host "Your choice"
+        try {
+            switch ($choice) {
+                "1" { Show-Diagnostics }
+                "2" { Invoke-Backup }
+                "3" { Invoke-Restore }
+                "4" { Invoke-Migrations }
+                "5" { Show-Logs }
+                "6" { Invoke-DatabaseManager }
+                "7" { Initialize-PythonEnvironment }
+                "8" { Configure-EnvironmentFile }
+                "9" { Show-DatabaseConnectionStatus }
+                "10" { Set-BackupLocation }
+                "0" { $script:ExitRequested = $true }
+                default { Write-Host "Invalid choice." -ForegroundColor Yellow }
+            }
+        } catch {
+            Write-Host ("ERROR: " + $_.Exception.Message) -ForegroundColor Red
+            Write-Log ("ERROR: " + $_.Exception.Message)
+        }
+        if ($choice -ne "0") { Read-Host "Press Enter to continue" | Out-Null }
+    }
+} catch {
+    Write-Host ("TOOLKIT STOPPED: " + $_.Exception.Message) -ForegroundColor Red
+    Write-Log ("FATAL: " + $_.Exception.Message)
+    exit 1
+}
+) {
+        throw "Configured PostgreSQL database or role name is invalid."
+    }
+    Save-EnvironmentSnapshot
+
+    $connection = Get-DatabaseConnectionStatus
+    if ($connection.Status -ne "CONNECTED") {
+        Write-Host "The application login failed. The toolkit will verify the PostgreSQL administrator login, then repair only the application role password." -ForegroundColor Yellow
+        $secureAdmin = Read-Host "Enter PostgreSQL administrator (postgres) password" -AsSecureString
+        $script:AdminPassword = Convert-SecureStringToPlainText $secureAdmin
+        if ([string]::IsNullOrWhiteSpace($script:AdminPassword)) { throw "PostgreSQL administrator password is required." }
+        try {
+            $null = Invoke-AdminPsql "SELECT 1;" "postgres"
+            $roleSqlName = '"' + $config.POSTGRES_USER.Replace('"','""') + '"'
+            $dbLiteral = $config.POSTGRES_DB.Replace("'","''")
+            $roleLiteral = $config.POSTGRES_USER.Replace("'","''")
+            $stateJson = Invoke-AdminPsql "SELECT json_build_object('role_exists',EXISTS(SELECT 1 FROM pg_roles WHERE rolname='$roleLiteral'),'database_exists',EXISTS(SELECT 1 FROM pg_database WHERE datname='$dbLiteral'),'database_owner',(SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='$dbLiteral'))::text;" "postgres"
+            $state = $stateJson | ConvertFrom-Json
+            if (-not $state.role_exists -and $state.database_exists) {
+                throw "The configured application role is missing while its database still exists. No role or database was changed; use the database manager to inspect ownership first."
+            }
+            if ($state.database_exists -and $state.database_owner -and $state.database_owner -ne $config.POSTGRES_USER) {
+                throw "The existing database is owned by [$($state.database_owner)], not [$($config.POSTGRES_USER)]. No credentials or database ownership were changed; inspect it with the database manager first."
+            }
+            $oldPassword = $config.POSTGRES_PASSWORD
+            $newPassword = New-GuidedApplicationPassword
+            $escapedPassword = $newPassword.Replace("'","''")
+            if ($state.role_exists) {
+                Invoke-AdminSqlFile ("ALTER ROLE " + $roleSqlName + " LOGIN PASSWORD '" + $escapedPassword + "';")
+            } else {
+                Invoke-AdminSqlFile ("CREATE ROLE " + $roleSqlName + " LOGIN PASSWORD '" + $escapedPassword + "';")
+            }
+            try {
+                Write-AppConfigValue "POSTGRES_PASSWORD" $newPassword
+            } catch {
+                if ($state.role_exists) {
+                    $rollbackPassword = $oldPassword.Replace("'","''")
+                    try { Invoke-AdminSqlFile ("ALTER ROLE " + $roleSqlName + " LOGIN PASSWORD '" + $rollbackPassword + "';") }
+                    catch { throw "CRITICAL: backend\.env update failed and PostgreSQL password rollback failed. Keep the database and recover credentials before restarting." }
+                } else {
+                    try { Invoke-AdminSqlFile ("DROP ROLE " + $roleSqlName + ";") } catch { }
+                }
+                throw "Could not update backend\.env. The PostgreSQL password change was rolled back where possible."
+            }
+            if (-not $state.database_exists) {
+                $quotedDb = '"' + $config.POSTGRES_DB.Replace('"','""') + '"'
+                Invoke-AdminSqlFile ("CREATE DATABASE " + $quotedDb + " OWNER " + $roleSqlName + " ENCODING 'UTF8' TEMPLATE template0;")
+                Write-Host "The missing application database was created. No existing database was deleted." -ForegroundColor Green
+            } elseif ($state.database_owner -ne $config.POSTGRES_USER) {
+                Write-Host "Database owner is [$($state.database_owner)], not [$($config.POSTGRES_USER)]. Existing ownership was not changed." -ForegroundColor Yellow
+            }
+        } finally {
+            Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+            $script:AdminPassword = $null
+            $secureAdmin = $null
+            $newPassword = $null
+            $escapedPassword = $null
+        }
+        $connection = Get-DatabaseConnectionStatus
+        if ($connection.Status -ne "CONNECTED") { throw "Application database login still fails after credential repair: $($connection.Error)" }
+        Write-Host "Application database credentials now match PostgreSQL." -ForegroundColor Green
+    } else {
+        Write-Host "Application database login is already valid. No PostgreSQL password or encryption key was changed." -ForegroundColor Green
+    }
+
+    $schemaSql = "SELECT json_build_object('table_count',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'),'has_migrations',to_regclass('public.django_migrations') IS NOT NULL)::text;"
+    $pg = Get-PostgresTools
+    $config = Read-AppConfig
+    $env:PGPASSWORD = $config.POSTGRES_PASSWORD
+    try {
+        $schemaOutput = & $pg["psql.exe"] -X -q -v ON_ERROR_STOP=1 -h $config.POSTGRES_HOST -p $config.POSTGRES_PORT -U $config.POSTGRES_USER -d $config.POSTGRES_DB -Atc $schemaSql 2>&1
+        $schemaExit = $LASTEXITCODE
+    } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+    if ($schemaExit -ne 0) { throw ("Could not inspect the application database schema: " + (($schemaOutput | Out-String).Trim())) }
+    $schema = (($schemaOutput | Out-String).Trim()) | ConvertFrom-Json
+    if ([int]$schema.table_count -gt 0 -and -not [bool]$schema.has_migrations) {
+        throw "The database contains tables but no Django migration history. Automatic initialization is refused to protect existing data."
+    }
+    if ([int]$schema.table_count -gt 0) {
+        Write-Host "Existing database detected ($($schema.table_count) public tables). Creating a fresh encrypted backup before migration checks." -ForegroundColor Yellow
+        Invoke-Backup
+    } else {
+        Write-Host "The database is empty. No pre-migration backup is required." -ForegroundColor Cyan
+    }
+
+    Push-Location $backend
+    try {
+        & $python manage.py check
+        if ($LASTEXITCODE -ne 0) { throw "Django system check failed. No migration was applied." }
+        $plan = @(& $python manage.py migrate --plan 2>&1)
+        $planExit = $LASTEXITCODE
+        $plan | ForEach-Object { Write-Host $_ }
+        if ($planExit -ne 0) { throw "Could not read the Django migration plan." }
+        if ((Read-Host "Type APPLY to apply the migration plan (any other input cancels)") -cne "APPLY") {
+            Write-Host "Migration cancelled. Existing database and application data were preserved." -ForegroundColor Yellow
+            return
+        }
+        & $python manage.py migrate --noinput
+        if ($LASTEXITCODE -ne 0) { throw "Django migration failed. Keep the database and encrypted backup; do not delete either." }
+        & $python manage.py seed_reference_data
+        if ($LASTEXITCODE -ne 0) { throw "Reference data initialization failed. Keep the database and .env for diagnosis." }
+
+        $superusers = & $python manage.py shell -c "from django.contrib.auth import get_user_model; print(get_user_model().objects.filter(is_superuser=True).count())"
+        if ($LASTEXITCODE -ne 0) { throw "Could not inspect administrator accounts." }
+        if ([int]($superusers | Select-Object -Last 1) -eq 0) {
+            Write-Host "No Django superuser exists. Create the first administrator now." -ForegroundColor Cyan
+            & $python manage.py createsuperuser
+            if ($LASTEXITCODE -ne 0) { throw "Administrator creation did not complete." }
+        }
+        $owners = & $python manage.py shell -c "from companies.models import PlatformOwner; print(PlatformOwner.objects.filter(is_active=True).count())"
+        if ($LASTEXITCODE -ne 0) { throw "Could not inspect platform owner registration." }
+        if ([int]($owners | Select-Object -Last 1) -eq 0) {
+            $ownerUsername = (Read-Host "Username of the first active Django superuser to register as platform owner").Trim()
+            if (-not $ownerUsername) { throw "Platform owner username is required." }
+            & $python manage.py bootstrap_platform_owner --username $ownerUsername
+            if ($LASTEXITCODE -ne 0) { throw "Platform owner registration failed." }
+        }
+    } finally { Pop-Location }
+
+    if (-not (Test-Path -LiteralPath (Join-Path $frontend "package-lock.json") -PathType Leaf)) {
+        throw "frontend\package-lock.json is missing. Backend setup completed, but frontend installation was not attempted."
+    }
+    $nodeCommand = Get-Command "node.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $nodeCommand) { throw "Node.js 22 or newer was not found. Install Node.js 22, then rerun this option; database setup is already complete." }
+    $nodeVersion = (& $nodeCommand.Source --version).Trim()
+    $nodeMajor = 0
+    if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v?(\d+)\.' -or -not [int]::TryParse($Matches[1],[ref]$nodeMajor) -or $nodeMajor -lt 22) {
+        throw "Node.js 22 or newer is required. Detected version: $nodeVersion"
+    }
+    $npmPath = $null
+    $npmCommand = Get-Command "npm.cmd" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($npmCommand) { $npmPath = $npmCommand.Source }
+    if (-not $npmPath) {
+        $candidateNpm = Join-Path $env:ProgramFiles "nodejs\npm.cmd"
+        if (Test-Path -LiteralPath $candidateNpm -PathType Leaf) { $npmPath = $candidateNpm }
+    }
+    if (-not $npmPath) { throw "npm.cmd was not found. Install Node.js 22, then rerun this option; database setup is already complete." }
+    Push-Location $frontend
+    try {
+        Write-Host "Installing the locked frontend dependencies with npm.cmd ci..." -ForegroundColor Cyan
+        & $npmPath ci
+        if ($LASTEXITCODE -ne 0) { throw "Frontend dependency installation failed. Backend/database setup remains intact." }
+    } finally { Pop-Location }
+
+    $backendListener = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue
+    if (-not $backendListener) {
+        Start-Process -FilePath $python -WorkingDirectory $backend -ArgumentList @("manage.py","runserver","127.0.0.1:8000") | Out-Null
+    }
+    $frontendListener = Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue
+    if (-not $frontendListener) {
+        $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
+        Start-Process -FilePath $cmd -WorkingDirectory $frontend -ArgumentList @("/c","npm.cmd run dev -- --host 127.0.0.1") | Out-Null
+    }
+    Write-Host ""
+    Write-Host "GUIDED SETUP COMPLETED." -ForegroundColor Green
+    Write-Host "Backend: http://127.0.0.1:8000"
+    Write-Host "Frontend: http://127.0.0.1:5173"
+    Write-Host "Existing databases were never deleted. Existing encryption keys were preserved." -ForegroundColor Green
+    Write-Log "Guided setup/repair completed."
+}
+
+try {
+    $script:AppRoot = Find-AppRoot
+    Test-OwnerAuthentication
+    Write-Log "Toolkit started. AppRoot=$script:AppRoot"
+    $script:ExitRequested = $false
+    while (-not $script:ExitRequested) {
+        Clear-Host
+        Write-Host "ADMRAIL OWNER TOOLKIT - Owner-only maintenance" -ForegroundColor Cyan
+        Write-Host "Application: $script:AppRoot"
+        Write-Host ""
+        Write-Host "1) Diagnostics (system checks + database preflight when configured)"
+        Write-Host "2) Create encrypted backup"
+        Write-Host "3) Restore backup to a NEW database"
+        Write-Host "4) Apply Django migrations (backup + explicit confirmation)"
+        Write-Host "5) View toolkit/application logs"
+        Write-Host "6) Database and PostgreSQL role management (Owner only)"
+        Write-Host "7) Install or repair Python 3.12 environment"
+        Write-Host "8) Validate or create backend environment configuration"
+        Write-Host "9) Database connection and storage status (read-only)"
+        Write-Host "10) Configure backup location (automatic drive discovery)"
+        Write-Host "0) Exit"
+        $choice = Read-Host "Your choice"
+        try {
+            switch ($choice) {
+                "1" { Show-Diagnostics }
+                "2" { Invoke-Backup }
+                "3" { Invoke-Restore }
+                "4" { Invoke-Migrations }
+                "5" { Show-Logs }
+                "6" { Invoke-DatabaseManager }
+                "7" { Initialize-PythonEnvironment }
+                "8" { Configure-EnvironmentFile }
+                "9" { Show-DatabaseConnectionStatus }
+                "10" { Set-BackupLocation }
+                "0" { $script:ExitRequested = $true }
+                default { Write-Host "Invalid choice." -ForegroundColor Yellow }
+            }
+        } catch {
+            Write-Host ("ERROR: " + $_.Exception.Message) -ForegroundColor Red
+            Write-Log ("ERROR: " + $_.Exception.Message)
+        }
+        if ($choice -ne "0") { Read-Host "Press Enter to continue" | Out-Null }
+    }
+} catch {
+    Write-Host ("TOOLKIT STOPPED: " + $_.Exception.Message) -ForegroundColor Red
+    Write-Log ("FATAL: " + $_.Exception.Message)
+    exit 1
+}
+ -or $config.POSTGRES_USER.Length -gt 63 -or $config.POSTGRES_USER.Length -lt 3) {
+        throw "Configured PostgreSQL database or role name is invalid."
+    }
+    Save-EnvironmentSnapshot
+
+    $connection = Get-DatabaseConnectionStatus
+    if ($connection.Status -ne "CONNECTED") {
+        Write-Host "The application login failed. The toolkit will verify the PostgreSQL administrator login, then repair only the application role password." -ForegroundColor Yellow
+        $secureAdmin = Read-Host "Enter PostgreSQL administrator (postgres) password" -AsSecureString
+        $script:AdminPassword = Convert-SecureStringToPlainText $secureAdmin
+        if ([string]::IsNullOrWhiteSpace($script:AdminPassword)) { throw "PostgreSQL administrator password is required." }
+        try {
+            $null = Invoke-AdminPsql "SELECT 1;" "postgres"
+            $roleSqlName = '"' + $config.POSTGRES_USER.Replace('"','""') + '"'
+            $dbLiteral = $config.POSTGRES_DB.Replace("'","''")
+            $roleLiteral = $config.POSTGRES_USER.Replace("'","''")
+            $stateJson = Invoke-AdminPsql "SELECT json_build_object('role_exists',EXISTS(SELECT 1 FROM pg_roles WHERE rolname='$roleLiteral'),'database_exists',EXISTS(SELECT 1 FROM pg_database WHERE datname='$dbLiteral'),'database_owner',(SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='$dbLiteral'))::text;" "postgres"
+            $state = $stateJson | ConvertFrom-Json
+            if (-not $state.role_exists -and $state.database_exists) {
+                throw "The configured application role is missing while its database still exists. No role or database was changed; use the database manager to inspect ownership first."
+            }
+            if ($state.database_exists -and $state.database_owner -and $state.database_owner -ne $config.POSTGRES_USER) {
+                throw "The existing database is owned by [$($state.database_owner)], not [$($config.POSTGRES_USER)]. No credentials or database ownership were changed; inspect it with the database manager first."
+            }
+            $oldPassword = $config.POSTGRES_PASSWORD
+            $newPassword = New-GuidedApplicationPassword
+            $escapedPassword = $newPassword.Replace("'","''")
+            if ($state.role_exists) {
+                Invoke-AdminSqlFile ("ALTER ROLE " + $roleSqlName + " LOGIN PASSWORD '" + $escapedPassword + "';")
+            } else {
+                Invoke-AdminSqlFile ("CREATE ROLE " + $roleSqlName + " LOGIN PASSWORD '" + $escapedPassword + "';")
+            }
+            try {
+                Write-AppConfigValue "POSTGRES_PASSWORD" $newPassword
+            } catch {
+                if ($state.role_exists) {
+                    $rollbackPassword = $oldPassword.Replace("'","''")
+                    try { Invoke-AdminSqlFile ("ALTER ROLE " + $roleSqlName + " LOGIN PASSWORD '" + $rollbackPassword + "';") }
+                    catch { throw "CRITICAL: backend\.env update failed and PostgreSQL password rollback failed. Keep the database and recover credentials before restarting." }
+                } else {
+                    try { Invoke-AdminSqlFile ("DROP ROLE " + $roleSqlName + ";") } catch { }
+                }
+                throw "Could not update backend\.env. The PostgreSQL password change was rolled back where possible."
+            }
+            if (-not $state.database_exists) {
+                $quotedDb = '"' + $config.POSTGRES_DB.Replace('"','""') + '"'
+                Invoke-AdminSqlFile ("CREATE DATABASE " + $quotedDb + " OWNER " + $roleSqlName + " ENCODING 'UTF8' TEMPLATE template0;")
+                Write-Host "The missing application database was created. No existing database was deleted." -ForegroundColor Green
+            } elseif ($state.database_owner -ne $config.POSTGRES_USER) {
+                Write-Host "Database owner is [$($state.database_owner)], not [$($config.POSTGRES_USER)]. Existing ownership was not changed." -ForegroundColor Yellow
+            }
+        } finally {
+            Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+            $script:AdminPassword = $null
+            $secureAdmin = $null
+            $newPassword = $null
+            $escapedPassword = $null
+        }
+        $connection = Get-DatabaseConnectionStatus
+        if ($connection.Status -ne "CONNECTED") { throw "Application database login still fails after credential repair: $($connection.Error)" }
+        Write-Host "Application database credentials now match PostgreSQL." -ForegroundColor Green
+    } else {
+        Write-Host "Application database login is already valid. No PostgreSQL password or encryption key was changed." -ForegroundColor Green
+    }
+
+    $schemaSql = "SELECT json_build_object('table_count',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'),'has_migrations',to_regclass('public.django_migrations') IS NOT NULL)::text;"
+    $pg = Get-PostgresTools
+    $config = Read-AppConfig
+    $hostName = if ($config.POSTGRES_HOST) { $config.POSTGRES_HOST } else { "127.0.0.1" }
+    $port = if ($config.POSTGRES_PORT) { $config.POSTGRES_PORT } else { "5432" }
+    $env:PGPASSWORD = $config.POSTGRES_PASSWORD
+    try {
+        $schemaOutput = & $pg["psql.exe"] -X -q -v ON_ERROR_STOP=1 -h $hostName -p $port -U $config.POSTGRES_USER -d $config.POSTGRES_DB -Atc $schemaSql 2>&1
+        $schemaExit = $LASTEXITCODE
+    } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+    if ($schemaExit -ne 0) { throw ("Could not inspect the application database schema: " + (($schemaOutput | Out-String).Trim())) }
+    $schema = (($schemaOutput | Out-String).Trim()) | ConvertFrom-Json
+    if ([int]$schema.table_count -gt 0 -and -not [bool]$schema.has_migrations) {
+        throw "The database contains tables but no Django migration history. Automatic initialization is refused to protect existing data."
+    }
+    if ([int]$schema.table_count -gt 0) {
+        Write-Host "Existing database detected ($($schema.table_count) public tables). Creating a fresh encrypted backup before migration checks." -ForegroundColor Yellow
+        Invoke-Backup
+    } else {
+        Write-Host "The database is empty. No pre-migration backup is required." -ForegroundColor Cyan
+    }
+
+    Push-Location $backend
+    try {
+        & $python manage.py check
+        if ($LASTEXITCODE -ne 0) { throw "Django system check failed. No migration was applied." }
+        $plan = @(& $python manage.py migrate --plan 2>&1)
+        $planExit = $LASTEXITCODE
+        $plan | ForEach-Object { Write-Host $_ }
+        if ($planExit -ne 0) { throw "Could not read the Django migration plan." }
+        if ((Read-Host "Type APPLY to apply the migration plan (any other input cancels)") -cne "APPLY") {
+            Write-Host "Migration cancelled. Existing database and application data were preserved." -ForegroundColor Yellow
+            return
+        }
+        & $python manage.py migrate --noinput
+        if ($LASTEXITCODE -ne 0) { throw "Django migration failed. Keep the database and encrypted backup; do not delete either." }
+        & $python manage.py seed_reference_data
+        if ($LASTEXITCODE -ne 0) { throw "Reference data initialization failed. Keep the database and .env for diagnosis." }
+
+        $superusers = & $python manage.py shell -c "from django.contrib.auth import get_user_model; print(get_user_model().objects.filter(is_superuser=True).count())"
+        if ($LASTEXITCODE -ne 0) { throw "Could not inspect administrator accounts." }
+        if ([int]($superusers | Select-Object -Last 1) -eq 0) {
+            Write-Host "No Django superuser exists. Create the first administrator now." -ForegroundColor Cyan
+            & $python manage.py createsuperuser
+            if ($LASTEXITCODE -ne 0) { throw "Administrator creation did not complete." }
+        }
+        $owners = & $python manage.py shell -c "from companies.models import PlatformOwner; print(PlatformOwner.objects.filter(is_active=True).count())"
+        if ($LASTEXITCODE -ne 0) { throw "Could not inspect platform owner registration." }
+        if ([int]($owners | Select-Object -Last 1) -eq 0) {
+            $ownerUsername = (Read-Host "Username of the first active Django superuser to register as platform owner").Trim()
+            if (-not $ownerUsername) { throw "Platform owner username is required." }
+            & $python manage.py bootstrap_platform_owner --username $ownerUsername
+            if ($LASTEXITCODE -ne 0) { throw "Platform owner registration failed." }
+        }
+    } finally { Pop-Location }
+
+    if (-not (Test-Path -LiteralPath (Join-Path $frontend "package-lock.json") -PathType Leaf)) {
+        throw "frontend\package-lock.json is missing. Backend setup completed, but frontend installation was not attempted."
+    }
+    $nodeCommand = Get-Command "node.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $nodeCommand) { throw "Node.js 22 or newer was not found. Install Node.js 22, then rerun this option; database setup is already complete." }
+    $nodeVersion = (& $nodeCommand.Source --version).Trim()
+    $nodeMajor = 0
+    if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v?(\d+)\.' -or -not [int]::TryParse($Matches[1],[ref]$nodeMajor) -or $nodeMajor -lt 22) {
+        throw "Node.js 22 or newer is required. Detected version: $nodeVersion"
+    }
+    $npmPath = $null
+    $npmCommand = Get-Command "npm.cmd" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($npmCommand) { $npmPath = $npmCommand.Source }
+    if (-not $npmPath) {
+        $candidateNpm = Join-Path $env:ProgramFiles "nodejs\npm.cmd"
+        if (Test-Path -LiteralPath $candidateNpm -PathType Leaf) { $npmPath = $candidateNpm }
+    }
+    if (-not $npmPath) { throw "npm.cmd was not found. Install Node.js 22, then rerun this option; database setup is already complete." }
+    Push-Location $frontend
+    try {
+        Write-Host "Installing the locked frontend dependencies with npm.cmd ci..." -ForegroundColor Cyan
+        & $npmPath ci
+        if ($LASTEXITCODE -ne 0) { throw "Frontend dependency installation failed. Backend/database setup remains intact." }
+    } finally { Pop-Location }
+
+    $backendListener = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue
+    if (-not $backendListener) {
+        Start-Process -FilePath $python -WorkingDirectory $backend -ArgumentList @("manage.py","runserver","127.0.0.1:8000") | Out-Null
+    }
+    $frontendListener = Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue
+    if (-not $frontendListener) {
+        $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
+        Start-Process -FilePath $cmd -WorkingDirectory $frontend -ArgumentList @("/c","npm.cmd run dev -- --host 127.0.0.1") | Out-Null
+    }
+    Write-Host ""
+    Write-Host "GUIDED SETUP COMPLETED." -ForegroundColor Green
+    Write-Host "Backend: http://127.0.0.1:8000"
+    Write-Host "Frontend: http://127.0.0.1:5173"
+    Write-Host "Existing databases were never deleted. Existing encryption keys were preserved." -ForegroundColor Green
+    Write-Log "Guided setup/repair completed."
+}
+
     Test-OwnerAuthentication
     Write-Log "Toolkit started. AppRoot=$script:AppRoot"
     $script:ExitRequested = $false
