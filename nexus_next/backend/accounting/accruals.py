@@ -193,6 +193,8 @@ def post_accrual_installment(schedule, installment, actor=None):
     """Create and post one due installment; caller must hold schedule/installment row locks."""
     if schedule.status != AccrualSchedule.Status.APPROVED:
         raise ValidationError("يجب اعتماد التسوية قبل الترحيل.")
+    if not schedule.branch.is_active:
+        raise ValidationError("الفرع موقوف؛ لا يمكن ترحيل استحقاقاته قبل إعادة تفعيله.")
     if installment.journal_entry_id:
         raise ValidationError("تم ترحيل هذا الاستحقاق من قبل؛ لا يمكن تكراره.")
     if installment.fiscal_year.status != FiscalYear.Status.OPEN:
