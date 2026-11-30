@@ -1,11 +1,16 @@
-param()
+param([switch]$OwnerToolkitLaunch)
 
 $ErrorActionPreference = "Stop"
+if (-not $OwnerToolkitLaunch) {
+    Write-Host "Run first-time setup from AdmRail Owner Toolkit > New Client. Direct setup entry is disabled to prevent choosing an incomplete or legacy setup path." -ForegroundColor Yellow
+    exit 2
+}
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Backend = Join-Path $Root "backend"
 $Python = Join-Path $Root "runtime\python.exe"
 $EnvExample = Join-Path $Backend ".env.example"
 $EnvFile = Join-Path $Backend ".env"
+$StateFile = Join-Path $Backend ".first-setup-state.json"
 
 function Read-PlainSecret([string]$Prompt) {
     $Secure = Read-Host $Prompt -AsSecureString
@@ -59,7 +64,6 @@ try {
         $script:Psql = $PsqlCommand.Source
     }
 
-    $StateFile = Join-Path $Backend ".first-setup-state.json"
     if (Test-Path -LiteralPath $EnvFile) {
         throw "backend\.env already exists. First-time setup is complete or has reached the repair stage. Choose Existing Client > Repair; do not start New Client again."
     }
