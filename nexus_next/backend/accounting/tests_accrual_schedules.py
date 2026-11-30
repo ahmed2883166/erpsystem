@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
 from accounting.models import AccrualSchedule, ChartOfAccount, JournalEntry
-from companies.models import Branch, Company, CompanyMembership, Currency, FiscalYear
+from companies.models import Branch, Company, CompanyMembership, Currency, FiscalPeriod, FiscalYear
 
 
 class AccrualScheduleApiTests(APITestCase):
@@ -105,12 +105,33 @@ class AccrualScheduleApiTests(APITestCase):
                 sum(journal.lines.values_list("debit", flat=True)),
                 sum(journal.lines.values_list("credit", flat=True)),
             )
+        duplicate = self.client.post(
+            f"/api/accounting/accrual-schedules/{result['id']}/post/",
+            {"installment": result["installments"][0]["id"]}, format="json",
+        )
+        self.assertEqual(duplicate.status_code, 400, duplicate.data)
+        self.assertEqual(
+            JournalEntry.objects.filter(accrual_installment__schedule=schedule).count(), 3,
+        )
 
     def test_wrong_account_nature_is_rejected_without_creating_schedule(self):
         response = self.client.post(
             "/api/accounting/accrual-schedules/",
             self.payload("prepaid_expense", debit=self.prepaid),
             format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(AccrualSchedule.objects.exists())
+
+
+    def test_closed_fiscal_period_blocks_schedule_creation(self):
+        FiscalPeriod.objects.create(
+            fiscal_year=self.year, branch=None, name="January",
+            start_date="2026-01-01", end_date="2026-01-31",
+            status=FiscalPeriod.Status.CLOSED,
+        )
+        response = self.client.post(
+            "/api/accounting/accrual-schedules/", self.payload(), format="json",
         )
         self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(AccrualSchedule.objects.exists())
