@@ -156,7 +156,8 @@ validate_password(os.environ["DJANGO_SUPERUSER_PASSWORD"], candidate)
 
     Write-Host ""
     Write-Host "Admrail first-time setup completed successfully." -ForegroundColor Green
-    Write-Host "Next: double-click run-admrail.cmd, then open http://127.0.0.1:8000" -ForegroundColor Green
+    Write-Host "Local-only test: double-click run-admrail.cmd, then open http://127.0.0.1:8000" -ForegroundColor Green
+    Write-Host "For private LAN use: run Configure-Admrail-LAN.cmd, then open Admrail-Control-Center.cmd." -ForegroundColor Green
     Write-Host "The database password and Django secret are stored in backend\.env. Keep that file private." -ForegroundColor Yellow
     Read-Host "Press Enter to close"
 }
