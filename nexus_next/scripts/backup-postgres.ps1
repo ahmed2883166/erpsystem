@@ -64,6 +64,24 @@ try {
     $BackupRoot = [System.IO.Path]::GetFullPath($BackupRoot.Trim())
 } finally { Pop-Location }
 
+# The key may have been initialized directly through Django rather than the
+# PowerShell initializer. Enforce private ACLs here as well, preserving the
+# existing file owner and granting only that owner plus SYSTEM.
+$BackupKeyFile = Join-Path $Backend ".secrets\backup-key.dpapi"
+$BackupKeyDirectory = Split-Path -Parent $BackupKeyFile
+if (-not (Test-Path -LiteralPath $BackupKeyFile -PathType Leaf)) {
+    throw "The local backup encryption key is missing. Initialize it with the Owner Toolkit."
+}
+$KeyDirectoryOwner = (Get-Acl -LiteralPath $BackupKeyDirectory).Owner
+$KeyFileOwner = (Get-Acl -LiteralPath $BackupKeyFile).Owner
+if ([string]::IsNullOrWhiteSpace($KeyDirectoryOwner) -or [string]::IsNullOrWhiteSpace($KeyFileOwner)) {
+    throw "Could not identify the backup key owner to secure its Windows permissions."
+}
+& icacls.exe $BackupKeyDirectory /inheritance:r /grant:r "$($KeyDirectoryOwner):(OI)(CI)(F)" "SYSTEM:(OI)(CI)(F)" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not restrict access to the backup key directory." }
+& icacls.exe $BackupKeyFile /inheritance:r /grant:r "$($KeyFileOwner):(F)" "SYSTEM:(F)" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not restrict access to the local backup encryption key." }
+
 Push-Location $Backend
 try {
     & $Python manage.py check_backup_encryption_key

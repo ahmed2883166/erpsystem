@@ -34,3 +34,12 @@ def test_postgres_scripts_pass_scalar_credentials_to_native_commands(
         assert expected in source
     assert '--username=$Values["POSTGRES_USER"]' not in source
     assert '--owner=$Values["POSTGRES_USER"]' not in source
+
+
+def test_backup_runner_restricts_existing_dpapi_key_acl() -> None:
+    source = (SCRIPTS / "backup-postgres.ps1").read_text(encoding="utf-8-sig")
+    assert '$BackupKeyFile = Join-Path $Backend ".secrets\\backup-key.dpapi"' in source
+    assert '$KeyDirectoryOwner = (Get-Acl -LiteralPath $BackupKeyDirectory).Owner' in source
+    assert '$KeyFileOwner = (Get-Acl -LiteralPath $BackupKeyFile).Owner' in source
+    assert 'SYSTEM:(OI)(CI)(F)' in source
+    assert 'SYSTEM:(F)' in source
