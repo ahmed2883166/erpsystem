@@ -229,6 +229,7 @@ class JournalEntry(models.Model):
 
     class Source(models.TextChoices):
         MANUAL = "manual", "يدوي"
+        ACCRUAL = "accrual", "تسوية دورية"
         SALES = "sales", "مبيعات"
         PURCHASES = "purchases", "مشتريات"
         PAYROLL = "payroll", "مرتبات"
