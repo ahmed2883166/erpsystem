@@ -174,6 +174,7 @@ class EmployeeContractViewSet(EmployeeScopedViewSet):
 
 
 class EmployeeEmploymentEventViewSet(EmployeeScopedViewSet):
+    http_method_names = ("get", "post", "head", "options")
     queryset = EmployeeEmploymentEvent.objects.select_related(
         "employee", "employee__company", "previous_branch", "new_branch",
         "previous_department", "new_department", "previous_position", "new_position",
