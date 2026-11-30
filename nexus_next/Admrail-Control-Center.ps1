@@ -72,14 +72,14 @@ function Refresh-Status {
         if ($running) {
             $statusLabel.Text = "حالة Admrail: التشغيل المحلي يعمل (PID $($tracked.ProcessId))"
             $statusLabel.ForeColor = [System.Drawing.Color]::DarkGreen
-        } elseif ($port8000 -or $port443) {
+        } elseif ($port8000) {
             $statusLabel.Text = "حالة Admrail: يوجد برنامج يستمع على منفذ التطبيق، لكنه ليس مشغلًا بدأته هذه الأداة"
             $statusLabel.ForeColor = [System.Drawing.Color]::DarkOrange
         } else {
             $statusLabel.Text = "حالة Admrail: متوقف"
             $statusLabel.ForeColor = [System.Drawing.Color]::Firebrick
         }
-        $detailsLabel.Text = "PostgreSQL: $pg     |     Backend 8000: $(if ($port8000) {'مفتوح محليًا'} else {'مغلق'})     |     HTTPS 443: $(if ($port443) {'يستمع'} else {'لا يستمع'})"
+        $detailsLabel.Text = "PostgreSQL: $pg     |     Backend 8000: $(if ($port8000) {'مفتوح محليًا'} else {'مغلق'})     |     HTTPS 443: غير مطلوب في التشغيل المحلي"
         $urlLabel.Text = "عنوان التشغيل المحلي: http://127.0.0.1:8000"
         $logBox.Text = Get-LogText
         $stopButton.Enabled = $running
