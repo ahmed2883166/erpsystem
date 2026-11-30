@@ -35,7 +35,53 @@ function Get-AppPython {
     }
     return $candidate
 }
-function Get-OwnerPinPath { Join-Path $ToolkitRoot ".owner-auth.json" }
+function Get-SetupPython {
+    $launcher = Get-Command "py.exe" -ErrorAction SilentlyContinue
+    if ($launcher) {
+        & $launcher.Source -3.12 --version *> $null
+        if ($LASTEXITCODE -eq 0) { return @{ Path = $launcher.Source; Prefix = @("-3.12") } }
+    }
+    $pythonCommand = Get-Command "python.exe" -ErrorAction SilentlyContinue
+    if ($pythonCommand) {
+        $version = & $pythonCommand.Source -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')"
+        if ($LASTEXITCODE -eq 0 -and $version.Trim() -eq "3.12") { return @{ Path = $pythonCommand.Source; Prefix = @() } }
+    }
+    throw "Python 3.12 was not found. Install Python 3.12 for Windows, then run option 7 again."
+}
+function Initialize-PythonEnvironment {
+    $backend = Join-Path $script:AppRoot "backend"
+    $requirements = Join-Path $backend "requirements.txt"
+    if (-not (Test-Path -LiteralPath $requirements -PathType Leaf)) { throw "backend\\requirements.txt was not found." }
+    $venvPython = Join-Path $backend ".venv\\Scripts\\python.exe"
+    if (-not (Test-Path -LiteralPath $venvPython -PathType Leaf)) {
+        $setup = Get-SetupPython
+        Write-Host "Creating the application virtual environment..." -ForegroundColor Cyan
+        $arguments = @()
+        $arguments += $setup.Prefix
+        $arguments += @("-m","venv",(Join-Path $backend ".venv"))
+        & $setup.Path @arguments
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $venvPython)) { throw "Could not create backend\\.venv." }
+    }
+    Write-Host "Installing or repairing pinned backend dependencies..." -ForegroundColor Cyan
+    & $venvPython -m pip install --disable-pip-version-check -r $requirements
+    if ($LASTEXITCODE -ne 0) { throw "Backend dependency installation failed. The existing database and backend\\.env were not changed." }
+    & $venvPython -c "import django, psycopg; print('Python environment is ready.')"
+    if ($LASTEXITCODE -ne 0) { throw "Python dependency verification failed." }
+    Write-Host "Python 3.12 virtual environment is ready." -ForegroundColor Green
+    Write-Log "Python virtual environment verified."
+}
+function Convert-SecureStringToPlainText([Security.SecureString]$Secure) {
+    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Secure)
+    try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+}
+function Configure-EnvironmentFile {
+    $backend = Join-Path $script:AppRoot "backend"
+    $envFile = Join-Path $backend ".env"
+    if (Test-Path -LiteralPath $envFile -PathType Leaf) {
+        $values = @{}
+        foreach ($line in Get-Content -LiteralPath $envFile) {
+            if ($line -match '^\s*([A-Z0-9_]+)\s*=\s*(.*) Join-Path $ToolkitRoot ".owner-auth.json" }
 function Get-PinHash([string]$Pin, [byte[]]$Salt) {
     $derive = New-Object -TypeName Security.Cryptography.Rfc2898DeriveBytes -ArgumentList $Pin, $Salt, 220000
     try { return [Convert]::ToBase64String($derive.GetBytes(32)) } finally { $derive.Dispose() }
@@ -188,36 +234,18 @@ function Invoke-Migrations {
     Write-Log "Django migrations applied after verified backup script."
 }
 function Show-Logs {
-    $files = @()
-    $files += @(Get-ChildItem -LiteralPath $LogRoot -File -ErrorAction SilentlyContinue)
+    Get-ChildItem -LiteralPath $LogRoot -File -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 20 Name,Length,LastWriteTime |
+        Format-Table -AutoSize
     $appLogs = Join-Path $script:AppRoot "logs"
     if (Test-Path -LiteralPath $appLogs -PathType Container) {
-        $files += @(Get-ChildItem -LiteralPath $appLogs -File -ErrorAction SilentlyContinue)
+        Write-Host "Application log files:"
+        Get-ChildItem -LiteralPath $appLogs -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 20 Name,Length,LastWriteTime |
+            Format-Table -AutoSize
     }
-    $files = @($files | Sort-Object LastWriteTime -Descending | Select-Object -First 40)
-    if ($files.Count -eq 0) {
-        Write-Host "No toolkit or application log files were found." -ForegroundColor Yellow
-        return
-    }
-    Write-Host "Available toolkit and application logs:" -ForegroundColor Cyan
-    for ($i = 0; $i -lt $files.Count; $i++) {
-        Write-Host ("[{0}] {1} | {2} bytes | {3}" -f ($i + 1),$files[$i].FullName,$files[$i].Length,$files[$i].LastWriteTime)
-    }
-    $selection = (Read-Host "Select a log number to view (Enter to return)").Trim()
-    if (-not $selection) { return }
-    if ($selection -notmatch '^\d+$' -or [int]$selection -lt 1 -or [int]$selection -gt $files.Count) {
-        throw "Invalid log selection."
-    }
-    Write-Host ""
-    Write-Host ("Last 100 lines: " + $files[[int]$selection - 1].FullName) -ForegroundColor Cyan
-    Get-Content -LiteralPath $files[[int]$selection - 1].FullName -Tail 100
-}
-function Invoke-SetupTask([string]$Action) {
-    $setupScript = Join-Path $ToolkitRoot "Owner-Setup-Tasks.ps1"
-    if (-not (Test-Path -LiteralPath $setupScript -PathType Leaf)) { throw "Owner setup helper was not found." }
-    & (Get-WindowsPowerShellPath) -NoLogo -NoProfile -ExecutionPolicy Bypass -File $setupScript -Action $Action -AppRoot $script:AppRoot
-    if ($LASTEXITCODE -ne 0) { throw "Owner setup task '$Action' failed. Review the error above." }
-    Write-Log "Owner setup task completed: $Action"
 }
 function Invoke-DatabaseManager {
     $manager = Join-Path $script:AppRoot "scripts\Admrail-Database-Manager.ps1"
@@ -227,7 +255,7 @@ function Invoke-DatabaseManager {
     Write-Log "Owner opened PostgreSQL database and role manager."
     & (Get-WindowsPowerShellPath) -NoLogo -NoProfile -ExecutionPolicy Bypass -File $manager
     if ($LASTEXITCODE -ne 0) {
-        throw "Database manager stopped with an error."
+        throw "Database manager stopped with an error. Review the message above."
     }
     Write-Log "Owner database manager closed."
 }
@@ -259,8 +287,8 @@ try {
                 "4" { Invoke-Migrations }
                 "5" { Show-Logs }
                 "6" { Invoke-DatabaseManager }
-                "7" { Invoke-SetupTask -Action "Python" }
-                "8" { Invoke-SetupTask -Action "Environment" }
+                "7" { Initialize-PythonEnvironment }
+                "8" { Configure-EnvironmentFile }
                 "0" { $script:ExitRequested = $true }
                 default { Write-Host "Invalid choice." -ForegroundColor Yellow }
             }
