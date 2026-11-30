@@ -359,6 +359,27 @@ class AccrualScheduleActionView(APIView):
                     raise PermissionDenied("اعتماد التسويات متاح لمدير الشركة فقط.")
                 if schedule.status != AccrualSchedule.Status.DRAFT:
                     raise ValidationError("لا يمكن اعتماد إلا تسوية في حالة مسودة.")
+                if not schedule.branch.is_active:
+                    raise ValidationError("الفرع موقوف؛ لا يمكن اعتماد تسوياته.")
+                try:
+                    schedule.full_clean()
+                    installments = list(
+                        schedule.installments.select_related("fiscal_year").order_by("period_start", "pk")
+                    )
+                    if not installments:
+                        raise ValidationError("لا توجد استحقاقات مجدولة لاعتمادها.")
+                    for installment in installments:
+                        if installment.fiscal_year.status != FiscalYear.Status.OPEN:
+                            raise ValidationError(
+                                f"السنة المالية {installment.fiscal_year.name} مغلقة؛ لا يمكن اعتماد التسوية."
+                            )
+                        ensure_fiscal_period_open(
+                            installment.fiscal_year, installment.period_end, schedule.branch_id
+                        )
+                except DjangoValidationError as exc:
+                    raise ValidationError(
+                        exc.message_dict if hasattr(exc, "message_dict") else exc.messages
+                    ) from exc
                 schedule.status = AccrualSchedule.Status.APPROVED
                 schedule.approved_by = request.user
                 schedule.approved_at = timezone.now()
