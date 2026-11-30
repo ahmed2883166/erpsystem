@@ -600,6 +600,8 @@ class EmployeeFamilyMemberSerializer(serializers.ModelSerializer):
                 duplicate = duplicate.exclude(pk=self.instance.pk)
             if duplicate.exists():
                 raise serializers.ValidationError({"national_id": "رقم الهوية مسجل بالفعل ضمن ملفات الأسرة في الشركة."})
+            if Employee.objects.filter(company_id=employee.company_id, national_id_hash=sensitive_value_hash(national_id)).exists():
+                raise serializers.ValidationError({"national_id": "رقم الهوية مسجل بالفعل كرقم قومي لأحد موظفي الشركة."})
         return attrs
 
 
