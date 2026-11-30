@@ -42,7 +42,7 @@ try {
   $BackendTarget = Join-Path $Stage "backend"
   New-Item -ItemType Directory -Force -Path $BackendTarget | Out-Null
   $ExcludedBackendSegments = @(
-    ".venv", "__pycache__", ".pytest_cache", ".secrets", ".cache",
+    ".venv", "__pycache__", ".pytest_cache", ".secrets", ".cache", ".first-setup-state.json",
     "data", "backups", "media", "logs", "staticfiles", "node_modules"
   )
   Get-ChildItem -LiteralPath $Backend -File -Recurse -Force | ForEach-Object {
@@ -115,8 +115,8 @@ FIRST RUN
 1. Install PostgreSQL 16 for Windows yourself and make sure its Windows service is running.
    Include Command Line Tools (psql) during installation.
 2. Extract this ZIP to a permanent folder, for example C:\Admrail.
-3. If an older installation exists, run Remove-Old-Admrail-Database.cmd first. It lists user databases; select the old one by number and confirm by typing its exact name. System databases are protected. Related roles are shown but never removed automatically; optional role removal has a separate safety check and confirmation. Back up first if records may be needed.
-4. Double-click Setup-Admrail.cmd.
+3. Double-click Setup-Admrail.cmd (or the legacy initialize-admrail.cmd alias). Both open the same PIN-protected Owner Toolkit.
+4. Choose New Client, then Initialize a new client. Do not use Existing Client repair for a first-time installation.
 5. Enter the PostgreSQL administrator (postgres) password when prompted.
    The wizard creates a dedicated admrail_app login and a new empty admrail_db database.
 6. Choose the first Admrail administrator username, email, and password when prompted.
@@ -124,9 +124,12 @@ FIRST RUN
    creates the administrator, and registers the platform owner.
 7. For a localhost-only check, double-click run-admrail.cmd and open http://127.0.0.1:8000. For the secured LAN service, use Admrail-Control-Center.cmd after configuring LAN mode below.
 
-The wizard never installs PostgreSQL, never drops an existing database, and refuses to
-reuse existing admrail_app / admrail_db names. Keep backend\.env private. If setup stops
-after creating the new database, do not rerun blindly; inspect the displayed error first.
+The wizard never installs PostgreSQL or drops an existing database. If setup stops after
+creating the application role or empty database but before backend\.env is written, a
+restricted local checkpoint is retained. Start Owner Toolkit > New Client > Initialize
+again; it safely reuses the same generated credentials and existing empty database rather
+than creating duplicate objects. If backend\.env already exists, use Existing Client >
+Repair instead. Never delete the database, role, checkpoint, or backend\.env to retry.
 
 OPTIONAL PRIVATE LAN MODE
 1. Double-click Configure-Admrail-LAN.cmd and enter a stable internal DNS name such as erp.company.lan.
@@ -206,6 +209,7 @@ Never expose ports 8000 or 5432 to employee devices.
   $ForbiddenPackageFiles = @(Get-ChildItem -LiteralPath $Stage -File -Recurse -Force | Where-Object {
     $_.Extension -in @(".pyc", ".pyo", ".sqlite", ".sqlite3", ".db", ".dump") -or
     $_.Name -eq ".env" -or
+    $_.Name -eq ".first-setup-state.json" -or
     ($_.Name -like ".env.*" -and $_.Name -ne ".env.example") -or
     (($_.FullName.Substring($Stage.Length) -split "[\\\\/]") | Where-Object {
       $_ -in @("__pycache__", ".pytest_cache", ".secrets", ".cache", "data", "backups", "media", "logs")
