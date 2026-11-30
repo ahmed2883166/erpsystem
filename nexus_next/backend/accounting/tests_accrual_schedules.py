@@ -75,7 +75,7 @@ class AccrualScheduleApiTests(APITestCase):
         result = self.create_schedule()
         self.assertEqual(len(result["installments"]), 3)
         amounts = [Decimal(row["amount"]) for row in result["installments"]]
-        self.assertEqual(amounts, [Decimal("33.33"), Decimal("33.33"), Decimal("33.34")])
+        self.assertEqual(amounts, [Decimal("34.44"), Decimal("31.11"), Decimal("34.45")])
         self.assertEqual(sum(amounts), Decimal("100.00"))
         self.assertEqual(result["status"], AccrualSchedule.Status.DRAFT)
 
@@ -112,12 +112,26 @@ class AccrualScheduleApiTests(APITestCase):
         self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(AccrualSchedule.objects.exists())
 
-    def test_schedule_cannot_cross_fiscal_year_boundary(self):
+    def test_schedule_crosses_fiscal_year_and_assigns_installments_to_correct_year(self):
+        next_year = FiscalYear.objects.create(
+            company=self.company, name="2027", start_date="2027-01-01", end_date="2027-12-31",
+        )
         payload = self.payload()
-        payload["end_date"] = "2027-01-31"
-        response = self.client.post("/api/accounting/accrual-schedules/", payload, format="json")
-        self.assertEqual(response.status_code, 400, response.data)
-        self.assertFalse(AccrualSchedule.objects.exists())
+        payload["start_date"] = "2026-12-15"
+        payload["end_date"] = "2027-01-15"
+        result = self.create_schedule(payload)
+        self.assertEqual(len(result["installments"]), 2)
+        self.assertEqual(
+            [row["fiscal_year"] for row in result["installments"]],
+            [self.year.pk, next_year.pk],
+        )
+        self.assertEqual(
+            [(row["period_start"], row["period_end"]) for row in result["installments"]],
+            [("2026-12-15", "2026-12-31"), ("2027-01-01", "2027-01-15")],
+        )
+        amounts = [Decimal(row["amount"]) for row in result["installments"]]
+        self.assertEqual(amounts, [Decimal("53.13"), Decimal("46.87")])
+        self.assertEqual(sum(amounts), Decimal("100.00"))
 
     def test_accountant_cannot_approve_schedule(self):
         accountant = get_user_model().objects.create_user(
