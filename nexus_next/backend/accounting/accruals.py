@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 
 from companies.access import can_access_branch, can_access_company, has_company_role
 from companies.models import Branch, FiscalYear
+from audit.models import AuditEvent
 from .models import (
     AccrualInstallment, AccrualSchedule, ChartOfAccount, CostCenter,
     JournalEntry, JournalLine,
@@ -111,8 +112,12 @@ class AccrualScheduleView(APIView):
         quantum = Decimal("1").scaleb(-places)
         rounded_total = total.quantize(quantum, rounding=ROUND_HALF_UP)
         regular = (rounded_total / Decimal(len(ranges))).quantize(quantum, rounding=ROUND_HALF_UP)
+        if rounded_total <= 0 or regular <= 0:
+            raise ValidationError("المبلغ أقل من الحد الذي يسمح بتوزيعه على عدد الفترات المحدد.")
+        schedule.total_amount = rounded_total
         with transaction.atomic():
             schedule.save()
+            AuditEvent.objects.create(actor=request.user, company=schedule.company, branch=schedule.branch, action=AuditEvent.Action.CREATE, resource="accounting.accrual_schedule.created", object_id=str(schedule.pk), http_method="POST", status_code=201, succeeded=True, metadata={"kind": schedule.kind, "total_amount": str(rounded_total), "installments": len(ranges)})
             remaining = rounded_total
             for index, (period_start, period_end) in enumerate(ranges):
                 amount = remaining if index == len(ranges) - 1 else regular
@@ -171,6 +176,7 @@ class AccrualScheduleActionView(APIView):
                 schedule.approved_by = request.user
                 schedule.approved_at = timezone.now()
                 schedule.save(update_fields=("status", "approved_by", "approved_at", "updated_at"))
+                AuditEvent.objects.create(actor=request.user, company=schedule.company, branch=schedule.branch, action=AuditEvent.Action.ACTION, resource="accounting.accrual_schedule.approved", object_id=str(schedule.pk), http_method="POST", status_code=200, succeeded=True, metadata={"kind": schedule.kind, "total_amount": str(schedule.total_amount)})
                 return Response({"detail": "تم اعتماد التسوية."})
             if action != "post":
                 raise ValidationError("الإجراء غير معروف.")
@@ -216,6 +222,7 @@ class AccrualScheduleActionView(APIView):
             installment.journal_entry = entry
             installment.posted_at = timezone.now()
             installment.save(update_fields=("journal_entry", "posted_at"))
+            AuditEvent.objects.create(actor=request.user, company=schedule.company, branch=schedule.branch, action=AuditEvent.Action.ACTION, resource="accounting.accrual_schedule.installment_posted", object_id=str(installment.pk), http_method="POST", status_code=200, succeeded=True, metadata={"schedule_id": schedule.pk, "journal_entry_id": entry.pk, "amount": str(installment.amount)})
             if not schedule.installments.filter(journal_entry__isnull=True).exists():
                 schedule.status = AccrualSchedule.Status.COMPLETED
                 schedule.save(update_fields=("status", "updated_at"))
