@@ -57,8 +57,8 @@ jobs:
           if ($toolkit -notmatch "function Invoke-GuidedSetupRepair") {
             throw "Guided setup function is missing."
           }
-          if ($toolkit -notmatch '"11"\s*\{\s*Invoke-GuidedSetupRepair\s*\}') {
-            throw "Guided setup menu dispatch is missing."
+          if ($toolkit -notmatch 'Join-Path \$ToolkitRoot "Invoke-Guided-Setup.ps1"') {
+            throw "Guided setup helper is not called from the owner menu."
           }
           if ($toolkit -notmatch 'Write-Host "11\) Guided setup / repair') {
             throw "Guided setup menu item is missing."
