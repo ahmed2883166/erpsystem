@@ -2,9 +2,8 @@
 setlocal EnableExtensions
 set "ROOT=%~dp0"
 
-rem Compatibility entry point: keep the legacy filename, but use the single
-rem supported setup flow so PostgreSQL roles, secrets, migrations and owner
-rem bootstrap are configured consistently.
+rem Legacy compatibility alias only. All setup now starts in the Owner Toolkit.
+rem This file never runs database setup directly.
 if not exist "%ROOT%Setup-Admrail.cmd" (
   echo The supported Setup-Admrail.cmd file is missing.
   pause
