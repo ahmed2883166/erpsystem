@@ -219,7 +219,7 @@ class AccrualScheduleActionView(APIView):
                 company=schedule.company, branch=schedule.branch, fiscal_year=schedule.fiscal_year,
                 entry_number=entry_number, entry_date=installment.period_end,
                 description=f"تسوية دورية: {schedule.description} ({installment.period_start:%Y-%m})",
-                source_type=JournalEntry.Source.MANUAL, created_by=request.user,
+                source_type=JournalEntry.Source.ACCRUAL, created_by=request.user,
             )
             JournalLine.objects.create(
                 entry=entry, account=schedule.debit_account, debit=installment.amount, credit=0,
