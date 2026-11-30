@@ -171,13 +171,17 @@ class AccrualScheduleView(APIView):
                 )
                 source_account = schedule.credit_account if source_is_credit_account else schedule.debit_account
                 source_lines = schedule.source_journal.lines.filter(account_id=source_account.pk)
-                if source_is_credit_account:
+                source_is_debit_balance = kind in (
+                    AccrualSchedule.Kind.PREPAID_EXPENSE,
+                    AccrualSchedule.Kind.ACCRUED_REVENUE,
+                )
+                if source_is_debit_balance:
                     source_balance = sum(
-                        (line.credit - line.debit for line in source_lines), Decimal("0")
+                        (line.debit - line.credit for line in source_lines), Decimal("0")
                     )
                 else:
                     source_balance = sum(
-                        (line.debit - line.credit for line in source_lines), Decimal("0")
+                        (line.credit - line.debit for line in source_lines), Decimal("0")
                     )
                 account_field = "credit_account_id" if source_is_credit_account else "debit_account_id"
                 reserved = sum(
