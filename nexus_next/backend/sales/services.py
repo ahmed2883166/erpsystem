@@ -134,6 +134,8 @@ def post_sales_invoice(invoice_id, user):
         and invoice.grand_total > invoice.invoice_approval_limit
     )
     customer = Customer.objects.select_for_update().get(pk=invoice.customer_id)
+    if not customer.is_active:
+        raise ValidationError("العميل موقوف؛ لا يمكن ترحيل فاتورة مبيعات جديدة له.")
     credit_exposure = customer_credit_exposure(customer)
     credit_exceeded = (
         customer.credit_limit > 0
