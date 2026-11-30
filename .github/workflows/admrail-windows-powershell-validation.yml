@@ -66,3 +66,52 @@ jobs:
             throw "Portable package builder does not show the embedded Python/dependency workflow."
           }
           Write-Host "New Client, Existing Client, owner PIN, and embedded-runtime checks passed."
+
+  portable-package-build:
+    needs: powershell-validation
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python build host
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node build host
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build React production frontend
+        shell: pwsh
+        run: |
+          Push-Location "nexus_next/frontend"
+          try {
+            npm.cmd ci
+            if ($LASTEXITCODE -ne 0) { throw "Frontend dependency installation failed." }
+            npm.cmd run build
+            if ($LASTEXITCODE -ne 0) { throw "React production build failed." }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Build and verify portable Windows package
+        shell: pwsh
+        run: |
+          $release = Join-Path $env:RUNNER_TEMP "admrail-release"
+          & ".\nexus_next\scripts\package-portable-windows.ps1" -OutputDirectory $release
+          if (-not (Test-Path -LiteralPath $release -PathType Container)) { throw "Portable release directory was not created." }
+          $archives = @(Get-ChildItem -LiteralPath $release -Filter "*.zip" -File)
+          $hashFiles = @(Get-ChildItem -LiteralPath $release -Filter "*.zip.sha256" -File)
+          if ($archives.Count -ne 1 -or $hashFiles.Count -ne 1) { throw "Expected one portable ZIP and one SHA256 file." }
+          Write-Host "Portable package and SHA256 manifest were created."
+
+      - name: Upload portable package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AdmRail-v2-portable-windows
+          path: \${{ runner.temp }}/admrail-release/*
+          if-no-files-found: error
+          retention-days: 14
