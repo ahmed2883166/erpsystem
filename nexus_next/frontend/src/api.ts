@@ -15,6 +15,7 @@ export type FiscalYearClosingReview = {
   status: string;
   draft_entries: number;
   unbalanced_entries: number;
+  unposted_accrual_installments: number;
   closing_entry_required: boolean;
   closing_entry_exists: boolean;
   closing_entry_posted: boolean;
@@ -25,7 +26,7 @@ export type FiscalYearClosingReview = {
   opening_entry_posted: boolean;
   opening_balance_mismatches: number;
   can_close: boolean;
-  checks: { no_drafts: boolean; balanced_entries: boolean; closing_entry: boolean; next_year_opening: boolean };
+  checks: { no_drafts: boolean; balanced_entries: boolean; no_unposted_accruals: boolean; closing_entry: boolean; next_year_opening: boolean };
 };
 export type ExchangeRate = { id: number; company: number; company_code: string; currency: number; currency_code: string; base_currency_code: string; rate_date: string; rate: string; source: string; notes: string; created_at: string };
 export type Account = {
