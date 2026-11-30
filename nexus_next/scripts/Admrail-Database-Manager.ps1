@@ -445,11 +445,14 @@ function Create-LoginRole {
 }
 function Select-LoginRole {
     $roles = @(Get-LoginRoles)
-    if ($roles.Count -eq 0) { throw "No matching items were found." }
+    if ($roles.Count -eq 0) { throw "No standard login roles are available to select." }
     for ($i=0; $i -lt $roles.Count; $i++) { Write-Host ("[{0}] {1}" -f ($i+1),$roles[$i]) }
     $choice = (Read-Host "Role number (Enter to cancel)").Trim()
     if (-not $choice) { return $null }
-    if ($choice -notmatch '^\d+
+    if ($choice -notmatch '^\d+$' -or [int]$choice -lt 1 -or [int]$choice -gt $roles.Count) {
+        throw "Invalid role selection."
+    }
+    return [string]$roles[[int]$choice-1]
 }
 function Update-LoginRole {
     $name = Select-LoginRole
@@ -487,129 +490,6 @@ function Remove-LoginRole {
     if ($name -eq $config.POSTGRES_USER) { throw "Deletion refused: this is the active Admrail database role." }
     $owned = [int](Invoke-Psql "SELECT count(*) FROM pg_database WHERE datdba=(SELECT oid FROM pg_roles WHERE rolname='$escaped');")
     if ($owned -gt 0) { throw "Deletion refused: this role owns a database. Review and transfer ownership first." }
-    Write-Host "PostgreSQL will drop only the role. Dependent privileges or objects will not be removed automatically." -ForegroundColor Yellow
-    if ((Read-Host "Type DELETE ROLE $name to confirm") -cne "DELETE ROLE $name") { Write-Host "Cancelled. Existing data was preserved."; return }
-    Invoke-RoleSqlFile ("DROP ROLE " + (Quote-Name $name) + ";")
-    Write-Host "Operation completed successfully." -ForegroundColor Green
-}
-function Manage-LoginRoles {
-    while ($true) {
-        Clear-Host
-        Write-Host "PostgreSQL Role Management" -ForegroundColor Cyan
-        Write-Host "1) List roles"
-        Write-Host "2) Create role"
-        Write-Host "3) Alter role (password / enable / disable login)"
-        Write-Host "4) Drop unused role"
-        Write-Host "0) Back"
-        $choice = Read-Host "Your choice"
-        try {
-            switch ($choice) {
-                "1" { Show-LoginRoles }
-                "2" { Create-LoginRole }
-                "3" { Update-LoginRole }
-                "4" { Remove-LoginRole }
-                "0" { return }
-                default { Write-Host "Invalid selection." }
-            }
-        } catch { Write-Host ("Operation failed: " + $_.Exception.Message) -ForegroundColor Red }
-        if ($choice -ne "0") { [void](Read-Host "Press Enter to continue") }
-    }
-}
-try {
-    $services = @(Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "Running" })
-    if ($services.Count -eq 0) { throw "No running PostgreSQL Windows service was found." }
-    if (-not (Test-Path $Python)) { throw "Application Python runtime was not found. Run Owner Toolkit option 7." }
-    Read-AdminPassword
-    while ($true) {
-        Clear-Host
-        Write-Host "============================================" -ForegroundColor Cyan
-        Write-Host "Admrail ERP v2 - PostgreSQL Database Manager" -ForegroundColor Cyan
-        Write-Host "============================================" -ForegroundColor Cyan
-        Write-Host "1 - Check connection and database status"
-        Write-Host "2 - Update current database (preserve data)"
-        Write-Host "3 - Create a new database"
-        Write-Host "4 - Rename a database"
-        Write-Host "5 - Delete inactive old database after encrypted backup"
-        Write-Host "6 - Change Admrail PostgreSQL user password"
-        Write-Host "7 - Change Admrail application user password"
-        Write-Host "8 - Restore backup to a separate database"
-        Write-Host "9 - List databases and show active database"
-        Write-Host "10 - Initialize new database; optionally delete old database after success"
-        Write-Host "11 - Manage PostgreSQL roles"
-        Write-Host "12 - Discover and connect an existing database"
-        Write-Host "0 - Exit"
-        Write-Host "Note: a forgotten postgres password requires Windows administrator recovery. This tool does not bypass PostgreSQL security." -ForegroundColor Yellow
-        $choice = Read-Host "Select operation"
-        try {
-            switch ($choice) {
-                "1" { Show-DbStatus }
-                "2" { Update-Db }
-                "3" { Create-Db }
-                "4" { Rename-Db }
-                "5" { Delete-Db }
-                "6" { Change-DbPassword }
-                "7" { Reset-AppPassword }
-                "8" {
-                    $file = Read-Host "Full path to the backup file"
-                    $target = Read-Host "Database name"
-                    $restore = Join-Path $PSScriptRoot "restore-postgres-to-new-db.ps1"
-                    if ($target) { & $restore -BackupFile $file -TargetDatabase $target } else { & $restore -BackupFile $file }
-                }
-                "9" { Show-DatabaseList }
-                "10" { Install-FreshDatabase }
-                "11" { Manage-LoginRoles }
-                "12" { Connect-ExistingDatabase }
-                "0" { break }
-                default { Write-Host "Select an item from the list above." }
-            }
-            if ($choice -eq "0") { break }
-        } catch { Write-Host ("Operation failed: " + $_.Exception.Message) -ForegroundColor Red }
-        [void](Read-Host "Press Enter to continue")
-    }
-} catch {
-    Write-Host ("Database manager stopped: " + $_.Exception.Message) -ForegroundColor Red
-    [void](Read-Host "Press Enter to close")
-    exit 1
-} finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue; $script:AdminPassword = $null }
- -or [int]$choice -lt 1 -or [int]$choice -gt $roles.Count) { throw 'Invalid role selection.' }
-    return [string]$roles[[int]$choice-1]
-}
-function Update-LoginRole {
-    $name = Select-LoginRole
-    if (-not $name) { return }
-    Write-Host "1) Change password"
-    Write-Host "2) Disable login"
-    Write-Host "3) Enable login"
-    $action = Read-Host "Select action"
-    $quoted = Quote-Name $name
-    $config = Read-Config
-    if ($action -eq "2" -and $name -eq $config.POSTGRES_USER) {
-        throw "The active Admrail application role cannot be disabled; doing so would stop the application."
-    }
-    switch ($action) {
-        "1" {
-            $password = Read-RolePassword "New password"
-            if ($password.Length -lt 12) { $password = $null; throw "Password must contain at least 12 characters." }
-            $escaped = $password.Replace("'","''")
-            try { Invoke-RoleSqlFile ("ALTER ROLE " + $quoted + " PASSWORD '" + $escaped + "';") }
-            finally { $password = $null; $escaped = $null }
-        }
-        "2" { Invoke-RoleSqlFile ("ALTER ROLE " + $quoted + " NOLOGIN;") }
-        "3" { Invoke-RoleSqlFile ("ALTER ROLE " + $quoted + " LOGIN;") }
-        default { throw "Invalid role action." }
-    }
-    Write-Host "PostgreSQL role update completed." -ForegroundColor Green
-}
-function Remove-LoginRole {
-    $name = Select-LoginRole
-    if (-not $name) { return }
-    $escaped = $name.Replace("'","''")
-    $info = (Invoke-Psql "SELECT json_build_object('superuser',rolsuper,'replication',rolreplication,'bypassrls',rolbypassrls,'createdb',rolcreatedb,'createrole',rolcreaterole)::text FROM pg_roles WHERE rolname='$escaped';") | ConvertFrom-Json
-    if (-not $info -or $info.superuser -or $info.replication -or $info.bypassrls -or $info.createdb -or $info.createrole) { throw "Operation refused by a safety check." }
-    $config = Read-Config
-    if ($name -eq $config.POSTGRES_USER) { throw "Operation refused by a safety check." }
-    $owned = [int](Invoke-Psql "SELECT count(*) FROM pg_database WHERE datdba=(SELECT oid FROM pg_roles WHERE rolname='$escaped');")
-    if ($owned -gt 0) { throw "Operation refused by a safety check." }
     Write-Host "PostgreSQL will drop only the role. Dependent privileges or objects will not be removed automatically." -ForegroundColor Yellow
     if ((Read-Host "Type DELETE ROLE $name to confirm") -cne "DELETE ROLE $name") { Write-Host "Cancelled. Existing data was preserved."; return }
     Invoke-RoleSqlFile ("DROP ROLE " + (Quote-Name $name) + ";")
