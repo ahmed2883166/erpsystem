@@ -143,6 +143,24 @@ class AccrualScheduleApiTests(APITestCase):
         result = self.client.post("/api/accounting/accrual-schedules/", payload, format="json")
         self.assertEqual(result.status_code, 201, result.data)
 
+    def test_source_journal_balance_cannot_be_reserved_by_multiple_schedules(self):
+        source = self.posted_source_journal("SRC-RESERVED", self.prepaid, self.bank)
+        first_payload = self.payload()
+        first_payload["source_journal"] = source.pk
+        first = self.client.post(
+            "/api/accounting/accrual-schedules/", first_payload, format="json",
+        )
+        self.assertEqual(first.status_code, 201, first.data)
+
+        second_payload = self.payload()
+        second_payload["total_amount"] = "1.00"
+        second_payload["source_journal"] = source.pk
+        second = self.client.post(
+            "/api/accounting/accrual-schedules/", second_payload, format="json",
+        )
+        self.assertEqual(second.status_code, 400, second.data)
+        self.assertEqual(AccrualSchedule.objects.filter(source_journal=source).count(), 1)
+
     def test_unrelated_source_journal_is_rejected(self):
         source = self.posted_source_journal("SRC-INVALID", self.bank, self.revenue)
         payload = self.payload()
