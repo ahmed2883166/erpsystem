@@ -64,7 +64,7 @@ class AccrualScheduleView(APIView):
             start = date.fromisoformat(str(data.get("start_date")))
             end = date.fromisoformat(str(data.get("end_date")))
         except (TypeError, ValueError, ArithmeticError):
-            raise ValidationError("راجع الشركة والفرع والسنة والحسابات والمبلغ والتواريخ.")
+            raise ValidationError("راجع الشركة والفرع والسنة والحسابات والمبلغ والتواريخ.") from None
         if not can_access_company(request.user, company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة المحددة.")
         if not can_access_branch(request.user, branch_id, company_id):
