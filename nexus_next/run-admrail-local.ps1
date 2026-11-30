@@ -1,0 +1,56 @@
+param()
+
+$ErrorActionPreference = "Stop"
+$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Backend = Join-Path $Root "backend"
+$EnvFile = Join-Path $Backend ".env"
+$Python = Join-Path $Root "runtime\python.exe"
+
+if (-not (Test-Path -LiteralPath $EnvFile -PathType Leaf)) {
+    throw "ملف backend\.env غير موجود. أكمل الإعداد الأولي قبل التشغيل."
+}
+if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
+    throw "بيئة Python المرفقة غير موجودة: $Python. أعد تنزيل حزمة AdmRail الكاملة."
+}
+
+$Postgres = @(Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Where-Object Status -eq "Running")
+if ($Postgres.Count -eq 0) {
+    throw "خدمة PostgreSQL 16 غير مشغلة. شغّل خدمة PostgreSQL ثم أعد المحاولة."
+}
+if (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue) {
+    throw "المنفذ 8000 مستخدم بالفعل. لن يتم إيقاف أي برنامج آخر."
+}
+
+$Settings = @{}
+foreach ($Line in Get-Content -LiteralPath $EnvFile) {
+    if ($Line -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$') {
+        $Settings[$Matches[1]] = $Matches[2].Trim().Trim('"').Trim("'")
+    }
+}
+foreach ($Key in @("DJANGO_SECRET_KEY", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD")) {
+    if (-not $Settings[$Key] -or $Settings[$Key] -match '^replace-') {
+        throw "الإعداد $Key ناقص أو ما زال قيمة افتراضية داخل backend\.env."
+    }
+}
+foreach ($Key in @("MFA_ENCRYPTION_KEY", "FIELD_ENCRYPTION_KEY", "FIELD_HASH_KEY")) {
+    if (-not $Settings[$Key]) { throw "مفتاح التشفير $Key غير موجود. لم يتم تغيير أي مفتاح." }
+}
+
+$env:DJANGO_SETTINGS_MODULE = "config.settings"
+$env:DJANGO_ENV = "production"
+$env:DJANGO_DEBUG = "False"
+Remove-Item Env:\DJANGO_HTTPS_TERMINATED_BY_PROXY -ErrorAction SilentlyContinue
+
+Push-Location $Backend
+try {
+    & $Python manage.py check
+    if ($LASTEXITCODE -ne 0) { throw "فشل فحص إعدادات Django. راجع سجل التشغيل." }
+
+    & $Python manage.py migrate --check --noinput
+    if ($LASTEXITCODE -ne 0) { throw "تعذر التحقق من اتصال قاعدة البيانات أو توجد migrations معلقة. لم يتم تعديل قاعدة البيانات." }
+
+    & $Python -m waitress --listen=127.0.0.1:8000 --threads=16 config.wsgi:application
+    if ($LASTEXITCODE -ne 0) { throw "توقف خادم Waitress بخطأ." }
+} finally {
+    Pop-Location
+}
