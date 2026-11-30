@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.test import TestCase, override_settings
 
 from companies.models import Branch, Company, Currency
@@ -34,9 +35,20 @@ class EmployeeProfileHistoryTests(TestCase):
             employee=self.employee, full_name="فرد أسرة", relation="son",
             national_id="29901011234567", birth_date=date(2015, 2, 3), is_dependent=True,
         )
-        self.assertTrue(member.national_id.startswith("enc:v1:"))
+        # EncryptedCharField encrypts at the database boundary while keeping
+        # the in-memory model value usable as plaintext.
+        self.assertEqual(member.national_id, "29901011234567")
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f'SELECT national_id FROM "{EmployeeFamilyMember._meta.db_table}" WHERE id = %s',
+                [member.pk],
+            )
+            stored_value = cursor.fetchone()[0]
+        self.assertTrue(stored_value.startswith("enc:v1:"))
+        self.assertNotIn("29901011234567", stored_value)
         self.assertEqual(len(member.national_id_hash), 64)
-        self.assertNotIn("29901011234567", member.national_id)
+        member.refresh_from_db()
+        self.assertEqual(member.national_id, "29901011234567")
 
     def test_family_identity_cannot_duplicate_an_employee_identity(self):
         self.employee.national_id = "29901011234567"
