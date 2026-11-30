@@ -979,6 +979,15 @@ class HRSensitiveRecordAccessTests(TestCase):
             branch=self.branch, hire_date=date(2026, 1, 1),
             basic_salary=Decimal("10000"), currency=self.currency,
         )
+        AttendanceRecord.objects.create(
+            employee=self.employee, work_date=date(2026, 1, 2),
+            status=AttendanceRecord.Status.PRESENT,
+        )
+        LeaveRequest.objects.create(
+            employee=self.employee, kind=LeaveRequest.Kind.ANNUAL,
+            start_date=date(2026, 2, 1), end_date=date(2026, 2, 1),
+            days=Decimal("1"), reason="اختبار صلاحيات",
+        )
         self.component = PayrollComponent.objects.create(
             company=self.company, code="HR-SEC-BONUS", name_ar="حافز سري",
             kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
@@ -987,6 +996,11 @@ class HRSensitiveRecordAccessTests(TestCase):
         EmployeeComponent.objects.create(
             employee=self.employee, component=self.component,
             effective_from=date(2026, 1, 1), value=Decimal("500"),
+        )
+        EmployeeSalaryHistory.objects.create(
+            employee=self.employee, effective_date=date(2026, 1, 1),
+            previous_salary=Decimal("9000"), new_salary=Decimal("10000"),
+            reason="اختبار صلاحيات",
         )
         self.loan = EmployeeLoan.objects.create(
             employee=self.employee, reference="HR-SEC-LOAN",
@@ -1013,18 +1027,32 @@ class HRSensitiveRecordAccessTests(TestCase):
 
     def test_viewer_cannot_read_employee_pay_components_or_loan_installments(self):
         self.client.force_authenticate(user=self.viewer)
-        components = self.client.get("/api/hr/employee-components/")
-        installments = self.client.get("/api/hr/loan-installments/")
-        self.assertEqual(components.status_code, 200, components.data)
-        self.assertEqual(installments.status_code, 200, installments.data)
-        self.assertEqual(len(components.data), 0)
-        self.assertEqual(len(installments.data), 0)
+        endpoints = (
+            "/api/hr/employee-components/",
+            "/api/hr/attendance/",
+            "/api/hr/leave-requests/",
+            "/api/hr/employee-loans/",
+            "/api/hr/salary-history/",
+            "/api/hr/loan-installments/",
+        )
+        for endpoint in endpoints:
+            with self.subTest(endpoint=endpoint):
+                result = self.client.get(endpoint)
+                self.assertEqual(result.status_code, 200, result.data)
+                self.assertEqual(len(result.data), 0)
 
     def test_accountant_with_company_branch_access_can_read_hr_records(self):
         self.client.force_authenticate(user=self.accountant)
-        components = self.client.get("/api/hr/employee-components/")
-        installments = self.client.get("/api/hr/loan-installments/")
-        self.assertEqual(components.status_code, 200, components.data)
-        self.assertEqual(installments.status_code, 200, installments.data)
-        self.assertEqual(len(components.data), 1)
-        self.assertEqual(len(installments.data), 1)
+        endpoints = (
+            "/api/hr/employee-components/",
+            "/api/hr/attendance/",
+            "/api/hr/leave-requests/",
+            "/api/hr/employee-loans/",
+            "/api/hr/salary-history/",
+            "/api/hr/loan-installments/",
+        )
+        for endpoint in endpoints:
+            with self.subTest(endpoint=endpoint):
+                result = self.client.get(endpoint)
+                self.assertEqual(result.status_code, 200, result.data)
+                self.assertEqual(len(result.data), 1)
