@@ -9,7 +9,7 @@ from companies.models import CompanyMembership
 from .security import sensitive_value_hash
 
 from .models import (
-    AttendanceRecord, Department, Employee, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, LoanInstallment,
+    AttendanceRecord, Department, Employee, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet,
 )
@@ -558,3 +558,87 @@ class LoanInstallmentSerializer(serializers.ModelSerializer):
             if scheduled_total + amount > loan.principal:
                 raise serializers.ValidationError({"amount": "إجمالي الأقساط يتجاوز أصل السلفة."})
         return attrs
+
+
+class EmployeeFamilyMemberSerializer(serializers.ModelSerializer):
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        allowed = bool(
+            user and user.is_authenticated and (
+                instance.employee.user_id == user.pk
+                or (instance.employee.manager_id and instance.employee.manager.user_id == user.pk)
+                or user.has_perm("hr.view_sensitive_employee_data")
+            )
+        )
+        if not allowed and data.get("national_id"):
+            data["national_id"] = "••••••••"
+        return data
+
+    class Meta:
+        model = EmployeeFamilyMember
+        fields = "__all__"
+        read_only_fields = ("national_id_hash", "created_at")
+
+    def validate(self, attrs):
+        employee = attrs.get("employee", getattr(self.instance, "employee", None))
+        birth_date = attrs.get("birth_date", getattr(self.instance, "birth_date", None))
+        from django.utils import timezone
+        if birth_date and birth_date > timezone.localdate():
+            raise serializers.ValidationError({"birth_date": "تاريخ الميلاد لا يمكن أن يكون في المستقبل."})
+        national_id = attrs.get("national_id", getattr(self.instance, "national_id", ""))
+        if national_id and employee and employee.company.country == "EG" and (
+            not national_id.isdigit() or len(national_id) != 14
+        ):
+            raise serializers.ValidationError({"national_id": "الرقم القومي المصري يجب أن يتكون من 14 رقمًا."})
+        if national_id and employee:
+            duplicate = EmployeeFamilyMember.objects.filter(
+                employee__company=employee.company, national_id_hash=sensitive_value_hash(national_id),
+            )
+            if self.instance:
+                duplicate = duplicate.exclude(pk=self.instance.pk)
+            if duplicate.exists():
+                raise serializers.ValidationError({"national_id": "رقم الهوية مسجل بالفعل ضمن ملفات الأسرة في الشركة."})
+        return attrs
+
+
+class EmployeeContractSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EmployeeContract
+        fields = "__all__"
+        read_only_fields = ("created_by", "created_at")
+
+    def validate(self, attrs):
+        employee = attrs.get("employee", getattr(self.instance, "employee", None))
+        currency = attrs.get("currency", getattr(self.instance, "currency", None))
+        start = attrs.get("start_date", getattr(self.instance, "start_date", None))
+        end = attrs.get("end_date", getattr(self.instance, "end_date", None))
+        salary = attrs.get("basic_salary_snapshot", getattr(self.instance, "basic_salary_snapshot", None))
+        if employee and currency and currency.pk != employee.currency_id:
+            raise serializers.ValidationError({"currency": "عملة العقد يجب أن تطابق عملة الموظف."})
+        if start and end and end < start:
+            raise serializers.ValidationError({"end_date": "تاريخ نهاية العقد يسبق تاريخ بدايته."})
+        if salary is not None and salary < 0:
+            raise serializers.ValidationError({"basic_salary_snapshot": "راتب العقد لا يمكن أن يكون سالبًا."})
+        return attrs
+
+
+class EmployeeEmploymentEventSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EmployeeEmploymentEvent
+        fields = "__all__"
+        read_only_fields = ("created_by", "created_at")
+
+    def validate(self, attrs):
+        employee = attrs.get("employee", getattr(self.instance, "employee", None))
+        if employee:
+            for field in ("previous_branch", "new_branch", "previous_department", "new_department",
+                          "previous_position", "new_position"):
+                value = attrs.get(field, getattr(self.instance, field, None))
+                if value and value.company_id != employee.company_id:
+                    raise serializers.ValidationError({field: "القيمة المحددة يجب أن تتبع شركة الموظف."})
+        if not (attrs.get("reason", getattr(self.instance, "reason", "")) or "").strip():
+            raise serializers.ValidationError({"reason": "سبب الحركة الوظيفية مطلوب."})
+        return attrs
+
