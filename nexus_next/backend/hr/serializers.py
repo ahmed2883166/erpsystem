@@ -130,9 +130,50 @@ class EmployeeSerializer(serializers.ModelSerializer):
             "employment_status", getattr(self.instance, "employment_status", Employee.EmploymentStatus.PERMANENT),
         )
         pension_date = attrs.get("pension_date", getattr(self.instance, "pension_date", None))
+        termination_date = attrs.get("termination_date", getattr(self.instance, "termination_date", None))
         if employment_status == Employee.EmploymentStatus.RETIRED and not pension_date:
             raise serializers.ValidationError({"pension_date": "أدخل تاريخ الإحالة للمعاش."})
+        if employment_status == Employee.EmploymentStatus.RESIGNED and not termination_date:
+            raise serializers.ValidationError({"termination_date": "أدخل تاريخ انتهاء الخدمة عند اختيار الاستقالة."})
+        hire_date = attrs.get("hire_date", getattr(self.instance, "hire_date", None))
+        if termination_date and hire_date and termination_date < hire_date:
+            raise serializers.ValidationError({"termination_date": "تاريخ انتهاء الخدمة يسبق تاريخ التعيين."})
+        if pension_date and hire_date and pension_date < hire_date:
+            raise serializers.ValidationError({"pension_date": "تاريخ الإحالة للمعاش يسبق تاريخ التعيين."})
         return attrs
+
+    @staticmethod
+    def _synchronize_employment_status(validated_data, instance=None):
+        """Keep the payroll operational status aligned when the user changes the employment position."""
+        employment_status = validated_data.get("employment_status")
+        if employment_status is None:
+            return
+        mapping = {
+            Employee.EmploymentStatus.PERMANENT: Employee.Status.ACTIVE,
+            Employee.EmploymentStatus.COMPREHENSIVE_REWARD: Employee.Status.ACTIVE,
+            Employee.EmploymentStatus.UNPAID_LEAVE: Employee.Status.UNPAID_LEAVE,
+            Employee.EmploymentStatus.RESIGNED: Employee.Status.RESIGNED,
+            Employee.EmploymentStatus.RETIRED: Employee.Status.RETIRED,
+        }
+        validated_data["status"] = mapping[employment_status]
+        if employment_status == Employee.EmploymentStatus.RETIRED:
+            validated_data["termination_date"] = validated_data.get(
+                "pension_date", getattr(instance, "pension_date", None),
+            )
+        elif employment_status in (
+            Employee.EmploymentStatus.PERMANENT,
+            Employee.EmploymentStatus.COMPREHENSIVE_REWARD,
+            Employee.EmploymentStatus.UNPAID_LEAVE,
+        ):
+            validated_data["termination_date"] = None
+
+    def create(self, validated_data):
+        self._synchronize_employment_status(validated_data)
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        self._synchronize_employment_status(validated_data, instance)
+        return super().update(instance, validated_data)
 
 
 class PayrollComponentSerializer(serializers.ModelSerializer):
