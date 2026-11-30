@@ -86,6 +86,9 @@ jobs:
           if ($toolkit -notmatch 'Initialize/Resume' -or $toolkit -notmatch 'OwnerToolkitLaunch') {
             throw "Owner Toolkit must expose safe resume and invoke the protected first-time setup entry."
           }
+          if ($toolkit -notmatch 'existingEnv' -or $toolkit -notmatch 'No configured backend') {
+            throw "Existing Client repair must reject an unconfigured installation and direct interrupted setup to New Client resume."
+          }
           if ($builder -notmatch '\.first-setup-state\.json') {
             throw "Portable packaging must exclude local first-time setup checkpoints."
           }
