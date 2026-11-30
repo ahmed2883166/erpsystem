@@ -56,7 +56,7 @@ class AccrualScheduleView(APIView):
         ).select_related(
             "branch", "fiscal_year", "debit_account", "credit_account", "cost_center",
             "source_journal", "created_by", "approved_by",
-        ).prefetch_related("installments__journal_entry")
+        ).prefetch_related("installments__journal_entry", "installments__fiscal_year")
         branch_id = request.query_params.get("branch")
         if branch_id:
             if not str(branch_id).isdigit() or not can_access_branch(request.user, int(branch_id), int(company_id)):
