@@ -357,7 +357,7 @@ const exportEmployeePayReport = () => {
       <form className="journal-form" onSubmit={submitEmployee}>
         <label>كود الموظف<input required maxLength={30} value={employeeDraft.code} onChange={e=>setEmployeeDraft({...employeeDraft,code:e.target.value})}/></label>
         <label>اسم الموظف<input required value={employeeDraft.full_name_ar} onChange={e=>setEmployeeDraft({...employeeDraft,full_name_ar:e.target.value})}/></label>
-        <label>الرقم القومي (14 رقمًا)<input inputMode="numeric" maxLength={14} pattern="[0-9]{14}" value={employeeDraft.national_id} onChange={e=>setEmployeeDraft({...employeeDraft,national_id:e.target.value.replace(/\D/g,"")})}/></label>
+        <label>{country==="EG"?"الرقم القومي (14 رقمًا)":"رقم الهوية"}<input inputMode="numeric" maxLength={country==="EG"?14:32} pattern={country==="EG"?"[0-9]{14}":undefined} value={employeeDraft.national_id} onChange={e=>setEmployeeDraft({...employeeDraft,national_id:e.target.value.replace(/\D/g,"")})}/></label>
         <label>الرقم التأميني<input inputMode="numeric" value={employeeDraft.insurance_number} onChange={e=>setEmployeeDraft({...employeeDraft,insurance_number:e.target.value})}/></label>
         <label className="checkbox-filter"><input type="checkbox" checked={employeeDraft.is_insured} onChange={e=>setEmployeeDraft({...employeeDraft,is_insured:e.target.checked})}/> خاضع للتأمينات</label>
         {employeeDraft.is_insured && <label>الأجر التأميني<input required type="number" min="0.01" step="0.01" value={employeeDraft.insurance_wage} onChange={e=>setEmployeeDraft({...employeeDraft,insurance_wage:e.target.value})}/></label>}
