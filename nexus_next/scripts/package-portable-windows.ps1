@@ -116,7 +116,7 @@ FIRST RUN
    Include Command Line Tools (psql) during installation.
 2. Extract this ZIP to a permanent folder, for example C:\Admrail.
 3. Double-click Setup-Admrail.cmd (or the legacy initialize-admrail.cmd alias). Both open the same PIN-protected Owner Toolkit.
-4. Choose New Client, then Initialize a new client. Do not use Existing Client repair for a first-time installation.
+4. Choose New Client, then Initialize / resume first-time setup. Do not use Existing Client repair for a first-time installation.
 5. Enter the PostgreSQL administrator (postgres) password when prompted.
    The wizard creates a dedicated admrail_app login and a new empty admrail_db database.
 6. Choose the first Admrail administrator username, email, and password when prompted.
