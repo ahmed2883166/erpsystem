@@ -52,8 +52,16 @@ if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) { throw "Backend virtu
 # Read the destination from the protected Django configuration, not from script arguments.
 Push-Location $Backend
 try {
-    $BackupRoot = (& $Python manage.py get_backup_configuration | Select-Object -Last 1).Trim()
-    if ($LASTEXITCODE -ne 0 -or -not $BackupRoot) { throw "Backup destination is not configured or backups are disabled." }
+    $ConfigOutput = @(& $Python manage.py get_backup_configuration 2>&1)
+    $ConfigExitCode = $LASTEXITCODE
+    if ($ConfigExitCode -ne 0) {
+        $ConfigError = (($ConfigOutput | Out-String).Trim())
+        if (-not $ConfigError) { $ConfigError = "No configuration output was returned." }
+        throw ("Backup destination is not configured or backups are disabled. " + $ConfigError)
+    }
+    $BackupRoot = [string]($ConfigOutput | Select-Object -Last 1)
+    if ([string]::IsNullOrWhiteSpace($BackupRoot)) { throw "Backup destination is empty. Configure it in Owner Toolkit option 10." }
+    $BackupRoot = [System.IO.Path]::GetFullPath($BackupRoot.Trim())
 } finally { Pop-Location }
 
 Push-Location $Backend
@@ -63,8 +71,19 @@ try {
 } finally { Pop-Location }
 
 $Drive = [System.IO.Path]::GetPathRoot($BackupRoot)
-if (-not $Drive -or $Drive.TrimEnd("\").ToUpperInvariant() -eq "C:") { throw "Backup destination must be on a drive other than C:." }
+if (-not $Drive) { throw "Configured backup destination must be an absolute local or network path." }
+# Create the configured folder when it does not exist. This supports clients
+# whose machines have different drive letters and folder layouts.
+New-Item -ItemType Directory -Force -Path $BackupRoot -ErrorAction Stop | Out-Null
 if (-not (Test-Path -LiteralPath $BackupRoot -PathType Container)) { throw "Configured backup folder is unavailable: $BackupRoot" }
+$WriteProbe = Join-Path $BackupRoot (".admrail-backup-write-test-" + [guid]::NewGuid().ToString("N") + ".tmp")
+try {
+    [System.IO.File]::WriteAllText($WriteProbe, "AdmRail backup destination test")
+} catch {
+    throw ("Configured backup folder is not writable: " + $_.Exception.Message)
+} finally {
+    if (Test-Path -LiteralPath $WriteProbe -PathType Leaf) { Remove-Item -LiteralPath $WriteProbe -Force -ErrorAction SilentlyContinue }
+}
 
 # Remove only abandoned verification workspaces older than one day; a running
 # backup's temporary directory is never touched.
