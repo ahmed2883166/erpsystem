@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 function Get-PgTool([string]$Name) {
     $allowed = @('pg_dump', 'pg_restore', 'psql', 'createdb')
@@ -6,12 +6,17 @@ function Get-PgTool([string]$Name) {
     $roots = @()
     if ($env:ProgramFiles) { $roots += (Join-Path $env:ProgramFiles 'PostgreSQL') }
     if ($env:ProgramW6432 -and $env:ProgramW6432 -ne $env:ProgramFiles) { $roots += (Join-Path $env:ProgramW6432 'PostgreSQL') }
-    $versions = @('16', '17', '18', '15', '14')
+    $versions = @('16')
     foreach ($root in $roots) {
         foreach ($version in $versions) {
             $candidate = Join-Path $root ($version + '\bin\' + $Name + '.exe')
             if (Test-Path -LiteralPath $candidate -PathType Leaf) { return (Resolve-Path -LiteralPath $candidate).Path }
         }
+    }
+    $command = Get-Command ($Name + ".exe") -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($command -and $command.Source) {
+        $versionText = & $command.Source --version 2>&1
+        if ($LASTEXITCODE -eq 0 -and $versionText -match '\b16\.') { return $command.Source }
     }
     throw "Trusted PostgreSQL $Name.exe was not found under Program Files\PostgreSQL. Install the official PostgreSQL client tools."
 }
@@ -33,7 +38,7 @@ try {
     $BackupLockStream.Lock(0, 1)
 } catch {
     $BackupLockStream.Dispose()
-    throw "توجد عملية نسخ احتياطي أخرى قيد التنفيذ؛ لن تبدأ مهمة النسخ المجدولة بالتوازي."
+    throw "Another backup operation is already running. The scheduled backup will not start concurrently."
 }
 
 try {
@@ -52,9 +57,35 @@ if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) { throw "Backend virtu
 # Read the destination from the protected Django configuration, not from script arguments.
 Push-Location $Backend
 try {
-    $BackupRoot = (& $Python manage.py get_backup_configuration | Select-Object -Last 1).Trim()
-    if ($LASTEXITCODE -ne 0 -or -not $BackupRoot) { throw "Backup destination is not configured or backups are disabled." }
+    $ConfigOutput = @(& $Python manage.py get_backup_configuration 2>&1)
+    $ConfigExitCode = $LASTEXITCODE
+    if ($ConfigExitCode -ne 0) {
+        $ConfigError = (($ConfigOutput | Out-String).Trim())
+        if (-not $ConfigError) { $ConfigError = "No configuration output was returned." }
+        throw ("Backup destination is not configured or backups are disabled. " + $ConfigError)
+    }
+    $BackupRoot = [string]($ConfigOutput | Select-Object -Last 1)
+    if ([string]::IsNullOrWhiteSpace($BackupRoot)) { throw "Backup destination is empty. Configure it from the Owner Toolkit backup-location option." }
+    $BackupRoot = [System.IO.Path]::GetFullPath($BackupRoot.Trim())
 } finally { Pop-Location }
+
+# The key may have been initialized directly through Django rather than the
+# PowerShell initializer. Enforce private ACLs here as well, preserving the
+# existing file owner and granting only that owner plus SYSTEM.
+$BackupKeyFile = Join-Path $Backend ".secrets\backup-key.dpapi"
+$BackupKeyDirectory = Split-Path -Parent $BackupKeyFile
+if (-not (Test-Path -LiteralPath $BackupKeyFile -PathType Leaf)) {
+    throw "The local backup encryption key is missing. Initialize it with the Owner Toolkit."
+}
+$KeyDirectoryOwner = (Get-Acl -LiteralPath $BackupKeyDirectory).Owner
+$KeyFileOwner = (Get-Acl -LiteralPath $BackupKeyFile).Owner
+if ([string]::IsNullOrWhiteSpace($KeyDirectoryOwner) -or [string]::IsNullOrWhiteSpace($KeyFileOwner)) {
+    throw "Could not identify the backup key owner to secure its Windows permissions."
+}
+& icacls.exe $BackupKeyDirectory /inheritance:r /grant:r "$($KeyDirectoryOwner):(OI)(CI)(F)" "SYSTEM:(OI)(CI)(F)" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not restrict access to the backup key directory." }
+& icacls.exe $BackupKeyFile /inheritance:r /grant:r "$($KeyFileOwner):(F)" "SYSTEM:(F)" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not restrict access to the local backup encryption key." }
 
 Push-Location $Backend
 try {
@@ -63,8 +94,19 @@ try {
 } finally { Pop-Location }
 
 $Drive = [System.IO.Path]::GetPathRoot($BackupRoot)
-if (-not $Drive -or $Drive.TrimEnd("\").ToUpperInvariant() -eq "C:") { throw "Backup destination must be on a drive other than C:." }
+if (-not $Drive) { throw "Configured backup destination must be an absolute local or network path." }
+# Create the configured folder when it does not exist. This supports clients
+# whose machines have different drive letters and folder layouts.
+New-Item -ItemType Directory -Force -Path $BackupRoot -ErrorAction Stop | Out-Null
 if (-not (Test-Path -LiteralPath $BackupRoot -PathType Container)) { throw "Configured backup folder is unavailable: $BackupRoot" }
+$WriteProbe = Join-Path $BackupRoot (".admrail-backup-write-test-" + [guid]::NewGuid().ToString("N") + ".tmp")
+try {
+    [System.IO.File]::WriteAllText($WriteProbe, "AdmRail backup destination test")
+} catch {
+    throw ("Configured backup folder is not writable: " + $_.Exception.Message)
+} finally {
+    if (Test-Path -LiteralPath $WriteProbe -PathType Leaf) { Remove-Item -LiteralPath $WriteProbe -Force -ErrorAction SilentlyContinue }
+}
 
 # Remove only abandoned verification workspaces older than one day; a running
 # backup's temporary directory is never touched.
@@ -89,8 +131,17 @@ foreach ($Line in Get-Content -LiteralPath $EnvFile) {
 foreach ($Key in @("POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD")) {
     if (-not $Values.ContainsKey($Key) -or -not $Values[$Key]) { throw "Required PostgreSQL setting $Key is missing from backend/.env." }
 }
-$PgHost = if ($Values["POSTGRES_HOST"]) { $Values["POSTGRES_HOST"] } else { "127.0.0.1" }
-$PgPort = if ($Values["POSTGRES_PORT"]) { $Values["POSTGRES_PORT"] } else { "5432" }
+# Resolve each credential to a scalar before invoking native PostgreSQL executables.
+# Passing a hashtable index expression inline (for example --username=$Values["POSTGRES_USER"])
+# is parsed incorrectly by Windows PowerShell 5.1 and can pass the hashtable type as the username.
+$PgDatabase = [string]$Values["POSTGRES_DB"]
+$PgUser = [string]$Values["POSTGRES_USER"]
+$PgPassword = [string]$Values["POSTGRES_PASSWORD"]
+if ([string]::IsNullOrWhiteSpace($PgDatabase) -or [string]::IsNullOrWhiteSpace($PgUser) -or [string]::IsNullOrWhiteSpace($PgPassword)) {
+    throw "PostgreSQL database credentials in backend/.env are incomplete."
+}
+$PgHost = if ($Values["POSTGRES_HOST"]) { [string]$Values["POSTGRES_HOST"] } else { "127.0.0.1" }
+$PgPort = if ($Values["POSTGRES_PORT"]) { [string]$Values["POSTGRES_PORT"] } else { "5432" }
 
 $PgDumpPath = Get-PgTool "pg_dump"
 $PgRestorePath = Get-PgTool "pg_restore"
@@ -115,9 +166,18 @@ foreach ($LegacyArchive in $LegacyArchives) {
 }
 $DailyFile = Join-Path $DailyRoot "nexus-$Tag.dump"
 $EncryptedFile = "$DailyFile.nexusenc"
-$env:PGPASSWORD = $Values["POSTGRES_PASSWORD"]
+$env:PGPASSWORD = $PgPassword
 try {
-    & $PgDumpPath --host=$PgHost --port=$PgPort --username=$Values["POSTGRES_USER"] --dbname=$Values["POSTGRES_DB"] --format=custom --no-password --file=$DailyFile
+    $PgDumpArguments = @(
+        "--host", $PgHost,
+        "--port", $PgPort,
+        "--username", $PgUser,
+        "--dbname", $PgDatabase,
+        "--format=custom",
+        "--no-password",
+        "--file", $DailyFile
+    )
+    & $PgDumpPath @PgDumpArguments
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $DailyFile) -or (Get-Item -LiteralPath $DailyFile).Length -lt 1024) {
         throw "pg_dump failed or produced an invalidly small archive."
     }
