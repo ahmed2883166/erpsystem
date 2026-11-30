@@ -247,7 +247,7 @@ try {
     $setupCheckpoint = Join-Path $Backend ".first-setup-state.json"
     if (Test-Path -LiteralPath $setupCheckpoint -PathType Leaf) {
         Remove-Item -LiteralPath $setupCheckpoint -Force -ErrorAction Stop
-        Write-Host "Completed first-time setup checkpoint was securely removed after the existing configuration passed repair checks." -ForegroundColor Green
+        Write-Host "Completed first-time setup checkpoint was removed after the existing configuration passed repair checks." -ForegroundColor Green
     }
     Write-Host "GUIDED SETUP COMPLETED." -ForegroundColor Green
     Write-Host "Database connection, Django migrations, reference data, and administrator checks completed."
