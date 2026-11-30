@@ -247,7 +247,7 @@ function Get-DatabaseConnectionStatus {
         $result.Port = if ($config.POSTGRES_PORT) { $config.POSTGRES_PORT } else { "5432" }
         $pg = Get-PostgresTools
         if (-not $pg.ContainsKey("psql.exe")) { throw "PostgreSQL psql.exe was not found." }
-        $sql = "SELECT json_build_object('database',current_database(),'role',current_user,'server_version',current_setting('server_version'),'database_size',pg_size_pretty(pg_database_size(current_database())),'data_directory',COALESCE(NULLIF(current_setting('data_directory',true),''),'Not exposed to application role'),'public_tables',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'),'has_django_migrations',to_regclass('public.django_migrations') IS NOT NULL)::text;"
+        $sql = "SELECT json_build_object('database',current_database(),'role',current_user,'server_version',current_setting('server_version'),'database_size',pg_size_pretty(pg_database_size(current_database())),'public_tables',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'),'has_django_migrations',to_regclass('public.django_migrations') IS NOT NULL)::text;"
         $env:PGPASSWORD = $config.POSTGRES_PASSWORD
         try {
             $output = & $pg["psql.exe"] -X -q -v ON_ERROR_STOP=1 -h $result.Host -p $result.Port -U $result.Role -d $result.Database -Atc $sql 2>&1
@@ -262,7 +262,7 @@ function Get-DatabaseConnectionStatus {
         $result.Status = "CONNECTED"
         $result.ServerVersion = [string]$json.server_version
         $result.DatabaseSize = [string]$json.database_size
-        $result.DataDirectory = [string]$json.data_directory
+        $result.DataDirectory = "Not exposed to application role (requires PostgreSQL administrator)"
         $result.PublicTables = [string]$json.public_tables
         $result.HasDjangoMigrations = [string]$json.has_django_migrations
     } catch {
