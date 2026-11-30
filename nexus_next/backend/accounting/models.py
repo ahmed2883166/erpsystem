@@ -579,6 +579,7 @@ class AccrualSchedule(models.Model):
             raise ValidationError({"cost_center": "مركز التكلفة يجب أن يتبع نفس الشركة."})
         if self.source_journal_id and (
             self.source_journal.company_id != self.company_id
+            or self.source_journal.branch_id != self.branch_id
             or self.source_journal.status != JournalEntry.Status.POSTED
         ):
             raise ValidationError({"source_journal": "القيد المرجعي يجب أن يكون مرحلًا ويتبع نفس الشركة."})
