@@ -59,8 +59,9 @@ try {
         $script:Psql = $PsqlCommand.Source
     }
 
+    $StateFile = Join-Path $Backend ".first-setup-state.json"
     if (Test-Path -LiteralPath $EnvFile) {
-        throw "backend\.env already exists. Setup will not overwrite it. Back it up and contact support before retrying."
+        throw "backend\.env already exists. First-time setup is complete or has reached the repair stage. Choose Existing Client > Repair; do not start New Client again."
     }
 
     $AdminPassword = Read-PlainSecret "Enter the PostgreSQL administrator (postgres) password"
@@ -69,27 +70,80 @@ try {
     $null = Invoke-Psql "postgres" "SELECT 1;"
     $AdminPassword = $null
 
-    $ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = 'admrail_app';"
-    $ExistingDb = Invoke-Psql "postgres" "SELECT 1 FROM pg_database WHERE datname = 'admrail_db';"
-    if ($ExistingRole -or $ExistingDb) {
-        throw "An older Admrail database or login already exists (admrail_db / admrail_app). Setup will not delete it. If you have confirmed that its data is no longer needed, run Remove-Old-Admrail-Database.cmd from the package, then start setup again."
+    if (Test-Path -LiteralPath $StateFile -PathType Leaf) {
+        try { $SetupState = Get-Content -LiteralPath $StateFile -Raw | ConvertFrom-Json }
+        catch { throw "The protected first-time setup checkpoint is unreadable. Keep it and contact support; no database objects were changed." }
+        foreach ($RequiredStateValue in @("version","DbPassword","DjangoSecret","MfaKey","FieldKey","FieldHashKey")) {
+            if ($null -eq $SetupState.$RequiredStateValue -or [string]::IsNullOrWhiteSpace([string]$SetupState.$RequiredStateValue)) {
+                throw "The first-time setup checkpoint is incomplete ($RequiredStateValue). Keep it and contact support; do not delete it."
+            }
+        }
+        if ([int]$SetupState.version -ne 1) { throw "Unsupported first-time setup checkpoint version. Keep the file and contact support." }
+        Write-Host "A previous first-time setup was interrupted. Resuming with its protected checkpoint; existing credentials and data will not be replaced." -ForegroundColor Yellow
+    } else {
+        $ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = 'admrail_app';"
+        $ExistingDb = Invoke-Psql "postgres" "SELECT 1 FROM pg_database WHERE datname = 'admrail_db';"
+        if ($ExistingRole -or $ExistingDb) {
+            throw "admrail_app or admrail_db already exists but there is no first-time setup checkpoint. Nothing was changed. Use Existing Client diagnostics/repair or contact support; do not delete the database or role."
+        }
+
+        $Bytes = New-Object byte[] 36
+        $Rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $Rng.GetBytes($Bytes) } finally { $Rng.Dispose() }
+        $DbPassword = [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+','A').Replace('/','B')
+        $SecretBytes = New-Object byte[] 64
+        $Rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $Rng.GetBytes($SecretBytes) } finally { $Rng.Dispose() }
+        $DjangoSecret = [Convert]::ToBase64String($SecretBytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+        $GeneratedKeys = @(& $Python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()); print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()); print(secrets.token_urlsafe(48))")
+        if ($LASTEXITCODE -ne 0 -or $GeneratedKeys.Count -ne 3) { throw "Could not generate independent encryption and HMAC keys." }
+        $SetupState = [ordered]@{
+            version = 1
+            DbPassword = $DbPassword
+            DjangoSecret = $DjangoSecret
+            MfaKey = [string]$GeneratedKeys[0]
+            FieldKey = [string]$GeneratedKeys[1]
+            FieldHashKey = [string]$GeneratedKeys[2]
+        }
+        $StateTemp = "$StateFile.$([guid]::NewGuid().ToString('N')).tmp"
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+        try {
+            [IO.File]::WriteAllText($StateTemp, ($SetupState | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
+            & (Join-Path $env:SystemRoot "System32\icacls.exe") $StateTemp /inheritance:r /grant:r "$($identity):F" "SYSTEM:F" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not restrict access to the first-time setup checkpoint." }
+            Move-Item -LiteralPath $StateTemp -Destination $StateFile -ErrorAction Stop
+        } finally {
+            if (Test-Path -LiteralPath $StateTemp) { Remove-Item -LiteralPath $StateTemp -Force -ErrorAction SilentlyContinue }
+        }
     }
 
-    $Bytes = New-Object byte[] 36
-    $Rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    try { $Rng.GetBytes($Bytes) } finally { $Rng.Dispose() }
-    $DbPassword = [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+','A').Replace('/','B')
+    $DbPassword = [string]$SetupState.DbPassword
+    $DjangoSecret = [string]$SetupState.DjangoSecret
+    $GeneratedKeys = @([string]$SetupState.MfaKey,[string]$SetupState.FieldKey,[string]$SetupState.FieldHashKey)
     $SqlPassword = $DbPassword.Replace("'","''")
-    $null = Invoke-AdminSqlFile "CREATE ROLE admrail_app LOGIN PASSWORD '$SqlPassword';"
-    $null = Invoke-AdminSqlFile "CREATE DATABASE admrail_db OWNER admrail_app ENCODING 'UTF8';"
+    $ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = 'admrail_app';"
+    if ($ExistingRole) {
+        $null = Invoke-AdminSqlFile "ALTER ROLE admrail_app LOGIN PASSWORD '$SqlPassword';"
+    } else {
+        $null = Invoke-AdminSqlFile "CREATE ROLE admrail_app LOGIN PASSWORD '$SqlPassword';"
+    }
+
+    $ExistingDb = Invoke-Psql "postgres" "SELECT 1 FROM pg_database WHERE datname = 'admrail_db';"
+    if ($ExistingDb) {
+        $DatabaseOwner = Invoke-Psql "postgres" "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'admrail_db';"
+        if ($DatabaseOwner -ne "admrail_app") {
+            throw "admrail_db exists but is not owned by admrail_app. No database changes were made; keep the checkpoint and contact support."
+        }
+        $DatabaseTables = Invoke-Psql "admrail_db" "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';"
+        if ([int]$DatabaseTables -gt 0) {
+            throw "admrail_db is not empty while backend\.env is missing. Setup will not run migrations against an unknown database. Keep the database and checkpoint; contact support."
+        }
+        Write-Host "The database created by the interrupted setup already exists and is empty; reusing it." -ForegroundColor Yellow
+    } else {
+        $null = Invoke-AdminSqlFile "CREATE DATABASE admrail_db OWNER admrail_app ENCODING 'UTF8';"
+    }
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
 
-    $SecretBytes = New-Object byte[] 64
-    $Rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    try { $Rng.GetBytes($SecretBytes) } finally { $Rng.Dispose() }
-    $DjangoSecret = [Convert]::ToBase64String($SecretBytes).TrimEnd('=').Replace('+','-').Replace('/','_')
-    $GeneratedKeys = @(& $Python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()); print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()); print(secrets.token_urlsafe(48))")
-    if ($LASTEXITCODE -ne 0 -or $GeneratedKeys.Count -ne 3) { throw "Could not generate independent encryption and HMAC keys." }
     $EnvText = Get-Content -LiteralPath $EnvExample -Raw
     $Replacements = @{
         "DJANGO_SECRET_KEY" = $DjangoSecret
@@ -112,6 +166,11 @@ try {
     $ProtectSecretFile = Join-Path $Root "scripts\Protect-Admrail-SecretFile.ps1"
     if (-not (Test-Path -LiteralPath $ProtectSecretFile)) { throw "Secret-file protection script is missing." }
     & $ProtectSecretFile -Path $EnvFile
+    $protectSucceeded = $?
+    if (-not $protectSucceeded) { throw "Could not protect backend\\.env. Keep the setup checkpoint and do not delete the database." }
+    if (Test-Path -LiteralPath $StateFile -PathType Leaf) {
+        Remove-Item -LiteralPath $StateFile -Force -ErrorAction Stop
+    }
 
     $env:DJANGO_SETTINGS_MODULE = "config.settings"
     Push-Location $Backend
@@ -185,13 +244,11 @@ catch {
     Write-Host "SETUP STOPPED: $($_.Exception.Message)" -ForegroundColor Red
     Write-Host "No existing database was dropped or overwritten. Do not delete admrail_db or backend\.env to retry." -ForegroundColor Yellow
     if (Test-Path -LiteralPath $EnvFile) {
-        Write-Host "Recovery: keep backend\.env. Open PowerShell in this package folder and run:" -ForegroundColor Yellow
-        Write-Host "  .\runtime\python.exe .\backend\manage.py migrate --noinput"
-        Write-Host "  .\runtime\python.exe .\backend\manage.py createsuperuser"
-        Write-Host "  .\runtime\python.exe .\backend\manage.py bootstrap_platform_owner --username YOUR_ADMIN_USERNAME"
-        Write-Host "Then start Admrail with run-admrail.cmd. If any command fails, stop and keep the database and .env for diagnosis." -ForegroundColor Yellow
+        Write-Host "Recovery: backend\\.env exists. Keep it and choose Existing Client > Repair in Owner Toolkit; do not run New Client again." -ForegroundColor Yellow
+    } elseif (Test-Path -LiteralPath $StateFile) {
+        Write-Host "A protected first-time setup checkpoint was retained. Start Owner Toolkit > New Client and run Initialize/Resume again; it reuses the same generated credentials and checks the existing database before continuing." -ForegroundColor Yellow
     } else {
-        Write-Host "No backend\.env was written. Do not rerun blindly; check whether admrail_db or admrail_app already exists before retrying." -ForegroundColor Yellow
+        Write-Host "No resumable checkpoint exists. Do not rerun blindly and do not delete admrail_db or admrail_app; use diagnostics and contact support." -ForegroundColor Yellow
     }
     Read-Host "Press Enter to close"
     exit 1
