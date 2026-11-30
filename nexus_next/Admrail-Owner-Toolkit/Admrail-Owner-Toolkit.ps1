@@ -488,7 +488,7 @@ try {
         $choice = Read-Host "Your choice"
         try {
             switch ($choice) {
-                "1" { Show-Diagnostics; Show-DatabaseConnectionStatus }
+                "1" { Show-Diagnostics }
                 "2" {
                     $guided = Join-Path $ToolkitRoot "Invoke-Guided-Setup.ps1"
                     if (-not (Test-Path -LiteralPath $guided -PathType Leaf)) { throw "Guided setup helper was not found." }
