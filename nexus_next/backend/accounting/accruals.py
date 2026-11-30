@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from audit.models import AuditEvent
 from companies.access import (
     accessible_branches,
+    acquire_fiscal_year_lock,
     can_access_branch,
     can_access_company,
     ensure_fiscal_period_open,
@@ -362,19 +363,28 @@ class AccrualScheduleActionView(APIView):
                 if not schedule.branch.is_active:
                     raise ValidationError("الفرع موقوف؛ لا يمكن اعتماد تسوياته.")
                 try:
-                    schedule.full_clean()
                     installments = list(
                         schedule.installments.select_related("fiscal_year").order_by("period_start", "pk")
                     )
                     if not installments:
                         raise ValidationError("لا توجد استحقاقات مجدولة لاعتمادها.")
-                    for installment in installments:
-                        if installment.fiscal_year.status != FiscalYear.Status.OPEN:
+                    # Share the same advisory locks used by fiscal-year/period closure.
+                    # This prevents approval racing with closure after the close review.
+                    fiscal_years = {}
+                    for year_id in sorted({item.fiscal_year_id for item in installments}):
+                        year = FiscalYear.objects.get(pk=year_id)
+                        acquire_fiscal_year_lock(year, shared=True)
+                        year.refresh_from_db(fields=("status",))
+                        if year.status != FiscalYear.Status.OPEN:
                             raise ValidationError(
-                                f"السنة المالية {installment.fiscal_year.name} مغلقة؛ لا يمكن اعتماد التسوية."
+                                f"السنة المالية {year.name} مغلقة؛ لا يمكن اعتماد التسوية."
                             )
+                        fiscal_years[year_id] = year
+                    schedule.full_clean()
+                    for installment in installments:
                         ensure_fiscal_period_open(
-                            installment.fiscal_year, installment.period_end, schedule.branch_id
+                            fiscal_years[installment.fiscal_year_id],
+                            installment.period_end, schedule.branch_id,
                         )
                 except DjangoValidationError as exc:
                     raise ValidationError(
