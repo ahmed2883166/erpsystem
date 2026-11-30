@@ -22,13 +22,25 @@ from .models import (
 from .services import post_journal
 
 
-def _month_ranges(start: date, end: date):
+def _accrual_segments(start: date, end: date, fiscal_years):
+    """Split the schedule by calendar month and fiscal-year boundaries."""
     cursor = start
     while cursor <= end:
-        last_day = monthrange(cursor.year, cursor.month)[1]
-        month_end = min(date(cursor.year, cursor.month, last_day), end)
-        yield cursor, month_end
-        cursor = month_end.fromordinal(month_end.toordinal() + 1)
+        matches = [
+            year for year in fiscal_years
+            if year.start_date <= cursor <= year.end_date
+        ]
+        if len(matches) != 1:
+            raise ValidationError(
+                f"لا توجد سنة مالية مفتوحة واحدة تغطي تاريخ {cursor.isoformat()}؛ راجع تسلسل السنوات المالية."
+            )
+        fiscal_year = matches[0]
+        if fiscal_year.status != FiscalYear.Status.OPEN:
+            raise ValidationError(f"السنة المالية {fiscal_year.name} مغلقة ولا يمكن إنشاء استحقاقات داخلها.")
+        month_end = date(cursor.year, cursor.month, monthrange(cursor.year, cursor.month)[1])
+        segment_end = min(month_end, fiscal_year.end_date, end)
+        yield fiscal_year, cursor, segment_end
+        cursor = segment_end.fromordinal(segment_end.toordinal() + 1)
 
 
 class AccrualScheduleView(APIView):
@@ -77,8 +89,8 @@ class AccrualScheduleView(APIView):
         branch = Branch.objects.filter(pk=branch_id, company_id=company_id, is_active=True).first()
         if not company_year or not branch or company_year.status != FiscalYear.Status.OPEN:
             raise ValidationError("الشركة أو الفرع أو السنة المالية غير صالحة أو السنة مغلقة.")
-        if start < company_year.start_date or end > company_year.end_date:
-            raise ValidationError("مدة التسوية يجب أن تقع بالكامل داخل السنة المالية المفتوحة.")
+        if not (company_year.start_date <= start <= company_year.end_date):
+            raise ValidationError("يجب أن تحتوي السنة المالية المختارة تاريخ بداية التسوية.")
         kind = data.get("kind")
         if kind not in AccrualSchedule.Kind.values:
             raise ValidationError({"kind": "نوع التسوية غير معروف."})
@@ -115,28 +127,38 @@ class AccrualScheduleView(APIView):
         except DjangoValidationError as exc:
             raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else exc.messages) from exc
 
-        ranges = list(_month_ranges(start, end))
+        fiscal_years = list(FiscalYear.objects.filter(
+            company_id=company_id, start_date__lte=end, end_date__gte=start,
+        ).order_by("start_date"))
+        ranges = list(_accrual_segments(start, end, fiscal_years))
+        total_days = sum((period_end - period_start).days + 1 for _, period_start, period_end in ranges)
         try:
-            for _, period_end in ranges:
-                ensure_fiscal_period_open(company_year, period_end, branch_id)
+            for fiscal_year, _, period_end in ranges:
+                ensure_fiscal_period_open(fiscal_year, period_end, branch_id)
         except DjangoValidationError as exc:
             raise ValidationError(exc.messages) from exc
         places = company_year.company.base_currency.decimal_places
         quantum = Decimal("1").scaleb(-places)
         rounded_total = total.quantize(quantum, rounding=ROUND_HALF_UP)
-        regular = (rounded_total / Decimal(len(ranges))).quantize(quantum, rounding=ROUND_HALF_UP)
-        if rounded_total <= 0 or regular <= 0:
-            raise ValidationError("المبلغ أقل من الحد الذي يسمح بتوزيعه على عدد الفترات المحدد.")
+        if rounded_total <= 0:
+            raise ValidationError("المبلغ أقل من الحد النقدي للعملة الأساسية.")
         schedule.total_amount = rounded_total
         with transaction.atomic():
             schedule.save()
-            AuditEvent.objects.create(actor=request.user, company=schedule.company, branch=schedule.branch, action=AuditEvent.Action.CREATE, resource="accounting.accrual_schedule.created", object_id=str(schedule.pk), http_method="POST", status_code=201, succeeded=True, metadata={"kind": schedule.kind, "total_amount": str(rounded_total), "installments": len(ranges)})
+            AuditEvent.objects.create(actor=request.user, company=schedule.company, branch=schedule.branch, action=AuditEvent.Action.CREATE, resource="accounting.accrual_schedule.created", object_id=str(schedule.pk), http_method="POST", status_code=201, succeeded=True, metadata={"kind": schedule.kind, "total_amount": str(rounded_total), "installments": len(ranges), "allocation": "daily_prorata"})
             remaining = rounded_total
-            for index, (period_start, period_end) in enumerate(ranges):
-                amount = remaining if index == len(ranges) - 1 else regular
-                remaining -= amount
+            for index, (period_year, period_start, period_end) in enumerate(ranges):
+                if index == len(ranges) - 1:
+                    amount = remaining
+                else:
+                    days = Decimal((period_end - period_start).days + 1)
+                    amount = (rounded_total * days / Decimal(total_days)).quantize(quantum, rounding=ROUND_HALF_UP)
+                    remaining -= amount
+                if amount <= 0:
+                    raise ValidationError("المبلغ لا يكفي لتكوين استحقاق موجب لكل فترة؛ زِد المبلغ أو قصّر المدة.")
                 AccrualInstallment.objects.create(
-                    schedule=schedule, period_start=period_start, period_end=period_end, amount=amount,
+                    schedule=schedule, fiscal_year=period_year,
+                    period_start=period_start, period_end=period_end, amount=amount,
                 )
         return Response(self._serialize(schedule), status=status.HTTP_201_CREATED)
 
@@ -156,7 +178,9 @@ class AccrualScheduleView(APIView):
             "created_by": row.created_by_id, "approved_by": row.approved_by_id,
             "approved_at": row.approved_at.isoformat() if row.approved_at else None,
             "installments": [{
-                "id": item.pk, "period_start": item.period_start.isoformat(),
+                "id": item.pk, "fiscal_year": item.fiscal_year_id,
+                "fiscal_year_name": item.fiscal_year.name,
+                "period_start": item.period_start.isoformat(),
                 "period_end": item.period_end.isoformat(), "amount": str(item.amount),
                 "journal_entry": item.journal_entry_id,
                 "journal_number": item.journal_entry.entry_number if item.journal_entry_id else None,
@@ -195,28 +219,28 @@ class AccrualScheduleActionView(APIView):
                 raise ValidationError("الإجراء غير معروف.")
             if schedule.status != AccrualSchedule.Status.APPROVED:
                 raise ValidationError("يجب اعتماد التسوية قبل الترحيل.")
-            if schedule.fiscal_year.status != FiscalYear.Status.OPEN:
-                raise ValidationError("السنة المالية مغلقة.")
             installment_id = request.data.get("installment")
             if not str(installment_id or "").isdigit():
                 raise ValidationError({"installment": "حدد رقم استحقاق صحيحًا."})
-            installment = schedule.installments.select_for_update().filter(pk=int(installment_id)).first()
+            installment = schedule.installments.select_for_update().select_related("fiscal_year").filter(pk=int(installment_id)).first()
             if not installment:
                 raise ValidationError({"installment": "حدد استحقاقًا تابعًا لهذه التسوية."})
             if installment.journal_entry_id:
                 raise ValidationError("تم ترحيل هذا الاستحقاق من قبل؛ لا يمكن تكراره.")
             from companies.access import ensure_fiscal_period_open
+            if installment.fiscal_year.status != FiscalYear.Status.OPEN:
+                raise ValidationError("السنة المالية الخاصة بهذا الاستحقاق مغلقة.")
             try:
-                ensure_fiscal_period_open(schedule.fiscal_year, installment.period_end, schedule.branch_id)
+                ensure_fiscal_period_open(installment.fiscal_year, installment.period_end, schedule.branch_id)
             except DjangoValidationError as exc:
                 raise ValidationError(exc.messages) from exc
-            entry_number = f"ACR-{schedule.pk}-{installment.period_start:%Y%m}"
+            entry_number = f"ACR-{schedule.pk}-{installment.fiscal_year_id}-{installment.period_start:%Y%m}"
             if JournalEntry.objects.filter(
                 company=schedule.company, fiscal_year=schedule.fiscal_year, entry_number=entry_number
             ).exists():
                 raise ValidationError("رقم قيد التسوية موجود بالفعل؛ أوقف العملية وراجع سجل القيود.")
             entry = JournalEntry.objects.create(
-                company=schedule.company, branch=schedule.branch, fiscal_year=schedule.fiscal_year,
+                company=schedule.company, branch=schedule.branch, fiscal_year=installment.fiscal_year,
                 entry_number=entry_number, entry_date=installment.period_end,
                 description=f"تسوية دورية: {schedule.description} ({installment.period_start:%Y-%m})",
                 source_type=JournalEntry.Source.ACCRUAL, created_by=request.user,
