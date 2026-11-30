@@ -166,12 +166,19 @@ try {
         $Pattern = "(?m)^" + [regex]::Escape($Key) + "=.*$"
         $EnvText = [regex]::Replace($EnvText, $Pattern, "$Key=$($Replacements[$Key])")
     }
-    [IO.File]::WriteAllText($EnvFile, $EnvText, (New-Object System.Text.UTF8Encoding($false)))
     $ProtectSecretFile = Join-Path $Root "scripts\Protect-Admrail-SecretFile.ps1"
     if (-not (Test-Path -LiteralPath $ProtectSecretFile)) { throw "Secret-file protection script is missing." }
-    & $ProtectSecretFile -Path $EnvFile
-    $protectSucceeded = $?
-    if (-not $protectSucceeded) { throw "Could not protect backend\\.env. Keep the setup checkpoint and do not delete the database." }
+    $EnvTemp = Join-Path $Backend (".env.setup-" + [guid]::NewGuid().ToString("N") + ".tmp")
+    try {
+        [IO.File]::WriteAllText($EnvTemp, "", (New-Object System.Text.UTF8Encoding($false)))
+        & $ProtectSecretFile -Path $EnvTemp
+        $protectSucceeded = $?
+        if (-not $protectSucceeded) { throw "Could not protect the temporary environment file. Keep the setup checkpoint and do not delete the database." }
+        [IO.File]::WriteAllText($EnvTemp, $EnvText, (New-Object System.Text.UTF8Encoding($false)))
+        Move-Item -LiteralPath $EnvTemp -Destination $EnvFile -ErrorAction Stop
+    } finally {
+        if (Test-Path -LiteralPath $EnvTemp -PathType Leaf) { Remove-Item -LiteralPath $EnvTemp -Force -ErrorAction SilentlyContinue }
+    }
     if (Test-Path -LiteralPath $StateFile -PathType Leaf) {
         Remove-Item -LiteralPath $StateFile -Force -ErrorAction Stop
     }
