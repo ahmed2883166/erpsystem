@@ -427,6 +427,22 @@ function Invoke-NewClientSetup {
     if ($LASTEXITCODE -ne 0) { throw "New Client setup did not complete. Keep the database and all generated files; review the error before retrying." }
     Write-Host "New Client setup script completed. Run final diagnostics before handing the system over." -ForegroundColor Green
 }
+function Initialize-BackupEncryption {
+    $keyFile = Join-Path $script:AppRoot "backend\.secrets\backup-key.dpapi"
+    if (Test-Path -LiteralPath $keyFile -PathType Leaf) {
+        Write-Host "A local backup encryption key already exists. It was not changed." -ForegroundColor Green
+        return
+    }
+    $initializer = Join-Path $script:AppRoot "scripts\initialize-backup-encryption.ps1"
+    if (-not (Test-Path -LiteralPath $initializer -PathType Leaf)) { throw "Backup encryption initializer is missing." }
+    $recoveryFile = (Read-Host "Full recovery-file path on an offline USB drive").Trim().Trim('"')
+    if (-not $recoveryFile) { Write-Host "Cancelled. No key was created."; return }
+    & (Get-WindowsPowerShellPath) -NoLogo -NoProfile -ExecutionPolicy Bypass -File $initializer -RecoveryFile $recoveryFile
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $keyFile -PathType Leaf)) {
+        throw "Backup encryption key initialization failed. Existing keys and recovery files were not replaced."
+    }
+    Write-Log "Backup encryption key initialized. Recovery file path was not logged."
+}
 function Start-AdmrailControlCenter {
     $launcher = Join-Path $script:AppRoot "Admrail-Control-Center.cmd"
     if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) {
@@ -447,6 +463,9 @@ function Show-NewClientMenu {
         Write-Host "3) Initialize a new client (creates a NEW database; asks for your PostgreSQL password)"
         Write-Host "4) Configure private LAN access (optional)"
         Write-Host "5) Open LAN Control Center"
+        Write-Host "6) Configure encrypted backup location"
+        Write-Host "7) Initialize backup encryption key (first time only; requires offline recovery USB)"
+        Write-Host "8) Run final diagnostics"
         Write-Host "0) Back"
         $choice = Read-Host "Your choice"
         try {
@@ -460,6 +479,9 @@ function Show-NewClientMenu {
                     Start-Process -FilePath $lanSetup -WorkingDirectory $script:AppRoot
                 }
                 "5" { Start-AdmrailControlCenter }
+                "6" { Set-BackupLocation }
+                "7" { Initialize-BackupEncryption }
+                "8" { Show-Diagnostics }
                 "0" { return }
                 default { Write-Host "Invalid choice." -ForegroundColor Yellow }
             }
@@ -484,7 +506,8 @@ function Show-ExistingClientMenu {
         Write-Host "6) Database and PostgreSQL 16 role management"
         Write-Host "7) Verify embedded Python and bundled libraries"
         Write-Host "8) Configure encrypted backup location"
-        Write-Host "9) View toolkit/application logs"
+        Write-Host "9) Initialize backup encryption key (only if missing)"
+        Write-Host "10) View toolkit/application logs"
         Write-Host "0) Back"
         $choice = Read-Host "Your choice"
         try {
@@ -502,7 +525,8 @@ function Show-ExistingClientMenu {
                 "6" { Invoke-DatabaseManager }
                 "7" { Test-EmbeddedPythonRuntime }
                 "8" { Set-BackupLocation }
-                "9" { Show-Logs }
+                "9" { Initialize-BackupEncryption }
+                "10" { Show-Logs }
                 "0" { return }
                 default { Write-Host "Invalid choice." -ForegroundColor Yellow }
             }
