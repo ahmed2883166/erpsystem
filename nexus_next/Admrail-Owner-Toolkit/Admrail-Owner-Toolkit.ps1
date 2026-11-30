@@ -99,6 +99,15 @@ function Get-PostgresTools {
             if ((Test-Path -LiteralPath $path -PathType Leaf) -and -not $found.ContainsKey($name)) { $found[$name] = $path }
         }
     }
+    foreach ($name in @("psql.exe","pg_dump.exe","pg_restore.exe")) {
+        if (-not $found.ContainsKey($name)) {
+            $command = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($command -and $command.Source) {
+                $versionText = & $command.Source --version 2>&1
+                if ($LASTEXITCODE -eq 0 -and $versionText -match '\b16\.') { $found[$name] = $command.Source }
+            }
+        }
+    }
     return $found
 }
 function Read-AppConfig {
@@ -147,6 +156,11 @@ function Get-DatabaseConnectionStatus {
         $json = ((($output | Out-String).Trim()) | ConvertFrom-Json)
         $result.Status = "CONNECTED"
         $result.ServerVersion = [string]$json.server_version
+        if ($result.ServerVersion -notmatch '^16\.') {
+            $result.Status = "FAILED"
+            $result.Error = "PostgreSQL 16 is required; the connected server reports version $($result.ServerVersion)."
+            return [pscustomobject]$result
+        }
         $result.DatabaseSize = [string]$json.database_size
         $result.DataDirectory = "Not exposed to application role (requires PostgreSQL administrator)"
         $result.PublicTables = [string]$json.public_tables
@@ -192,6 +206,19 @@ function Show-Diagnostics {
     $pg = Get-PostgresTools
     $service = Get-Service -Name "postgresql-x64-16" -ErrorAction SilentlyContinue
     $dbStatus = Get-DatabaseConnectionStatus
+    $migrationStatus = "NOT CHECKED"
+    $migrationDetail = ""
+    if ($dbStatus.Status -eq "CONNECTED" -and $python) {
+        Push-Location (Join-Path $script:AppRoot "backend")
+        try {
+            $migrationOutput = @(& $python manage.py migrate --check --noinput 2>&1)
+            if ($LASTEXITCODE -eq 0) { $migrationStatus = "UP TO DATE" }
+            else {
+                $migrationStatus = "PENDING OR ERROR"
+                $migrationDetail = (($migrationOutput | Out-String).Trim())
+            }
+        } finally { Pop-Location }
+    }
     $envFile = Join-Path $script:AppRoot "backend\.env"
     $lines = @(
         "Admrail Owner Toolkit diagnostics",
@@ -214,6 +241,8 @@ function Show-Diagnostics {
         "PostgreSQL data directory: $($dbStatus.DataDirectory)",
         "Visible public tables: $($dbStatus.PublicTables)",
         "Django migration table exists: $($dbStatus.HasDjangoMigrations)",
+        "Django migration status: $migrationStatus",
+        "Django migration detail: $migrationDetail",
         "Database connection detail: $($dbStatus.Error)",
         "Recent toolkit log:",
         ((Get-Content -LiteralPath $LogFile -Tail 15 -ErrorAction SilentlyContinue) -join " | ")
@@ -360,8 +389,9 @@ function Test-PostgreSQL16 {
     if (-not (Test-Path -LiteralPath (Join-Path $bin "psql.exe") -PathType Leaf)) {
         $command = Get-Command "psql.exe" -ErrorAction SilentlyContinue
         if (-not $command) { throw "PostgreSQL 16 Command Line Tools (psql.exe) were not found. Add PostgreSQL 16\bin to PATH or repair its installation." }
+        $versionText = & $command.Source --version 2>&1
+        if ($LASTEXITCODE -ne 0 -or $versionText -notmatch '\b16\.') { throw "The detected psql.exe is not PostgreSQL 16. The toolkit requires PostgreSQL 16 client tools." }
         $bin = Split-Path -Parent $command.Source
-        if ($bin -notmatch '\\16\\bin$') { throw "The detected psql.exe is not from PostgreSQL 16. The toolkit requires PostgreSQL 16 client tools." }
     }
     foreach ($tool in @("psql.exe","pg_dump.exe","pg_restore.exe","createdb.exe")) {
         if (-not (Test-Path -LiteralPath (Join-Path $bin $tool) -PathType Leaf)) {
