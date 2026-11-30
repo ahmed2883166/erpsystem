@@ -1242,6 +1242,32 @@ class InventoryApiTests(APITestCase):
         self.assertFalse(StockBalance.objects.filter(product=self.product, warehouse=warehouse).exists())
 
 
+    def test_stock_movement_posting_is_rejected_in_a_closed_branch_fiscal_period(self):
+        self.product = Product.objects.create(
+            company=self.company, unit=self.unit, code="CLOSED-BRANCH-PERIOD-INV",
+            name_ar="مخزون فترة فرع مغلقة",
+        )
+        warehouse = self._warehouse("CLOSED-BRANCH-PERIOD-WH")
+        FiscalPeriod.objects.create(
+            fiscal_year=self.fiscal_year, branch=self.branch, name="November",
+            start_date=date(2026, 11, 1), end_date=date(2026, 11, 30),
+            status=FiscalPeriod.Status.CLOSED,
+        )
+        movement = self._movement(
+            "CLOSED-BRANCH-PERIOD-MOVE", "receipt",
+            destination=warehouse, quantity="2", cost="5",
+        )
+        self.assertEqual(movement.status_code, 201, movement.data)
+        posted = self.client.post(
+            f"/api/inventory/movements/{movement.data['id']}/post/", {}, format="json",
+        )
+        self.assertEqual(posted.status_code, 400, posted.data)
+        self.assertEqual(
+            StockMovement.objects.get(pk=movement.data["id"]).status,
+            StockMovement.Status.DRAFT,
+        )
+        self.assertFalse(StockBalance.objects.filter(product=self.product, warehouse=warehouse).exists())
+
     def test_branch_scoped_transfer_allows_sender_dispatch_and_receiver_partial_receipt(self):
         self.product = Product.objects.create(
             company=self.company, unit=self.unit, code="BRANCH-TRF-API",
