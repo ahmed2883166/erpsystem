@@ -405,7 +405,7 @@ function Test-EmbeddedPythonRuntime {
     if (-not (Test-Path -LiteralPath $runtime -PathType Leaf)) {
         throw "The embedded Python runtime is missing. Use the complete AdmRail portable package; do not install Python on the client PC as a workaround."
     }
-    & $runtime -c "import sys, django, psycopg, importlib.metadata as m; print('Python ' + sys.version.split()[0] + ' | Django ' + django.get_version() + ' | psycopg ' + psycopg.__version__ + ' | Waitress ' + m.version('waitress'))"
+    & $runtime -c "import sys, django, psycopg, psycopg_pool, cryptography, cffi, django_filters, rest_framework, corsheaders, environ, openpyxl, pyotp, qrcode, psutil, waitress, whitenoise, sqlparse, pygments, et_xmlfile, packaging, pluggy, iniconfig, pytest, pytest_django, typing_extensions, importlib.metadata as m; print('Python ' + sys.version.split()[0] + ' | Django ' + django.get_version() + ' | psycopg ' + psycopg.__version__ + ' | Waitress ' + m.version('waitress') + ' | bundled dependencies OK')"
     if ($LASTEXITCODE -ne 0) { throw "Embedded Python or one or more bundled backend libraries failed to import." }
     if (-not (Test-Path -LiteralPath (Join-Path $script:AppRoot "frontend\dist\index.html") -PathType Leaf)) {
         throw "The prebuilt React frontend is missing. Rebuild and distribute the complete AdmRail package."
