@@ -229,9 +229,9 @@ try {
         Write-Host "3) Restore backup to a NEW database"
         Write-Host "4) Apply Django migrations (backup + explicit confirmation)"
         Write-Host "5) View toolkit/application logs"
-        Write-Host "6) إدارة قواعد البيانات ومستخدمي PostgreSQL (مالك البرنامج فقط)"
+        Write-Host "6) Database and PostgreSQL role management (Owner only)"
         Write-Host "0) Exit"
-        $choice = Read-Host "اختيارك"
+        $choice = Read-Host "Your choice"
         try {
             switch ($choice) {
                 "1" { Show-Diagnostics }
@@ -241,7 +241,7 @@ try {
                 "5" { Show-Logs }
                 "6" { Invoke-DatabaseManager }
                 "0" { $script:ExitRequested = $true }
-                default { Write-Host "اختيار غير صحيح." -ForegroundColor Yellow }
+                default { Write-Host "Invalid choice." -ForegroundColor Yellow }
             }
         } catch {
             Write-Host ("ERROR: " + $_.Exception.Message) -ForegroundColor Red
