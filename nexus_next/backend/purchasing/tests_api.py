@@ -5333,7 +5333,7 @@ class SupplierRefundConcurrencyTests(TransactionTestCase):
         )
         self.assertEqual(
             TreasuryTransaction.objects.filter(
-                document_number__startswith="AUTO-PUR-REFUND-",
+                document_number__startswith="AUTO-PUR-REF-",
                 status=TreasuryTransaction.Status.POSTED,
             ).count(),
             1,
