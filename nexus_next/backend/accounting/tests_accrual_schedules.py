@@ -6,7 +6,8 @@ from django.core.management import call_command
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
-from accounting.models import AccrualSchedule, ChartOfAccount, JournalEntry
+from accounting.models import AccrualSchedule, ChartOfAccount, JournalEntry, JournalLine
+from accounting.services import post_journal
 from companies.models import Branch, Company, CompanyMembership, Currency, FiscalPeriod, FiscalYear
 
 
@@ -36,12 +37,30 @@ class AccrualScheduleApiTests(APITestCase):
         self.deferred = self.account("2200", "إيرادات مقدمة", "liability")
         self.receivable = self.account("1300", "إيرادات مستحقة", "asset")
         self.payable = self.account("2300", "مصروفات مستحقة", "liability")
+        self.bank = self.account("1100", "البنك", "asset")
 
     def account(self, code, name, nature):
         return ChartOfAccount.objects.create(
             company=self.company, code=code, name_ar=name, nature=nature,
             is_group=False, allow_posting=True,
         )
+
+
+    def posted_source_journal(self, number, debit_account, credit_account):
+        entry = JournalEntry.objects.create(
+            company=self.company, branch=self.branch, fiscal_year=self.year,
+            entry_number=number, entry_date="2026-01-01",
+            description="قيد مصدر لاختبار التسوية", created_by=self.user,
+        )
+        JournalLine.objects.create(
+            entry=entry, account=debit_account, debit=Decimal("100.00"), credit=0,
+            description="مدين",
+        )
+        JournalLine.objects.create(
+            entry=entry, account=credit_account, debit=0, credit=Decimal("100.00"),
+            description="دائن",
+        )
+        return post_journal(entry.pk, actor=self.user)
 
     def payload(self, kind="prepaid_expense", debit=None, credit=None):
         pairs = {
@@ -113,6 +132,22 @@ class AccrualScheduleApiTests(APITestCase):
         self.assertEqual(
             JournalEntry.objects.filter(accrual_installment__schedule=schedule).count(), 3,
         )
+
+
+    def test_source_journal_must_support_the_selected_balance_sheet_account(self):
+        source = self.posted_source_journal("SRC-VALID", self.prepaid, self.bank)
+        payload = self.payload()
+        payload["source_journal"] = source.pk
+        result = self.client.post("/api/accounting/accrual-schedules/", payload, format="json")
+        self.assertEqual(result.status_code, 201, result.data)
+
+    def test_unrelated_source_journal_is_rejected(self):
+        source = self.posted_source_journal("SRC-INVALID", self.bank, self.revenue)
+        payload = self.payload()
+        payload["source_journal"] = source.pk
+        result = self.client.post("/api/accounting/accrual-schedules/", payload, format="json")
+        self.assertEqual(result.status_code, 400, result.data)
+        self.assertFalse(AccrualSchedule.objects.exists())
 
     def test_wrong_account_nature_is_rejected_without_creating_schedule(self):
         response = self.client.post(
