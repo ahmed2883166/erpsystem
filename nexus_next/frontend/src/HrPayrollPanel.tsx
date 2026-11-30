@@ -109,8 +109,8 @@ const submitEmployee = async (event:FormEvent) => {
     event.preventDefault(); if(!companyId) return;
     setBusy(true);setError("");setNotice("");
     try {
-      await hrApi.createEmployee({...employeeDraft,company:companyId,branch:Number(employeeDraft.branch),currency:Number(baseCurrencyId||employeeDraft.currency)});
-      setEmployeeDraft(old=>({...old,code:"",full_name_ar:"",basic_salary:"0"}));
+      await hrApi.createEmployee({...employeeDraft,pension_date:employeeDraft.pension_date||null,company:companyId,branch:Number(employeeDraft.branch),currency:Number(baseCurrencyId||employeeDraft.currency)});
+      setEmployeeDraft(old=>({...old,code:"",full_name_ar:"",national_id:"",insurance_number:"",is_insured:false,insurance_wage:"0",employment_status:"permanent",pension_date:"",basic_salary:"0"}));
       setNotice("تم حفظ ملف الموظف."); await load();
     } catch(reason) { setError(reason instanceof Error?reason.message:"تعذر حفظ الموظف."); }
     finally { setBusy(false); }
@@ -487,7 +487,7 @@ const exportEmployeePayReport = () => {
       </form>
       <label style={{maxWidth:360,marginTop:14}}>الخزينة أو البنك لصرف السلفة<select value={loanDisbursementAccount} onChange={e=>setLoanDisbursementAccount(e.target.value)}><option value="">اختر حساب الخزينة</option>{treasuryAccounts.map(account=><option key={account.id} value={account.id}>{account.code} — {account.name_ar} ({account.currency_code})</option>)}</select></label>
       <div className="data-table-wrap"><table><thead><tr><th>رقم السلفة</th><th>الموظف</th><th>الأصل</th><th>الرصيد</th><th>قيمة القسط</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>{loans.map(x=><tr key={x.id}><td>{x.reference}</td><td>{x.employee_name}</td><td>{money(x.principal)}</td><td>{money(x.outstanding_balance)}</td><td>{money(x.installment_amount)}</td><td>{{draft:"مسودة",pending:"بانتظار الاعتماد",active:"سارية",settled:"مسددة",suspended:"موقوفة"}[x.status] || x.status}</td><td>{(x.status==="draft"||x.status==="pending") ? <button type="button" className="subtle-button" disabled={busy||(x.status==="draft"&&!loanDisbursementAccount)} onClick={()=>void disburseLoan(x.id)}>{x.status==="pending"?"إعادة محاولة الصرف":"صرف السلفة"}</button> : x.disbursement_transaction ? "تم الصرف" : "—"}</td></tr>)}</tbody></table>{!loans.length&&<div className="table-empty">لا توجد سلف مسجلة.</div>}</div>
-    </>}}
+    </>}
     {tab==="rules"&&<>
       <div className="asset-report-note">{country === "SA" ? "النظام السعودي: لا توجد ضريبة دخل على راتب الموظف. تُستخدم هذه الشاشة لإعداد اشتراكات التأمينات الاجتماعية GOSI فقط. لا تعتمد نسبًا موحدة قبل تحديد فئة اشتراك كل موظف." : "النظام المصري: تُسجل شرائح ضريبة المرتبات السنوية والتأمينات الاجتماعية كلٌ حسب تاريخ سريانه. أدخل القيم المعتمدة من المستندات الرسمية؛ لا يستخدم المحرك قواعد ضريبية ناقصة."}</div>
       <form className="journal-form" onSubmit={submitRuleSet}>
