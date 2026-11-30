@@ -132,11 +132,6 @@ class AccrualScheduleView(APIView):
         )
         if not schedule.description:
             raise ValidationError({"description": "وصف التسوية مطلوب."})
-        try:
-            schedule.full_clean()
-        except DjangoValidationError as exc:
-            raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else exc.messages) from exc
-
         fiscal_years = list(FiscalYear.objects.filter(
             company_id=company_id, start_date__lte=end, end_date__gte=start,
         ).order_by("start_date"))
@@ -154,6 +149,57 @@ class AccrualScheduleView(APIView):
             raise ValidationError("المبلغ أقل من الحد النقدي للعملة الأساسية.")
         schedule.total_amount = rounded_total
         with transaction.atomic():
+            # Serialize reservations against the same posted source journal. Without
+            # this lock, two concurrent schedules could each consume the full balance.
+            if schedule.source_journal_id:
+                schedule.source_journal = JournalEntry.objects.select_for_update().get(
+                    pk=schedule.source_journal_id,
+                    company_id=company_id,
+                    branch_id=branch_id,
+                    status=JournalEntry.Status.POSTED,
+                )
+            try:
+                schedule.full_clean()
+            except DjangoValidationError as exc:
+                raise ValidationError(
+                    exc.message_dict if hasattr(exc, "message_dict") else exc.messages
+                ) from exc
+            if schedule.source_journal_id:
+                source_is_credit_account = kind in (
+                    AccrualSchedule.Kind.PREPAID_EXPENSE,
+                    AccrualSchedule.Kind.ACCRUED_EXPENSE,
+                )
+                source_account = schedule.credit_account if source_is_credit_account else schedule.debit_account
+                source_lines = schedule.source_journal.lines.filter(account_id=source_account.pk)
+                if source_is_credit_account:
+                    source_balance = sum(
+                        (line.credit - line.debit for line in source_lines), Decimal("0")
+                    )
+                else:
+                    source_balance = sum(
+                        (line.debit - line.credit for line in source_lines), Decimal("0")
+                    )
+                account_field = "credit_account_id" if source_is_credit_account else "debit_account_id"
+                reserved = sum(
+                    AccrualSchedule.objects.filter(
+                        source_journal_id=schedule.source_journal_id,
+                        kind=kind,
+                        status__in=(
+                            AccrualSchedule.Status.DRAFT,
+                            AccrualSchedule.Status.APPROVED,
+                            AccrualSchedule.Status.COMPLETED,
+                        ),
+                        **{account_field: source_account.pk},
+                    ).values_list("total_amount", flat=True),
+                    Decimal("0"),
+                )
+                if reserved + rounded_total > source_balance:
+                    raise ValidationError({
+                        "source_journal": (
+                            "الرصيد المتاح في القيد المرجعي لا يكفي بعد احتساب التسويات "
+                            "الأخرى المرتبطة به؛ لا يمكن حجز نفس الرصيد أكثر من مرة."
+                        )
+                    })
             schedule.save()
             AuditEvent.objects.create(
                 actor=request.user,
