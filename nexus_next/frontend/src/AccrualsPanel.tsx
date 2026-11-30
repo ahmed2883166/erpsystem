@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { accrualApi, api, type Account, type AccrualKind, type AccrualSchedule, type Branch, type CostCenter, type FiscalYear } from "./api";
+import { accrualApi, api, type Account, type AccrualKind, type AccrualSchedule, type Branch, type CostCenter, type FiscalYear, type Journal } from "./api";
 
 const kindLabels: Record<AccrualKind,string> = {
   prepaid_expense: "مصروفات مقدمة",
@@ -25,6 +25,8 @@ export default function AccrualsPanel({companyId}:{companyId:number|null}) {
   const [branches,setBranches] = useState<Branch[]>([]);
   const [years,setYears] = useState<FiscalYear[]>([]);
   const [centers,setCenters] = useState<CostCenter[]>([]);
+  const [journals,setJournals] = useState<Journal[]>([]);
+  const [sourceJournal,setSourceJournal] = useState("");
   const [kind,setKind] = useState<AccrualKind>("prepaid_expense");
   const [description,setDescription] = useState("");
   const [startDate,setStartDate] = useState(today());
@@ -41,12 +43,13 @@ export default function AccrualsPanel({companyId}:{companyId:number|null}) {
 
   const load = async () => {
     if (!companyId) { setItems([]); return; }
-    const [s,a,b,y,c] = await Promise.all([
+    const [s,a,b,y,c,sixth] = await Promise.all([
       accrualApi.list(companyId), api.accounts(companyId), api.branches(companyId),
-      api.fiscalYears(companyId), api.allCostCenters(companyId),
+      api.fiscalYears(companyId), api.allCostCenters(companyId), api.journals(companyId,1,""),
     ]);
     setItems(s); setAccounts(a.filter(x=>x.is_active && !x.is_group && x.allow_posting));
     setBranches(b); setYears(y.filter(x=>x.status==="open")); setCenters(c.filter(x=>x.is_active));
+    setJournals(sixth.results.filter(x=>x.status==="posted"));
     setBranch(old=>old || String(b[0]?.id || ""));
     setYear(old=>old || String(y.find(x=>x.status==="open")?.id || ""));
   };
@@ -63,6 +66,7 @@ export default function AccrualsPanel({companyId}:{companyId:number|null}) {
         description:description.trim(), start_date:startDate, end_date:endDate,
         total_amount:amount, debit_account:Number(debit), credit_account:Number(credit),
         cost_center:costCenter?Number(costCenter):null,
+        source_journal:sourceJournal?Number(sourceJournal):null,
       });
       setDescription(""); setAmount(""); setNotice("تم إنشاء جدول التسوية كمسودة. لن يُنشأ أي قيد قبل الاعتماد والترحيل.");
       await load();
@@ -99,6 +103,7 @@ export default function AccrualsPanel({companyId}:{companyId:number|null}) {
       <label>الحساب المدين<select required value={debit} onChange={e=>setDebit(e.target.value)}><option value="">اختر حسابًا تفصيليًا</option>{eligible(natureRules[kind].debit).map(a=><option key={a.id} value={a.id}>{a.code} - {a.name_ar}</option>)}</select></label>
       <label>الحساب الدائن<select required value={credit} onChange={e=>setCredit(e.target.value)}><option value="">اختر حسابًا تفصيليًا</option>{eligible(natureRules[kind].credit).map(a=><option key={a.id} value={a.id}>{a.code} - {a.name_ar}</option>)}</select></label>
       <label>مركز التكلفة (اختياري)<select value={costCenter} onChange={e=>setCostCenter(e.target.value)}><option value="">بدون مركز تكلفة</option>{centers.map(c=><option key={c.id} value={c.id}>{c.code} - {c.name_ar}</option>)}</select></label>
+      <label>القيد الأصلي (اختياري)<select value={sourceJournal} onChange={e=>setSourceJournal(e.target.value)}><option value="">بدون ربط بقيد أصلي</option>{journals.filter(j=>j.branch===Number(branch)).map(j=><option key={j.id} value={j.id}>{j.entry_number} - {j.entry_date} - {j.description}</option>)}</select></label>
       <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy || !branch || !year || !debit || !credit}>{busy?"جارٍ الحفظ…":"إنشاء جدول التسوية"}</button></div>
     </form>
     {error && <div className="error-banner">{error}</div>}{notice && <div className="success-banner">{notice}</div>}
