@@ -1,0 +1,89 @@
+from datetime import date
+from decimal import Decimal
+
+from django.core.exceptions import ValidationError
+from django.test import TestCase, override_settings
+
+from companies.models import Branch, Company, Currency
+from hr.models import Employee, EmployeeContract, EmployeeEmploymentEvent, EmployeeFamilyMember
+from hr.serializers import EmployeeContractSerializer, EmployeeFamilyMemberSerializer
+
+
+@override_settings(
+    FIELD_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    FIELD_HASH_KEY="admrail-test-family-hash-key",
+)
+class EmployeeProfileHistoryTests(TestCase):
+    def setUp(self):
+        self.currency = Currency.objects.create(code="EGP", name_ar="جنيه مصري")
+        self.company = Company.objects.create(
+            code="HR-PROFILE-HISTORY", name_ar="شركة ملف الموظف",
+            country="EG", activity="commercial", base_currency=self.currency,
+        )
+        self.branch = Branch.objects.create(
+            company=self.company, code="MAIN", name_ar="الرئيسي", is_head_office=True,
+        )
+        self.employee = Employee.objects.create(
+            company=self.company, code="EMP-001", full_name_ar="موظف اختبار",
+            branch=self.branch, hire_date=date(2024, 1, 1),
+            basic_salary=Decimal("12000"), currency=self.currency,
+        )
+
+    def test_family_member_is_encrypted_and_hashed(self):
+        member = EmployeeFamilyMember.objects.create(
+            employee=self.employee, full_name="فرد أسرة", relation="son",
+            national_id="29901011234567", birth_date=date(2015, 2, 3), is_dependent=True,
+        )
+        self.assertTrue(member.national_id.startswith("enc:v1:"))
+        self.assertEqual(len(member.national_id_hash), 64)
+        self.assertNotIn("29901011234567", member.national_id)
+
+    def test_family_member_rejects_future_birth_date(self):
+        member = EmployeeFamilyMember(
+            employee=self.employee, full_name="فرد أسرة", relation="daughter",
+            birth_date=date(2099, 1, 1),
+        )
+        with self.assertRaises(ValidationError):
+            member.clean()
+
+    def test_family_member_serializer_validates_egyptian_identity_number(self):
+        serializer = EmployeeFamilyMemberSerializer(data={
+            "employee": self.employee.pk, "full_name": "فرد أسرة",
+            "relation": "spouse", "national_id": "1234",
+        })
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("national_id", serializer.errors)
+
+    def test_contract_snapshot_must_use_employee_currency(self):
+        sar = Currency.objects.create(code="SAR", name_ar="ريال سعودي")
+        serializer = EmployeeContractSerializer(data={
+            "employee": self.employee.pk, "reference": "CON-001",
+            "contract_type": "fixed", "start_date": "2026-01-01",
+            "end_date": "2025-12-31", "basic_salary_snapshot": "12000",
+            "currency": sar.pk, "status": "draft",
+        })
+        self.assertFalse(serializer.is_valid())
+        self.assertTrue("currency" in serializer.errors or "end_date" in serializer.errors)
+
+    def test_contract_with_valid_snapshot_is_saved(self):
+        serializer = EmployeeContractSerializer(data={
+            "employee": self.employee.pk, "reference": "CON-002",
+            "contract_type": "fixed", "start_date": "2026-01-01",
+            "end_date": "2026-12-31", "basic_salary_snapshot": "12000",
+            "currency": self.currency.pk, "status": "draft",
+        })
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        contract = serializer.save()
+        self.assertEqual(contract.employee_id, self.employee.pk)
+        self.assertEqual(contract.basic_salary_snapshot, Decimal("12000"))
+
+    def test_employment_event_cannot_be_edited_or_deleted(self):
+        event = EmployeeEmploymentEvent.objects.create(
+            employee=self.employee, event_type="hired", effective_date=date(2024, 1, 1),
+            reason="بداية الخدمة",
+        )
+        event.reason = "تعديل غير مسموح"
+        with self.assertRaises(ValidationError):
+            event.save()
+        with self.assertRaises(ValidationError):
+            event.delete()
