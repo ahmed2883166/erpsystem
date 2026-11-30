@@ -128,9 +128,9 @@ try {
 
     $python = Join-Path $Backend ".venv\Scripts\python.exe"
     if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { $python = Join-Path $AppRoot "runtime\python.exe" }
-    if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw "Python 3.12 is missing. Run Owner Toolkit option 7 first." }
+    if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw "Python 3.12 is missing. Run Owner Toolkit option 6, then choose Python setup." }
     $pythonVersion = (& $python -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')").Trim()
-    if ($LASTEXITCODE -ne 0 -or $pythonVersion -ne "3.12") { throw "Python 3.12 is required. Run Owner Toolkit option 7 first." }
+    if ($LASTEXITCODE -ne 0 -or $pythonVersion -ne "3.12") { throw "Python 3.12 is required. Run Owner Toolkit option 6, then choose Python setup." }
 
     $config = Read-AppConfig
     Save-EnvSnapshot
