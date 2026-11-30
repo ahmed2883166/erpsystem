@@ -390,7 +390,9 @@ function Set-BackupLocation {
     Push-Location $backend
     try {
         $verified = @(& $python manage.py get_backup_configuration 2>&1)
-        if ($LASTEXITCODE -ne 0 -or (($verified | Select-Object -Last 1).ToString().Trim() -ne $backupPath)) {
+        $verifyExitCode = $LASTEXITCODE
+        $verifiedPath = [string]($verified | Select-Object -Last 1)
+        if ($verifyExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($verifiedPath) -or $verifiedPath.Trim() -ne $backupPath) {
             throw "Backup destination was saved but could not be verified. Review the toolkit log before creating a backup."
         }
     } finally { Pop-Location }
