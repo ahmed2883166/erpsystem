@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 
 from companies.models import Branch, Company, Currency
-from hr.models import Employee, EmployeeContract, EmployeeEmploymentEvent, EmployeeFamilyMember
+from hr.models import Employee, EmployeeEmploymentEvent, EmployeeFamilyMember
 from hr.serializers import EmployeeContractSerializer, EmployeeFamilyMemberSerializer
 
 
