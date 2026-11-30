@@ -445,6 +445,8 @@ function Show-NewClientMenu {
         Write-Host "1) Check embedded Python and bundled libraries"
         Write-Host "2) Check PostgreSQL 16 service and tools (read-only)"
         Write-Host "3) Initialize a new client (creates a NEW database; asks for your PostgreSQL password)"
+        Write-Host "4) Configure private LAN access (optional)"
+        Write-Host "5) Open LAN Control Center"
         Write-Host "0) Back"
         $choice = Read-Host "Your choice"
         try {
@@ -452,6 +454,12 @@ function Show-NewClientMenu {
                 "1" { Test-EmbeddedPythonRuntime }
                 "2" { Test-PostgreSQL16 }
                 "3" { Invoke-NewClientSetup }
+                "4" {
+                    $lanSetup = Join-Path $script:AppRoot "Configure-Admrail-LAN.cmd"
+                    if (-not (Test-Path -LiteralPath $lanSetup -PathType Leaf)) { throw "LAN configuration launcher is missing." }
+                    Start-Process -FilePath $lanSetup -WorkingDirectory $script:AppRoot
+                }
+                "5" { Start-AdmrailControlCenter }
                 "0" { return }
                 default { Write-Host "Invalid choice." -ForegroundColor Yellow }
             }
