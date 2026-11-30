@@ -158,7 +158,7 @@ def main():
         "stages": [],
     }
 
-    for count in (10, 20, 30, 50):
+    for count in (10, 20, 30, 50, 100):
         barrier = threading.Barrier(count)
         samples, errors = [], []
         lock = threading.Lock()
@@ -242,7 +242,7 @@ def main():
     output = Path("concurrent-load-test.json")
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"LOAD_TEST_RESULT={output.resolve()}", flush=True)
-    if report.get("failed") or len(report["stages"]) != 4:
+    if report.get("failed") or len(report["stages"]) != 5:
         raise SystemExit("Concurrent load test failed; see the JSON artifact.")
 
 
