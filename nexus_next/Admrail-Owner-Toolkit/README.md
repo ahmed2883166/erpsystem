@@ -53,3 +53,16 @@ The database manager provides the following operations:
 ## Downloading the complete source
 
 The complete repository branch ZIP includes the application source, scripts, toolkit, and documentation. It does not include local secrets or database contents that are excluded from version control.
+
+
+## Automatic accrual posting
+
+Approved periodic accrual schedules can be processed automatically on Windows:
+
+- Owner Toolkit option 9 under New Client, or option 11 under Existing Client, registers the daily Windows task.
+- The task runs at 10:15 PM as SYSTEM and calls `manage.py post_due_accruals`.
+- Only installments belonging to approved schedules, whose recognition period has ended, and which have not already been posted are eligible.
+- Each installment is posted through the same accounting posting service used by the manual screen. Closed fiscal years/periods and inactive branches are not bypassed.
+- Results are appended to `backend\logs\due-accrual-posting.log`.
+- The task can be installed again to update its definition. It does not create, delete, or alter schedules or journal entries during installation.
+- Use the Windows Task Scheduler to inspect, disable, or remove the task. Do not run the manual and scheduled posting paths against different databases or environments.
