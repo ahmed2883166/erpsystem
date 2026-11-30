@@ -81,7 +81,75 @@ function Configure-EnvironmentFile {
     if (Test-Path -LiteralPath $envFile -PathType Leaf) {
         $values = @{}
         foreach ($line in Get-Content -LiteralPath $envFile) {
-            if ($line -match '^\s*([A-Z0-9_]+)\s*=\s*(.*) Join-Path $ToolkitRoot ".owner-auth.json" }
+            if ($line -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$') {
+                $value = $Matches[2].Trim().Trim('"').Trim("'")
+                $values[$Matches[1]] = $value
+            }
+        }
+        $required = @("DJANGO_SECRET_KEY","MFA_ENCRYPTION_KEY","FIELD_ENCRYPTION_KEY","FIELD_HASH_KEY","POSTGRES_DB","POSTGRES_USER","POSTGRES_PASSWORD")
+        $missing = @($required | Where-Object { -not $values[$_] -or $values[$_] -match '^replace-' })
+        if ($missing.Count -gt 0) {
+            throw "backend\.env exists but is incomplete ($($missing -join ', ')). It was not overwritten because existing encryption keys may protect stored data."
+        }
+        Write-Host "Existing backend\.env is valid. The file was not changed." -ForegroundColor Green
+        Write-Host "Database: $($values.POSTGRES_DB)"
+        Write-Host "Application role: $($values.POSTGRES_USER)"
+        Write-Host "Password and encryption keys are hidden."
+        Write-Log "Existing backend .env validated without modification."
+        return
+    }
+    $example = Join-Path $backend ".env.example"
+    if (-not (Test-Path -LiteralPath $example -PathType Leaf)) { throw "backend\.env.example was not found." }
+    $python = Get-AppPython
+    $dbName = (Read-Host "PostgreSQL database name (for example admrail_db)").Trim()
+    if ($dbName -notmatch '^[A-Za-z][A-Za-z0-9_]{2,62}$') { throw "Database name is invalid." }
+    $dbUser = (Read-Host "PostgreSQL application role name (for example admrail_app)").Trim()
+    if ($dbUser -notmatch '^[A-Za-z][A-Za-z0-9_]{2,62}$') { throw "Application role name is invalid." }
+    $dbHost = (Read-Host "PostgreSQL host [127.0.0.1]").Trim()
+    if (-not $dbHost) { $dbHost = "127.0.0.1" }
+    $dbPort = (Read-Host "PostgreSQL port [5432]").Trim()
+    if (-not $dbPort) { $dbPort = "5432" }
+    $parsedPort = 0
+    if (-not [int]::TryParse($dbPort,[ref]$parsedPort) -or $parsedPort -lt 1 -or $parsedPort -gt 65535) { throw "PostgreSQL port must be between 1 and 65535." }
+    $securePassword = Read-Host "PostgreSQL application role password" -AsSecureString
+    $dbPassword = Convert-SecureStringToPlainText $securePassword
+    if ([string]::IsNullOrWhiteSpace($dbPassword) -or $dbPassword -match '[\r\n]') { throw "A valid PostgreSQL application password is required." }
+    $keys = @(& $python -c "import secrets; print(secrets.token_urlsafe(64)); print(secrets.token_urlsafe(32)); print(secrets.token_urlsafe(32)); print(secrets.token_urlsafe(48))")
+    if ($LASTEXITCODE -ne 0 -or $keys.Count -ne 4) { throw "Could not generate independent application security keys." }
+    $values = @{
+        "DJANGO_SECRET_KEY" = $keys[0]
+        "MFA_ENCRYPTION_KEY" = $keys[1]
+        "FIELD_ENCRYPTION_KEY" = $keys[2]
+        "FIELD_HASH_KEY" = $keys[3]
+        "POSTGRES_DB" = $dbName
+        "POSTGRES_USER" = $dbUser
+        "POSTGRES_PASSWORD" = $dbPassword
+        "POSTGRES_HOST" = $dbHost
+        "POSTGRES_PORT" = $dbPort
+    }
+    $content = Get-Content -LiteralPath $example -Raw
+    foreach ($key in $values.Keys) {
+        $pattern = "(?m)^" + [regex]::Escape($key) + "=.*$"
+        $replacementText = "$key=$($values[$key])"
+        $content = [regex]::Replace($content,$pattern,[System.Text.RegularExpressions.MatchEvaluator]{ param($match) $replacementText })
+    }
+    $temp = "$envFile.$([guid]::NewGuid().ToString('N')).tmp"
+    try {
+        [IO.File]::WriteAllText($temp,$content,(New-Object System.Text.UTF8Encoding($false)))
+        Move-Item -LiteralPath $temp -Destination $envFile -ErrorAction Stop
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+        & (Join-Path $env:SystemRoot "System32\icacls.exe") $envFile /inheritance:r /grant:r "$($identity):(R,W)" "SYSTEM:(R,W)" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Could not restrict backend\.env permissions." }
+    } finally {
+        if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
+        $dbPassword = $null
+        $securePassword = $null
+    }
+    Write-Host "backend\.env was created and protected." -ForegroundColor Green
+    Write-Host "No database was created, deleted, migrated, or modified by this option." -ForegroundColor Yellow
+    Write-Log "New backend .env created and protected. Database operations were not performed."
+}
+function Get-OwnerPinPath { Join-Path $ToolkitRoot ".owner-auth.json" }
 function Get-PinHash([string]$Pin, [byte[]]$Salt) {
     $derive = New-Object -TypeName Security.Cryptography.Rfc2898DeriveBytes -ArgumentList $Pin, $Salt, 220000
     try { return [Convert]::ToBase64String($derive.GetBytes(32)) } finally { $derive.Dispose() }
