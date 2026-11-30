@@ -138,9 +138,12 @@ try {
         if ($DatabaseOwner -ne "admrail_app") {
             throw "admrail_db exists but is not owned by admrail_app. No database changes were made; keep the checkpoint and contact support."
         }
-        $DatabaseTables = Invoke-Psql "admrail_db" "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';"
-        if ([int]$DatabaseTables -gt 0) {
-            throw "admrail_db is not empty while backend\.env is missing. Setup will not run migrations against an unknown database. Keep the database and checkpoint; contact support."
+        # Resume only into the empty database created by this interrupted setup.
+        # Check every non-system schema and relation, not just public base tables:
+        # an unknown schema, view, sequence, or materialized view must stop setup.
+        $DatabaseObjects = Invoke-Psql "admrail_db" "SELECT (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%') + (SELECT count(*) FROM pg_namespace WHERE nspname NOT IN ('pg_catalog','information_schema') AND nspname NOT LIKE 'pg_toast%' AND nspname <> 'public');"
+        if ([int]$DatabaseObjects -gt 0) {
+            throw "admrail_db contains database objects or custom schemas while backend\.env is missing. Setup will not run migrations against an unknown database. Keep the database and checkpoint; contact support."
         }
         Write-Host "The database created by the interrupted setup already exists and is empty; reusing it." -ForegroundColor Yellow
     } else {
