@@ -7,6 +7,10 @@ on:
     paths:
       - "nexus_next/Admrail-Owner-Toolkit/**"
       - "nexus_next/scripts/Admrail-Database-Manager.ps1"
+      - "nexus_next/scripts/backup-postgres.ps1"
+      - "nexus_next/scripts/restore-postgres-to-new-db.ps1"
+      - "nexus_next/scripts/initialize-backup-encryption.ps1"
+      - "nexus_next/scripts/Protect-Admrail-SecretFile.ps1"
       - ".github/workflows/owner-toolkit-windows-validation.yml"
   workflow_dispatch:
 
@@ -29,7 +33,10 @@ jobs:
             "nexus_next/Admrail-Owner-Toolkit/Invoke-Guided-Setup.ps1",
             "nexus_next/Admrail-Owner-Toolkit/Owner-Setup-Tasks.ps1",
             "nexus_next/scripts/Admrail-Database-Manager.ps1",
-            "nexus_next/scripts/backup-postgres.ps1"
+            "nexus_next/scripts/backup-postgres.ps1",
+            "nexus_next/scripts/restore-postgres-to-new-db.ps1",
+            "nexus_next/scripts/initialize-backup-encryption.ps1",
+            "nexus_next/scripts/Protect-Admrail-SecretFile.ps1"
           )
           foreach ($file in $files) {
             if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
@@ -60,7 +67,18 @@ jobs:
           if ($toolkit -notmatch 'Join-Path \$ToolkitRoot "Invoke-Guided-Setup.ps1"') {
             throw "Guided setup helper is not called from the owner menu."
           }
-          if ($toolkit -notmatch 'Write-Host "11\) Guided setup / repair') {
-            throw "Guided setup menu item is missing."
+          foreach ($number in 1..8) {
+            if ($toolkit -notmatch ("Write-Host \"" + $number + "\\) ")) {
+              throw "Owner menu option $number is missing."
+            }
           }
-          Write-Host "PASS: guided setup menu and dispatch are present."
+          if ($toolkit -match 'Write-Host "(9|10|11)\\)') {
+            throw "Owner menu must expose exactly eight main options."
+          }
+          if ($toolkit -notmatch '"2"\s*\{\s*\$guided') {
+            throw "Guided setup is not assigned to main menu option 2."
+          }
+          if ($toolkit -notmatch '"5"\s*\{\s*Invoke-DatabaseManager') {
+            throw "Database manager is not assigned to main menu option 5."
+          }
+          Write-Host "PASS: eight-option owner menu and guided setup dispatch are present."
