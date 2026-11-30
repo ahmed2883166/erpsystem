@@ -220,6 +220,15 @@ function Show-Diagnostics {
         } finally { Pop-Location }
     }
     $envFile = Join-Path $script:AppRoot "backend\.env"
+    $backupKeyPresent = Test-Path -LiteralPath (Join-Path $script:AppRoot "backend\.secrets\backup-key.dpapi") -PathType Leaf
+    $backupDestination = "NOT CONFIGURED"
+    if ($dbStatus.Status -eq "CONNECTED" -and $python) {
+        Push-Location (Join-Path $script:AppRoot "backend")
+        try {
+            $backupOutput = @(& $python manage.py get_backup_configuration 2>&1)
+            if ($LASTEXITCODE -eq 0) { $backupDestination = [string]($backupOutput | Select-Object -Last 1) }
+        } finally { Pop-Location }
+    }
     $lines = @(
         "Admrail Owner Toolkit diagnostics",
         "Date: $(Get-Date -Format o)",
@@ -243,6 +252,8 @@ function Show-Diagnostics {
         "Django migration table exists: $($dbStatus.HasDjangoMigrations)",
         "Django migration status: $migrationStatus",
         "Django migration detail: $migrationDetail",
+        "Backup encryption key present: $backupKeyPresent",
+        "Backup destination: $backupDestination",
         "Database connection detail: $($dbStatus.Error)",
         "Recent toolkit log:",
         ((Get-Content -LiteralPath $LogFile -Tail 15 -ErrorAction SilentlyContinue) -join " | ")
