@@ -130,6 +130,7 @@ export default function FiscalYearsPanel({ companyId, onStructureChanged }: Prop
   const checks = [
     { key: "no_drafts", label: "لا توجد قيود مسودة غير معتمدة", passed: review?.checks.no_drafts, detail: review ? `المسودات: ${review.draft_entries}` : "" },
     { key: "balanced_entries", label: "كل القيود المرحلة والمعكوسة متوازنة", passed: review?.checks.balanced_entries, detail: review ? `قيود غير متوازنة: ${review.unbalanced_entries}` : "" },
+    { key: "no_unposted_accruals", label: "لا توجد استحقاقات معتمدة غير مرحلة", passed: review?.checks.no_unposted_accruals, detail: review ? `استحقاقات معلّقة: ${review.unposted_accrual_installments}` : "" },
     { key: "closing_entry", label: "قيد الإقفال مرحّل داخل السنة", passed: review?.checks.closing_entry, detail: review?.closing_entry_required ? (review.closing_entry_exists ? `أرصدة حسابات الدخل غير المقفلة: ${review.unclosed_income_statement_accounts}` : "يلزم إنشاء وترحيل قيد إقفال") : "لا توجد أرصدة إيرادات أو مصروفات تتطلب قيد إقفال" },
     { key: "next_year_opening", label: "قيد افتتاح السنة التالية مرحّل", passed: review?.checks.next_year_opening, detail: review?.next_fiscal_year ? (review.opening_entry_required ? `فروق أرصدة الافتتاح: ${review.opening_balance_mismatches}` : (review.opening_balance_mismatches ? `فروق أرصدة الافتتاح: ${review.opening_balance_mismatches}` : "لا توجد أرصدة افتتاحية مطلوبة")) : "لا توجد سنة مالية تالية مسجلة بعد" },
   ];
