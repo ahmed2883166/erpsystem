@@ -1,0 +1,65 @@
+name: Owner Toolkit Windows validation
+
+on:
+  push:
+    branches:
+      - admrail-v2
+    paths:
+      - "nexus_next/Admrail-Owner-Toolkit/**"
+      - "nexus_next/scripts/Admrail-Database-Manager.ps1"
+      - ".github/workflows/owner-toolkit-windows-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  powershell-parse:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Parse Windows PowerShell scripts
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $files = @(
+            "nexus_next/Admrail-Owner-Toolkit/Admrail-Owner-Toolkit.ps1",
+            "nexus_next/Admrail-Owner-Toolkit/Owner-Setup-Tasks.ps1",
+            "nexus_next/scripts/Admrail-Database-Manager.ps1",
+            "nexus_next/scripts/backup-postgres.ps1"
+          )
+          foreach ($file in $files) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+              throw "Required toolkit script is missing: $file"
+            }
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path -LiteralPath $file).Path,
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              Write-Host "PowerShell parse errors in $file" -ForegroundColor Red
+              $errors | Format-List
+              throw "PowerShell syntax validation failed."
+            }
+            Write-Host "PASS: $file"
+          }
+
+      - name: Verify guided setup is wired into the owner menu
+        shell: powershell
+        run: |
+          $toolkit = Get-Content -LiteralPath "nexus_next/Admrail-Owner-Toolkit/Admrail-Owner-Toolkit.ps1" -Raw
+          if ($toolkit -notmatch "function Invoke-GuidedSetupRepair") {
+            throw "Guided setup function is missing."
+          }
+          if ($toolkit -notmatch '"11"\s*\{\s*Invoke-GuidedSetupRepair\s*\}') {
+            throw "Guided setup menu dispatch is missing."
+          }
+          if ($toolkit -notmatch 'Write-Host "11\) Guided setup / repair') {
+            throw "Guided setup menu item is missing."
+          }
+          Write-Host "PASS: guided setup menu and dispatch are present."
