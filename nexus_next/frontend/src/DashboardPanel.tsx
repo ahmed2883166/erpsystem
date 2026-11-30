@@ -158,7 +158,7 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
       <label>من تاريخ<input type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)}/></label>
       <label>إلى تاريخ<input type="date" value={to} min={from} max={today} onChange={e=>setTo(e.target.value)}/></label>
       <label>الفرع<select value={branchId} onChange={e=>setBranchId(e.target.value)}><option value="">كل الفروع</option>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.name_ar} ({branch.code})</option>)}</select></label>
-      <button className="primary-button dashboard-refresh" type="button" disabled={busy||!companyId||from>to} onClick={()=>void load()}><span>↻</span>{busy?"جارٍ التحديث":"تحديث المؤشرات"}</button>
+      <button aria-label="تحديث المؤشرات" className="primary-button dashboard-refresh" type="button" disabled={busy||!companyId||from>to} onClick={()=>void load()}><span>↻</span>{busy?"جارٍ التحديث":"تحديث المؤشرات"}</button>
     </div>
 
     {error&&<div className="error-banner">{error}</div>}
