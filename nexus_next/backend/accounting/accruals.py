@@ -227,6 +227,8 @@ def post_accrual_installment(schedule, installment, actor=None):
         raise ValidationError("الفرع موقوف؛ لا يمكن ترحيل استحقاقاته قبل إعادة تفعيله.")
     if installment.journal_entry_id:
         raise ValidationError("تم ترحيل هذا الاستحقاق من قبل؛ لا يمكن تكراره.")
+    if installment.period_end > timezone.localdate():
+        raise ValidationError("لا يمكن ترحيل الاستحقاق قبل نهاية فترته؛ انتظر تاريخ الاستحقاق أو استخدم الترحيل المجدول.")
     if installment.fiscal_year.status != FiscalYear.Status.OPEN:
         raise ValidationError("السنة المالية الخاصة بهذا الاستحقاق مغلقة.")
     try:
