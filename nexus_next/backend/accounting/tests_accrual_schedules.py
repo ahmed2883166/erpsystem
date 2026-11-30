@@ -4,6 +4,7 @@ from unittest.mock import patch
 from io import StringIO
 
 from django.core.management import call_command
+from django.core.exceptions import ValidationError as DjangoValidationError
 
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
@@ -179,6 +180,43 @@ class AccrualScheduleApiTests(APITestCase):
                     "/api/accounting/accrual-schedules/", payload, format="json",
                 )
                 self.assertEqual(result.status_code, 201, result.data)
+
+    def test_source_journal_cannot_be_reversed_after_an_accrual_installment_posts(self):
+        source = self.posted_source_journal("SRC-HAS-POSTED-ACCRUAL", self.prepaid, self.bank)
+        payload = self.payload()
+        payload["source_journal"] = source.pk
+        result = self.create_schedule(payload)
+        approval = self.client.post(
+            f"/api/accounting/accrual-schedules/{result['id']}/approve/", {}, format="json",
+        )
+        self.assertEqual(approval.status_code, 200, approval.data)
+        posted = self.client.post(
+            f"/api/accounting/accrual-schedules/{result['id']}/post/",
+            {"installment": result["installments"][0]["id"]}, format="json",
+        )
+        self.assertEqual(posted.status_code, 200, posted.data)
+
+        reversal = JournalEntry.objects.create(
+            company=self.company, branch=self.branch, fiscal_year=self.year,
+            entry_number="SRC-HAS-POSTED-ACCRUAL-REV", entry_date="2026-02-01",
+            description="محاولة عكس قيد له استحقاق مرحّل", reversal_of=source,
+            created_by=self.user,
+        )
+        JournalLine.objects.create(
+            entry=reversal, account=self.bank, debit=Decimal("100.00"), credit=0,
+            description="عكس البنك",
+        )
+        JournalLine.objects.create(
+            entry=reversal, account=self.prepaid, debit=0, credit=Decimal("100.00"),
+            description="عكس المصروف المقدم",
+        )
+        with self.assertRaises(DjangoValidationError):
+            post_journal(reversal.pk, actor=self.user)
+
+        source.refresh_from_db()
+        self.assertEqual(source.status, JournalEntry.Status.POSTED)
+        reversal.refresh_from_db()
+        self.assertEqual(reversal.status, JournalEntry.Status.DRAFT)
 
     def test_reversed_source_journal_blocks_remaining_accrual_posting(self):
         source = self.posted_source_journal("SRC-REVERSED", self.prepaid, self.bank)
