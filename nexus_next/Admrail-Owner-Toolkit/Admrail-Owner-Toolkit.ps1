@@ -26,9 +26,9 @@ function Find-AppRoot {
     throw "Admrail application folder was not found. Place the toolkit inside the application folder or one of its subfolders."
 }
 function Get-AppPython {
-    $candidate = Join-Path $script:AppRoot "runtime\python.exe"
+    $candidate = Join-Path $script:AppRoot "backend\.venv\Scripts\python.exe"
     if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
-        $candidate = Join-Path $script:AppRoot "backend\.venv\Scripts\python.exe"
+        $candidate = Join-Path $script:AppRoot "runtime\python.exe"
     }
     if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
         throw "Python runtime was not found. Run option 7 to prepare the Python environment."
@@ -188,18 +188,29 @@ function Invoke-Migrations {
     Write-Log "Django migrations applied after verified backup script."
 }
 function Show-Logs {
-    Get-ChildItem -LiteralPath $LogRoot -File -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTime -Descending |
-        Select-Object -First 20 Name,Length,LastWriteTime |
-        Format-Table -AutoSize
+    $files = @()
+    $files += @(Get-ChildItem -LiteralPath $LogRoot -File -ErrorAction SilentlyContinue)
     $appLogs = Join-Path $script:AppRoot "logs"
     if (Test-Path -LiteralPath $appLogs -PathType Container) {
-        Write-Host "Application log files:"
-        Get-ChildItem -LiteralPath $appLogs -File -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending |
-            Select-Object -First 20 Name,Length,LastWriteTime |
-            Format-Table -AutoSize
+        $files += @(Get-ChildItem -LiteralPath $appLogs -File -ErrorAction SilentlyContinue)
     }
+    $files = @($files | Sort-Object LastWriteTime -Descending | Select-Object -First 40)
+    if ($files.Count -eq 0) {
+        Write-Host "No toolkit or application log files were found." -ForegroundColor Yellow
+        return
+    }
+    Write-Host "Available toolkit and application logs:" -ForegroundColor Cyan
+    for ($i = 0; $i -lt $files.Count; $i++) {
+        Write-Host ("[{0}] {1} | {2} bytes | {3}" -f ($i + 1),$files[$i].FullName,$files[$i].Length,$files[$i].LastWriteTime)
+    }
+    $selection = (Read-Host "Select a log number to view (Enter to return)").Trim()
+    if (-not $selection) { return }
+    if ($selection -notmatch '^\d+$' -or [int]$selection -lt 1 -or [int]$selection -gt $files.Count) {
+        throw "Invalid log selection."
+    }
+    Write-Host ""
+    Write-Host ("Last 100 lines: " + $files[[int]$selection - 1].FullName) -ForegroundColor Cyan
+    Get-Content -LiteralPath $files[[int]$selection - 1].FullName -Tail 100
 }
 function Invoke-SetupTask([string]$Action) {
     $setupScript = Join-Path $ToolkitRoot "Owner-Setup-Tasks.ps1"
@@ -227,7 +238,7 @@ try {
     $script:ExitRequested = $false
     while (-not $script:ExitRequested) {
         Clear-Host
-        Write-Host "ADMRAIL OWNER TOOLKIT - Vendor maintenance only" -ForegroundColor Cyan
+        Write-Host "ADMRAIL OWNER TOOLKIT - Owner-only maintenance" -ForegroundColor Cyan
         Write-Host "Application: $script:AppRoot"
         Write-Host ""
         Write-Host "1) Diagnostics (does not require backend\.env)"
