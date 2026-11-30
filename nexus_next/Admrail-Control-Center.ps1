@@ -70,7 +70,7 @@ function Refresh-Status {
         $port8000 = Test-ListeningPort 8000
         $port443 = Test-ListeningPort 443
         if ($running) {
-            $statusLabel.Text = "حالة Admrail: مشغل الشبكة يعمل (PID $($tracked.ProcessId))"
+            $statusLabel.Text = "حالة Admrail: التشغيل المحلي يعمل (PID $($tracked.ProcessId))"
             $statusLabel.ForeColor = [System.Drawing.Color]::DarkGreen
         } elseif ($port8000 -or $port443) {
             $statusLabel.Text = "حالة Admrail: يوجد برنامج يستمع على منفذ التطبيق، لكنه ليس مشغلًا بدأته هذه الأداة"
@@ -80,8 +80,7 @@ function Refresh-Status {
             $statusLabel.ForeColor = [System.Drawing.Color]::Firebrick
         }
         $detailsLabel.Text = "PostgreSQL: $pg     |     Backend 8000: $(if ($port8000) {'مفتوح محليًا'} else {'مغلق'})     |     HTTPS 443: $(if ($port443) {'يستمع'} else {'لا يستمع'})"
-        $url = Get-LanHost
-        if ($url) { $urlLabel.Text = "عنوان التشغيل المحلي: http://127.0.0.1:8000" } else { $urlLabel.Text = "عنوان الشبكة: اضبط ADMRAIL_LAN_HOST في backend\.env" }
+        $urlLabel.Text = "عنوان التشغيل المحلي: http://127.0.0.1:8000"
         $logBox.Text = Get-LogText
         $stopButton.Enabled = $running
         $startButton.Enabled = -not $running
@@ -94,13 +93,11 @@ function Refresh-Status {
     }
 }
 function Start-LanService {
-    if (-not (Test-Path -LiteralPath $script:Runner -PathType Leaf)) { throw "ملف تشغيل LAN غير موجود: $script:Runner" }
+    if (-not (Test-Path -LiteralPath $script:Runner -PathType Leaf)) { throw "ملف تشغيل الجهاز المحلي غير موجود: $script:Runner" }
     if (-not (Test-Path -LiteralPath (Join-Path $script:AppRoot "backend\.env") -PathType Leaf)) { throw "ملف backend\.env غير موجود. شغّل التهيئة أولًا." }
     if (Get-TrackedProcess) { throw "Admrail يعمل بالفعل من خلال هذه الأداة." }
     if (Test-ListeningPort 8000) { throw "المنفذ 8000 مستخدم بالفعل. لن يتم تشغيل نسخة ثانية أو إيقاف الخدمة الأخرى." }
     if ((Get-PostgresStatus) -ne "يعمل") { throw "خدمة PostgreSQL متوقفة. شغّل PostgreSQL ثم أعد المحاولة." }
-    $hostName = Get-LanHost
-    if (-not $hostName) { throw "اضبط ADMRAIL_LAN_HOST في backend\.env أولًا." }
     if (Test-Path -LiteralPath $script:StdoutLog) { Remove-Item -LiteralPath $script:StdoutLog -Force }
     if (Test-Path -LiteralPath $script:StderrLog) { Remove-Item -LiteralPath $script:StderrLog -Force }
     $arguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "' + $script:Runner + '"'
@@ -111,7 +108,7 @@ function Start-LanService {
     $proc.Refresh()
     if ($proc.HasExited) {
         Remove-Item -LiteralPath $script:StateFile -Force -ErrorAction SilentlyContinue
-        throw "لم يبدأ خادم LAN. راجع سجل التشغيل أسفل النافذة."
+        throw "لم يبدأ خادم AdmRail المحلي. راجع سجل التشغيل أسفل النافذة."
     }
     Refresh-Status
 }
