@@ -38,6 +38,16 @@ class EmployeeProfileHistoryTests(TestCase):
         self.assertEqual(len(member.national_id_hash), 64)
         self.assertNotIn("29901011234567", member.national_id)
 
+    def test_family_identity_cannot_duplicate_an_employee_identity(self):
+        self.employee.national_id = "29901011234567"
+        self.employee.save(update_fields=("national_id",))
+        serializer = EmployeeFamilyMemberSerializer(data={
+            "employee": self.employee.pk, "full_name": "فرد أسرة",
+            "relation": "spouse", "national_id": "29901011234567",
+        })
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("national_id", serializer.errors)
+
     def test_family_member_rejects_future_birth_date(self):
         member = EmployeeFamilyMember(
             employee=self.employee, full_name="فرد أسرة", relation="daughter",
