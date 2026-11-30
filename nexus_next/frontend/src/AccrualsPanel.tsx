@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { accrualApi, api, type Account, type AccrualKind, type AccrualSchedule, type Branch, type CostCenter, type FiscalYear } from "./api";
 
 const kindLabels: Record<AccrualKind,string> = {
@@ -53,7 +53,7 @@ export default function AccrualsPanel({companyId}:{companyId:number|null}) {
   useEffect(()=>{ setItems([]); setError(""); setNotice(""); void load().catch(e=>setError(e instanceof Error?e.message:"تعذر تحميل التسويات.")); },[companyId]);
 
   const eligible = (nature:string) => accounts.filter(a=>a.nature===nature);
-  const submit = async (event:React.FormEvent) => {
+  const submit = async (event:FormEvent) => {
     event.preventDefault();
     if (!companyId) return;
     setBusy(true); setError(""); setNotice("");
