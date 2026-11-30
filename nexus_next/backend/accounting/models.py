@@ -576,8 +576,10 @@ class AccrualSchedule(models.Model):
                 or account.is_group or not account.allow_posting
             ):
                 raise ValidationError({field: "اختر حسابًا تفصيليًا نشطًا تابعًا للشركة وقابلًا للترحيل."})
-        if self.cost_center_id and self.cost_center.company_id != self.company_id:
-            raise ValidationError({"cost_center": "مركز التكلفة يجب أن يتبع نفس الشركة."})
+        if self.cost_center_id and (
+            self.cost_center.company_id != self.company_id or not self.cost_center.is_active
+        ):
+            raise ValidationError({"cost_center": "مركز التكلفة يجب أن يكون نشطًا ويتبع نفس الشركة."})
         if self.source_journal_id and (
             self.source_journal.company_id != self.company_id
             or self.source_journal.branch_id != self.branch_id
