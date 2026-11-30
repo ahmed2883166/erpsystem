@@ -664,6 +664,29 @@ class PurchasingWorkflowTests(APITestCase):
         }, format="json")
         self.assertEqual(missing_account.status_code, 400, missing_account.data)
 
+    def test_supplier_invoice_posting_rejects_supplier_deactivated_after_draft_creation(self):
+        receipt_id, receipt_line_id = self._create_and_post_receipt()
+        invoice_response = self.client.post("/api/purchasing/invoices/", {
+            "company": self.company.pk, "supplier": self.supplier.pk, "receipt": receipt_id,
+            "invoice_number": "INV-INACTIVE-SUPPLIER", "invoice_date": "2026-03-10",
+            "lines": [{"receipt_line": receipt_line_id, "unit_price": "100", "tax_rate": "0"}],
+        }, format="json")
+        self.assertEqual(invoice_response.status_code, 201, invoice_response.data)
+
+        self.supplier.is_active = False
+        self.supplier.save(update_fields=("is_active",))
+
+        rejected = self.client.post(
+            f"/api/purchasing/invoices/{invoice_response.data['id']}/post/", {}, format="json",
+        )
+        self.assertEqual(rejected.status_code, 400, rejected.data)
+        invoice = PurchaseInvoice.objects.get(pk=invoice_response.data["id"])
+        self.assertEqual(invoice.status, PurchaseInvoice.Status.DRAFT)
+        self.assertIsNone(invoice.journal_entry_id)
+        self.assertFalse(JournalEntry.objects.filter(
+            entry_number=f"PUR-INV-{invoice.pk}",
+        ).exists())
+
     def test_supplier_payment_reduces_invoice_balance_and_blocks_overpayment(self):
         receipt_id, receipt_line_id = self._create_and_post_receipt()
         invoice_response = self.client.post("/api/purchasing/invoices/", {
