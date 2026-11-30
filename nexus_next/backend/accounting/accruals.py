@@ -189,6 +189,57 @@ class AccrualScheduleView(APIView):
         }
 
 
+def post_accrual_installment(schedule, installment, actor=None):
+    """Create and post one due installment; caller must hold schedule/installment row locks."""
+    if schedule.status != AccrualSchedule.Status.APPROVED:
+        raise ValidationError("يجب اعتماد التسوية قبل الترحيل.")
+    if installment.journal_entry_id:
+        raise ValidationError("تم ترحيل هذا الاستحقاق من قبل؛ لا يمكن تكراره.")
+    if installment.fiscal_year.status != FiscalYear.Status.OPEN:
+        raise ValidationError("السنة المالية الخاصة بهذا الاستحقاق مغلقة.")
+    try:
+        ensure_fiscal_period_open(installment.fiscal_year, installment.period_end, schedule.branch_id)
+    except DjangoValidationError as exc:
+        raise ValidationError(exc.messages) from exc
+    entry_number = f"ACR-{schedule.pk}-{installment.fiscal_year_id}-{installment.period_start:%Y%m}"
+    if JournalEntry.objects.filter(
+        company=schedule.company, fiscal_year=installment.fiscal_year, entry_number=entry_number
+    ).exists():
+        raise ValidationError("رقم قيد التسوية موجود بالفعل؛ أوقف العملية وراجع سجل القيود.")
+    entry = JournalEntry.objects.create(
+        company=schedule.company, branch=schedule.branch, fiscal_year=installment.fiscal_year,
+        entry_number=entry_number, entry_date=installment.period_end,
+        description=f"تسوية دورية: {schedule.description} ({installment.period_start:%Y-%m})",
+        source_type=JournalEntry.Source.ACCRUAL, created_by=actor,
+    )
+    JournalLine.objects.create(
+        entry=entry, account=schedule.debit_account, debit=installment.amount, credit=0,
+        description=schedule.description, cost_center=schedule.cost_center,
+    )
+    JournalLine.objects.create(
+        entry=entry, account=schedule.credit_account, debit=0, credit=installment.amount,
+        description=schedule.description, cost_center=schedule.cost_center,
+    )
+    try:
+        entry = post_journal(entry.pk, actor=actor)
+    except DjangoValidationError as exc:
+        detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
+        raise ValidationError(detail) from exc
+    installment.journal_entry = entry
+    installment.posted_at = timezone.now()
+    installment.save(update_fields=("journal_entry", "posted_at"))
+    AuditEvent.objects.create(
+        actor=actor, company=schedule.company, branch=schedule.branch,
+        action=AuditEvent.Action.ACTION, resource="accounting.accrual_schedule.installment_posted",
+        object_id=str(installment.pk), http_method="POST", status_code=200, succeeded=True,
+        metadata={"schedule_id": schedule.pk, "journal_entry_id": entry.pk, "amount": str(installment.amount)},
+    )
+    if not schedule.installments.filter(journal_entry__isnull=True).exists():
+        schedule.status = AccrualSchedule.Status.COMPLETED
+        schedule.save(update_fields=("status", "updated_at"))
+    return entry
+
+
 class AccrualScheduleActionView(APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
@@ -225,44 +276,5 @@ class AccrualScheduleActionView(APIView):
             installment = schedule.installments.select_for_update().select_related("fiscal_year").filter(pk=int(installment_id)).first()
             if not installment:
                 raise ValidationError({"installment": "حدد استحقاقًا تابعًا لهذه التسوية."})
-            if installment.journal_entry_id:
-                raise ValidationError("تم ترحيل هذا الاستحقاق من قبل؛ لا يمكن تكراره.")
-            from companies.access import ensure_fiscal_period_open
-            if installment.fiscal_year.status != FiscalYear.Status.OPEN:
-                raise ValidationError("السنة المالية الخاصة بهذا الاستحقاق مغلقة.")
-            try:
-                ensure_fiscal_period_open(installment.fiscal_year, installment.period_end, schedule.branch_id)
-            except DjangoValidationError as exc:
-                raise ValidationError(exc.messages) from exc
-            entry_number = f"ACR-{schedule.pk}-{installment.fiscal_year_id}-{installment.period_start:%Y%m}"
-            if JournalEntry.objects.filter(
-                company=schedule.company, fiscal_year=schedule.fiscal_year, entry_number=entry_number
-            ).exists():
-                raise ValidationError("رقم قيد التسوية موجود بالفعل؛ أوقف العملية وراجع سجل القيود.")
-            entry = JournalEntry.objects.create(
-                company=schedule.company, branch=schedule.branch, fiscal_year=installment.fiscal_year,
-                entry_number=entry_number, entry_date=installment.period_end,
-                description=f"تسوية دورية: {schedule.description} ({installment.period_start:%Y-%m})",
-                source_type=JournalEntry.Source.ACCRUAL, created_by=request.user,
-            )
-            JournalLine.objects.create(
-                entry=entry, account=schedule.debit_account, debit=installment.amount, credit=0,
-                description=schedule.description, cost_center=schedule.cost_center,
-            )
-            JournalLine.objects.create(
-                entry=entry, account=schedule.credit_account, debit=0, credit=installment.amount,
-                description=schedule.description, cost_center=schedule.cost_center,
-            )
-            try:
-                entry = post_journal(entry.pk, actor=request.user)
-            except DjangoValidationError as exc:
-                detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
-                raise ValidationError(detail) from exc
-            installment.journal_entry = entry
-            installment.posted_at = timezone.now()
-            installment.save(update_fields=("journal_entry", "posted_at"))
-            AuditEvent.objects.create(actor=request.user, company=schedule.company, branch=schedule.branch, action=AuditEvent.Action.ACTION, resource="accounting.accrual_schedule.installment_posted", object_id=str(installment.pk), http_method="POST", status_code=200, succeeded=True, metadata={"schedule_id": schedule.pk, "journal_entry_id": entry.pk, "amount": str(installment.amount)})
-            if not schedule.installments.filter(journal_entry__isnull=True).exists():
-                schedule.status = AccrualSchedule.Status.COMPLETED
-                schedule.save(update_fields=("status", "updated_at"))
+            entry = post_accrual_installment(schedule, installment, actor=request.user)
             return Response({"detail": "تم ترحيل الاستحقاق وإنشاء القيد المحاسبي.", "journal_entry": entry.pk})
