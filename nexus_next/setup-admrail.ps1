@@ -18,9 +18,10 @@ function Invoke-AdminSqlFile([string]$Sql) {
     $file = Join-Path $env:TEMP ("admrail-first-setup-" + [guid]::NewGuid().ToString("N") + ".sql")
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     try {
-        [IO.File]::WriteAllText($file, $Sql, (New-Object System.Text.UTF8Encoding($false)))
+        [IO.File]::WriteAllText($file, "", (New-Object System.Text.UTF8Encoding($false)))
         & (Join-Path $env:SystemRoot "System32\icacls.exe") $file /inheritance:r /grant:r "$($identity):F" "SYSTEM:F" | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "Could not secure the temporary PostgreSQL setup command file." }
+        [IO.File]::WriteAllText($file, $Sql, (New-Object System.Text.UTF8Encoding($false)))
         $Output = & $script:Psql -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U postgres -d postgres -f $file 2>&1
         if ($LASTEXITCODE -ne 0) { throw "PostgreSQL rejected a setup command: $($Output -join ' ')" }
     } finally {
