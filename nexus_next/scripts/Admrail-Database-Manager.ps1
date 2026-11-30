@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 # Admrail ERP v2 - Arabic guided PostgreSQL maintenance utility.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
