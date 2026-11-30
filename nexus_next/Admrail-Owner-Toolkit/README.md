@@ -13,18 +13,14 @@ The toolkit locates the application by searching parent folders for `backend\man
 
 ## Main menu
 
-The main screen contains **eight options**. Related setup actions are grouped in option 6 so the owner does not have to navigate a long list.
+The Owner Toolkit starts with two clear client paths:
 
-1. **Diagnostics and database status** — read-only checks for application paths, Python, PostgreSQL, database login, database size, visible tables, and migration history.
-2. **Guided setup / repair and start AdmRail** — checks PostgreSQL 16, Python 3.12, the existing environment file, and application database login. If the application password no longer matches PostgreSQL, it can repair only that role password after validating the PostgreSQL administrator login. It preserves all existing Django/MFA/field encryption keys, never drops an existing database, backs up a populated database before migrations, requires the exact confirmation `APPLY`, initializes reference data and the first administrator/platform owner when needed, installs locked frontend dependencies with `npm.cmd ci`, and starts the local backend/frontend.
-3. **Create encrypted backup** — runs the verified encrypted backup workflow. A configured backup destination and initialized offline recovery key are required.
-4. **Restore backup to a NEW database** — restores an encrypted backup or PostgreSQL dump into a separately named database. The active database is not overwritten or switched.
-5. **Database and PostgreSQL role management** — opens the separate owner-only manager for database listing, safe schema updates, create/rename/delete with safeguards, role management, password changes, and restore to a separate database.
-6. **Python and environment setup** — opens a small submenu to install/repair the Python 3.12 virtual environment or validate/create `backend\\.env`. An existing environment file is validated without being overwritten. New encryption keys are generated only when no environment file exists.
-7. **Configure encrypted backup location** — discovers available drives, recommends a non-system drive, tests write access, and saves the selected absolute local or network path in the backup configuration.
-8. **View toolkit/application logs** — lists recent toolkit and application logs.
+1. **New Client** — first-time setup only. It checks the embedded Python runtime and bundled libraries, checks the PostgreSQL 16 Windows service and command-line tools, then runs the first-time wizard. The wizard asks the owner to enter the PostgreSQL administrator password securely, creates a dedicated application role and a NEW empty database, generates the application keys, protects `backend\\.env`, applies migrations, loads reference data, and creates the first administrator/platform owner. It refuses to overwrite an existing `.env`, role, or database.
+2. **Existing Client** — maintenance for an already configured installation. It provides read-only diagnostics, opens the LAN Control Center, repairs the existing installation and applies migrations only after backup and explicit confirmation, creates encrypted backups, restores only to a NEW database, opens database/role management, verifies the embedded runtime, configures backup storage, and displays logs.
 
-The guided workflow refuses to migrate an existing database that contains tables but has no Django migration history, or whose owner does not match the configured application role. It stops rather than guessing.
+The toolkit and client package include the Python 3.12 runtime and backend dependencies. A client computer does **not** need a separate Python, pip, Node.js, or npm installation. The package builder still needs a Windows build environment with Python 3.12 and a prebuilt React frontend. PostgreSQL 16 is an external prerequisite: the software owner installs it and enters the PostgreSQL administrator password in the setup wizard. The toolkit does not install PostgreSQL or change the PostgreSQL administrator password.
+
+The Existing Client repair path does not install frontend packages or run a Vite development server. It verifies the prebuilt frontend and uses the embedded runtime. Existing databases, encryption keys, and backup files are preserved unless an individual database-management operation is explicitly selected and confirmed.
 
 ## PostgreSQL Database Manager
 
