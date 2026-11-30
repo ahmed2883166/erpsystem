@@ -244,6 +244,11 @@ try {
         throw "The prebuilt React frontend is missing. Use a complete AdmRail portable package; Node.js and npm are not required on the client PC."
     }
     Write-Host "Prebuilt frontend verified. No Node.js or npm installation was attempted." -ForegroundColor Green
+    $setupCheckpoint = Join-Path $Backend ".first-setup-state.json"
+    if (Test-Path -LiteralPath $setupCheckpoint -PathType Leaf) {
+        Remove-Item -LiteralPath $setupCheckpoint -Force -ErrorAction Stop
+        Write-Host "Completed first-time setup checkpoint was securely removed after the existing configuration passed repair checks." -ForegroundColor Green
+    }
     Write-Host "GUIDED SETUP COMPLETED." -ForegroundColor Green
     Write-Host "Database connection, Django migrations, reference data, and administrator checks completed."
     Write-Host "Use Admrail-Control-Center.cmd to start the secured LAN application."
