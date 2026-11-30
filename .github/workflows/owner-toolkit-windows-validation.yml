@@ -57,15 +57,29 @@ jobs:
             Write-Host "PASS: $file"
           }
 
-      - name: Verify guided setup is wired into the owner menu
+      - name: Verify all eight menu options and helper guidance
         shell: powershell
         run: |
           $toolkit = Get-Content -LiteralPath "nexus_next/Admrail-Owner-Toolkit/Admrail-Owner-Toolkit.ps1" -Raw
-          if ($toolkit -notmatch 'Invoke-Guided-Setup.ps1') {
-            throw "Guided setup helper is not referenced by the owner toolkit."
+          $manager = Get-Content -LiteralPath "nexus_next/scripts/Admrail-Database-Manager.ps1" -Raw
+          $backup = Get-Content -LiteralPath "nexus_next/scripts/backup-postgres.ps1" -Raw
+
+          $requiredRoutes = @(
+            @{ Pattern = '(?m)"1"\s*\{\s*Show-Diagnostics'; Name = "Diagnostics" },
+            @{ Pattern = '(?m)"2"\s*\{\s*\$guided'; Name = "Guided setup" },
+            @{ Pattern = '(?m)"3"\s*\{\s*Invoke-Backup'; Name = "Encrypted backup" },
+            @{ Pattern = '(?m)"4"\s*\{\s*Invoke-Restore'; Name = "Separate-database restore" },
+            @{ Pattern = '(?m)"5"\s*\{\s*Invoke-DatabaseManager'; Name = "Database manager" },
+            @{ Pattern = '(?m)"7"\s*\{\s*Set-BackupLocation'; Name = "Backup location" },
+            @{ Pattern = '(?m)"8"\s*\{\s*Show-Logs'; Name = "Logs" }
+          )
+          foreach ($route in $requiredRoutes) {
+            if ($toolkit -notmatch $route.Pattern) {
+              throw "Owner menu route is missing: $($route.Name)"
+            }
           }
-          if ($toolkit -notmatch 'Join-Path \$ToolkitRoot "Invoke-Guided-Setup.ps1"') {
-            throw "Guided setup helper is not called from the owner menu."
+          if ($toolkit -notmatch '(?s)"6"\s*\{.*?Initialize-PythonEnvironment.*?Configure-EnvironmentFile') {
+            throw "Python/environment submenu is not wired to both setup tasks."
           }
           foreach ($number in 1..8) {
             if ($toolkit -notmatch ('Write-Host "' + $number + '\) ')) {
@@ -75,10 +89,10 @@ jobs:
           if ($toolkit -match 'Write-Host "(9|10|11)\)') {
             throw "Owner menu must expose exactly eight main options."
           }
-          if ($toolkit -notmatch '"2"\s*\{\s*\$guided') {
-            throw "Guided setup is not assigned to main menu option 2."
+          if ($manager -match 'Owner Toolkit option 7' -or $manager -notmatch 'Owner Toolkit option 6, then choose Python setup') {
+            throw "Database manager Python setup guidance does not match the current menu."
           }
-          if ($toolkit -notmatch '"5"\s*\{\s*Invoke-DatabaseManager') {
-            throw "Database manager is not assigned to main menu option 5."
+          if ($backup -match 'Owner Toolkit option 10' -or $backup -notmatch 'Owner Toolkit option 7') {
+            throw "Backup destination guidance does not match the current menu."
           }
-          Write-Host "PASS: eight-option owner menu and guided setup dispatch are present."
+          Write-Host "PASS: eight menu routes and current option references are consistent."
