@@ -152,12 +152,17 @@ class AccrualScheduleView(APIView):
             # Serialize reservations against the same posted source journal. Without
             # this lock, two concurrent schedules could each consume the full balance.
             if schedule.source_journal_id:
-                schedule.source_journal = JournalEntry.objects.select_for_update().get(
+                locked_source_journal = JournalEntry.objects.select_for_update().filter(
                     pk=schedule.source_journal_id,
                     company_id=company_id,
                     branch_id=branch_id,
                     status=JournalEntry.Status.POSTED,
-                )
+                ).first()
+                if not locked_source_journal:
+                    raise ValidationError({
+                        "source_journal": "القيد المرجعي لم يعد مرحلًا أو لا يطابق الشركة والفرع؛ راجع القيد قبل إنشاء التسوية."
+                    })
+                schedule.source_journal = locked_source_journal
             try:
                 schedule.full_clean()
             except DjangoValidationError as exc:
