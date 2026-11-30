@@ -68,7 +68,21 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [leaveDraft, setLeaveDraft] = useState({employee:"",kind:"annual" as HrLeaveRequest["kind"],start_date:new Date().toISOString().slice(0,10),end_date:new Date().toISOString().slice(0,10),days:"1",reason:""});
   const [loanDraft, setLoanDraft] = useState({employee:"",reference:"",issue_date:new Date().toISOString().slice(0,10),first_due_date:new Date().toISOString().slice(0,10),receivable_account:"",principal:"0",installment_count:"1",installment_amount:"0",notes:""});
   const [salaryDraft, setSalaryDraft] = useState({employee:"",effective_date:new Date().toISOString().slice(0,10),raise_mode:"percentage" as "percentage"|"amount",raise_value:"0",change_type:"annual_raise",reason:""});
-  const [ruleSetDraft, setRuleSetDraft] = useState({name:"",effective_from:new Date().toISOString().slice(0,10),effective_to:"",monthly_daily_divisor:"30",min_base:"",max_base:"",employee_rate:"",employer_rate:"",annual_personal_exemption:"",annual_brackets:"[]"});
+  const [ruleSetDraft, setRuleSetDraft] = useState({name:"",effective_from:new Date().toISOString().slice(0,10),effective_to:"",monthly_daily_divisor:"30",min_base:"",max_base:"",employee_rate:"",employer_rate:"",annual_personal_exemption:"",annual_brackets:'[{"up_to":"","rate":""}]'});
+  const taxBracketRows = useMemo(() => {
+    try {
+      const parsed = JSON.parse(ruleSetDraft.annual_brackets);
+      return Array.isArray(parsed) ? parsed.map((item: {up_to?:unknown;rate?:unknown}) => ({
+        up_to: String(item.up_to ?? ""), rate: String(item.rate ?? ""),
+      })) : [];
+    } catch { return []; }
+  }, [ruleSetDraft.annual_brackets]);
+  const updateTaxBracket = (index:number, field:"up_to"|"rate", value:string) => {
+    const rows = taxBracketRows.map((row,i) => i===index ? {...row,[field]:value} : row);
+    setRuleSetDraft(old=>({...old,annual_brackets:JSON.stringify(rows)}));
+  };
+  const addTaxBracket = () => setRuleSetDraft(old=>({...old,annual_brackets:JSON.stringify([...taxBracketRows,{up_to:"",rate:""}])}));
+  const removeTaxBracket = (index:number) => setRuleSetDraft(old=>({...old,annual_brackets:JSON.stringify(taxBracketRows.filter((_,i)=>i!==index))}));
   const [cycleDraft, setCycleDraft] = useState({rule_set:"",period_start:new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10),period_end:new Date().toISOString().slice(0,10),payment_date:new Date().toISOString().slice(0,10)});
 
   useEffect(() => {
@@ -503,7 +517,18 @@ const exportEmployeePayReport = () => {
         <label>{country === "SA" ? "حصة صاحب العمل من GOSI %" : "حصة الشركة من التأمينات %"}<input type="number" min="0" max="100" step="0.0001" required value={ruleSetDraft.employer_rate} onChange={e=>setRuleSetDraft({...ruleSetDraft,employer_rate:e.target.value})}/></label>
         {country === "EG" && <>
           <label>الإعفاء الضريبي السنوي المصري<input type="number" min="0" step="0.01" required value={ruleSetDraft.annual_personal_exemption} onChange={e=>setRuleSetDraft({...ruleSetDraft,annual_personal_exemption:e.target.value})}/></label>
-          <label className="form-wide">شرائح ضريبة المرتبات السنوية المصرية — JSON<textarea rows={4} value={ruleSetDraft.annual_brackets} onChange={e=>setRuleSetDraft({...ruleSetDraft,annual_brackets:e.target.value})}/></label>
+          <div className="form-wide tax-bracket-editor">
+            <div className="section-heading"><div><h3>شرائح ضريبة المرتبات السنوية</h3><p>أدخل حد كل شريحة ونسبتها؛ اترك الحد فارغًا للشريحة المفتوحة الأخيرة</p></div><button type="button" className="subtle-button" onClick={addTaxBracket}>إضافة شريحة</button></div>
+            <div className="data-table-wrap"><table><thead><tr><th>الحد الأعلى للدخل السنوي</th><th>النسبة %</th><th>الإجراء</th></tr></thead><tbody>
+              {taxBracketRows.map((row,index)=><tr key={index}>
+                <td><input type="number" min="0" step="1" placeholder="مفتوحة" value={row.up_to} onChange={e=>updateTaxBracket(index,"up_to",e.target.value)}/></td>
+                <td><input type="number" min="0" max="100" step="0.01" value={row.rate} onChange={e=>updateTaxBracket(index,"rate",e.target.value)}/></td>
+                <td><button type="button" className="subtle-button" disabled={taxBracketRows.length<=1} onClick={()=>removeTaxBracket(index)}>حذف</button></td>
+              </tr>)}
+            </tbody></table></div>
+            <p className="asset-report-note">لا تعتمد الشرائح قبل مطابقتها مع أحدث نموذج رسمي من مصلحة الضرائب المصرية. تُحفظ مع تاريخ بداية ونهاية السريان.</p>
+            <a href="https://eta.gov.eg/ar/payroll-forms" target="_blank" rel="noreferrer">فتح نماذج ضريبة المرتبات الرسمية لدى مصلحة الضرائب</a>
+          </div>
         </>}
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy||!country}>حفظ مجموعة القواعد</button></div>
       </form>
