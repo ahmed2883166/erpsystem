@@ -208,6 +208,38 @@ class StockPostingServiceTests(TestCase):
         ).exists())
         self.assertFalse(issue.journal_links.exists())
 
+    def test_post_rejects_nonpositive_quantity_created_without_model_validation(self):
+        movement = self._movement(
+            "INVALID-ZERO-QTY", StockMovement.MovementType.RECEIPT,
+            destination=self.warehouse, quantity="0", unit_cost="5",
+        )
+
+        with self.assertRaises(ValidationError):
+            post_stock_movement(movement.pk, self.user)
+
+        movement.refresh_from_db()
+        self.assertEqual(movement.status, StockMovement.Status.DRAFT)
+        self.assertFalse(StockBalance.objects.filter(
+            product=self.product, warehouse=self.warehouse,
+        ).exists())
+        self.assertFalse(movement.journal_links.exists())
+
+    def test_post_rejects_negative_unit_cost_created_without_model_validation(self):
+        movement = self._movement(
+            "INVALID-NEG-COST", StockMovement.MovementType.RECEIPT,
+            destination=self.warehouse, quantity="2", unit_cost="-5",
+        )
+
+        with self.assertRaises(ValidationError):
+            post_stock_movement(movement.pk, self.user)
+
+        movement.refresh_from_db()
+        self.assertEqual(movement.status, StockMovement.Status.DRAFT)
+        self.assertFalse(StockBalance.objects.filter(
+            product=self.product, warehouse=self.warehouse,
+        ).exists())
+        self.assertFalse(movement.journal_links.exists())
+
     def test_inventory_gain_adjustment_posts_to_gain_account(self):
         adjustment = self._movement(
             "ADJ-GAIN", StockMovement.MovementType.ADJUSTMENT,
