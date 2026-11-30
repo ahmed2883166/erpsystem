@@ -5,9 +5,10 @@ from django.contrib.auth import get_user_model
 from django.db.models import Sum
 from rest_framework.test import APITestCase
 
-from accounting.models import AccountRole, ChartOfAccount, JournalEntry, JournalLine
+from accounting.models import AccrualSchedule, AccountRole, ChartOfAccount, JournalEntry, JournalLine
+from accounting.services import post_journal
 from companies.models import (
-    Branch, Company, CompanyMembership, Currency, FiscalYear,
+    Branch, Company, CompanyMembership, Currency, ExchangeRate, FiscalYear,
 )
 from inventory.models import Product, StockBalance, UnitOfMeasure, Warehouse
 from suppliers.models import Supplier
@@ -38,7 +39,7 @@ class PurchasingRequisitionToSettlementE2ETests(APITestCase):
         self.invoice_date = today + timedelta(days=5)
         self.payment_date = today + timedelta(days=6)
         self.return_date = today + timedelta(days=7)
-        FiscalYear.objects.create(
+        self.year = FiscalYear.objects.create(
             company=self.company, name=str(today.year),
             start_date=date(today.year, 1, 1),
             end_date=date(today.year, 12, 31),
@@ -739,3 +740,250 @@ class PurchasingRequisitionToSettlementE2ETests(APITestCase):
             indirect_cash_flow.data["reconciliation_difference"], Decimal("0.0000"),
             indirect_cash_flow.data,
         )
+
+        # Extend the same operational journey through foreign-currency
+        # revaluation and approved periodic accruals before year-end close.
+        usd = Currency.objects.create(code="USD", name_ar="دولار أمريكي")
+        fx_invoice_date = self.request_date
+        fx_revaluation_date = fx_invoice_date + timedelta(days=1)
+        ExchangeRate.objects.create(
+            company=self.company, currency=usd,
+            rate_date=fx_invoice_date, rate=Decimal("50"),
+        )
+        ExchangeRate.objects.create(
+            company=self.company, currency=usd,
+            rate_date=fx_revaluation_date, rate=Decimal("53"),
+        )
+        operating_expense = AccountRole.objects.get(
+            company=self.company, role=AccountRole.Role.OPERATING_EXPENSE,
+        ).account
+        fx_invoice = self.client.post("/api/purchasing/invoices/", {
+            "company": self.company.pk,
+            "supplier": self.supplier_a.pk,
+            "invoice_type": "direct_expense",
+            "branch": self.branch.pk,
+            "invoice_number": "REQE2E-FX-001",
+            "invoice_date": fx_invoice_date.isoformat(),
+            "transaction_currency": usd.pk,
+            "exchange_rate": "50",
+            "exchange_rate_date": fx_invoice_date.isoformat(),
+            "lines": [{
+                "description": "خدمة أجنبية لاختبار إعادة التقييم",
+                "expense_account": operating_expense.pk,
+                "billed_quantity": "1",
+                "transaction_unit_price": "2",
+                "tax_rate": "0",
+            }],
+        }, format="json")
+        self.assertEqual(fx_invoice.status_code, 201, fx_invoice.data)
+        posted_fx_invoice = self.client.post(
+            f"/api/purchasing/invoices/{fx_invoice.data['id']}/post/",
+            {}, format="json",
+        )
+        self.assertEqual(posted_fx_invoice.status_code, 200, posted_fx_invoice.data)
+        self.assertEqual(posted_fx_invoice.data["transaction_grand_total"], "2.0000")
+        revalued_fx_invoice = self.client.post(
+            f"/api/purchasing/invoices/{fx_invoice.data['id']}/revalue/",
+            {
+                "revaluation_date": fx_revaluation_date.isoformat(),
+                "rate_date": fx_revaluation_date.isoformat(),
+                "rate": "53",
+            },
+            format="json",
+        )
+        self.assertEqual(revalued_fx_invoice.status_code, 201, revalued_fx_invoice.data)
+        self.assertEqual(
+            Decimal(revalued_fx_invoice.data["previous_carrying_amount"]),
+            Decimal("100.0000"),
+        )
+        self.assertEqual(
+            Decimal(revalued_fx_invoice.data["new_carrying_amount"]),
+            Decimal("106.0000"),
+        )
+        fx_journal = JournalEntry.objects.get(
+            pk=revalued_fx_invoice.data["journal_entry"],
+        )
+        self.assertEqual(fx_journal.source_type, JournalEntry.Source.FX_REVALUATION)
+        self.assertEqual(fx_journal.status, JournalEntry.Status.POSTED)
+        fx_totals = fx_journal.lines.aggregate(
+            debit=Sum("debit"), credit=Sum("credit"),
+        )
+        self.assertEqual(fx_totals["debit"], fx_totals["credit"])
+
+        accrual_expense = ChartOfAccount.objects.create(
+            company=self.company, code="6101",
+            name_ar="مصروف استحقاق الاختبار", nature=ChartOfAccount.Nature.EXPENSE,
+            is_group=False, allow_posting=True,
+        )
+        accrued_liability = ChartOfAccount.objects.create(
+            company=self.company, code="2310",
+            name_ar="التزامات مصروفات مستحقة للاختبار",
+            nature=ChartOfAccount.Nature.LIABILITY,
+            is_group=False, allow_posting=True,
+        )
+        prior_month_end = self.request_date.replace(day=1) - timedelta(days=1)
+        accrual_start = prior_month_end.replace(day=1)
+        accrual = self.client.post("/api/accounting/accrual-schedules/", {
+            "company": self.company.pk,
+            "branch": self.branch.pk,
+            "fiscal_year": self.year.pk,
+            "kind": AccrualSchedule.Kind.ACCRUED_EXPENSE,
+            "description": "استحقاق مصروف ضمن دورة الاختبار الشاملة",
+            "start_date": accrual_start.isoformat(),
+            "end_date": self.request_date.isoformat(),
+            "total_amount": "200.00",
+            "debit_account": accrual_expense.pk,
+            "credit_account": accrued_liability.pk,
+        }, format="json")
+        self.assertEqual(accrual.status_code, 201, accrual.data)
+        self.assertGreaterEqual(len(accrual.data["installments"]), 2)
+        self.client.force_authenticate(self.manager)
+        approved_accrual = self.client.post(
+            f"/api/accounting/accrual-schedules/{accrual.data['id']}/approve/",
+            {}, format="json",
+        )
+        self.assertEqual(approved_accrual.status_code, 200, approved_accrual.data)
+        self.client.force_authenticate(self.buyer)
+        for installment in accrual.data["installments"]:
+            posted_installment = self.client.post(
+                f"/api/accounting/accrual-schedules/{accrual.data['id']}/post/",
+                {"installment": installment["id"]}, format="json",
+            )
+            self.assertEqual(posted_installment.status_code, 200, posted_installment.data)
+            installment_journal = JournalEntry.objects.get(
+                pk=posted_installment.data["journal_entry"],
+            )
+            self.assertEqual(installment_journal.source_type, JournalEntry.Source.ACCRUAL)
+            installment_totals = installment_journal.lines.aggregate(
+                debit=Sum("debit"), credit=Sum("credit"),
+            )
+            self.assertEqual(installment_totals["debit"], installment_totals["credit"])
+        completed_accrual = AccrualSchedule.objects.get(pk=accrual.data["id"])
+        self.assertEqual(completed_accrual.status, AccrualSchedule.Status.COMPLETED)
+        self.assertEqual(
+            completed_accrual.installments.aggregate(total=Sum("amount"))["total"],
+            Decimal("200.0000"),
+        )
+
+        # Close every branch's income-statement balances, then create opening
+        # entries that exactly reproduce each branch's year-end balance sheet.
+        retained_earnings = ChartOfAccount.objects.create(
+            company=self.company, code="3100",
+            name_ar="الأرباح المحتجزة - اختبار التكامل",
+            nature=ChartOfAccount.Nature.EQUITY,
+            is_group=False, allow_posting=True,
+        )
+        for branch in Branch.objects.filter(company=self.company, is_active=True):
+            pnl_rows = JournalLine.objects.filter(
+                entry__company=self.company,
+                entry__fiscal_year=self.year,
+                entry__branch=branch,
+                entry__status__in=(
+                    JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED,
+                ),
+                account__nature__in=(
+                    ChartOfAccount.Nature.REVENUE,
+                    ChartOfAccount.Nature.EXPENSE,
+                ),
+            ).values("account_id").annotate(
+                debit=Sum("debit"), credit=Sum("credit"),
+            )
+            closing_lines = []
+            pnl_net = Decimal("0")
+            for row in pnl_rows:
+                net = (row["debit"] or Decimal("0")) - (row["credit"] or Decimal("0"))
+                if not net:
+                    continue
+                pnl_net += net
+                closing_lines.append(JournalLine(
+                    account_id=row["account_id"],
+                    debit=max(-net, Decimal("0")),
+                    credit=max(net, Decimal("0")),
+                ))
+            if not closing_lines:
+                continue
+            closing_lines.append(JournalLine(
+                account=retained_earnings,
+                debit=max(pnl_net, Decimal("0")),
+                credit=max(-pnl_net, Decimal("0")),
+            ))
+            closing_entry = JournalEntry.objects.create(
+                company=self.company, branch=branch, fiscal_year=self.year,
+                entry_number=f"REQE2E-CLOSE-{branch.code}",
+                entry_date=self.year.end_date,
+                description="قيد إقفال دورة الاختبار الشاملة",
+                source_type=JournalEntry.Source.CLOSING,
+                created_by=self.manager,
+            )
+            for line in closing_lines:
+                line.entry = closing_entry
+            JournalLine.objects.bulk_create(closing_lines)
+            post_journal(closing_entry.pk, actor=self.manager)
+
+        next_year = FiscalYear.objects.create(
+            company=self.company, name=str(self.year.end_date.year + 1),
+            start_date=self.year.end_date + timedelta(days=1),
+            end_date=date(self.year.end_date.year + 1, 12, 31),
+        )
+        balance_sheet_natures = (
+            ChartOfAccount.Nature.ASSET,
+            ChartOfAccount.Nature.LIABILITY,
+            ChartOfAccount.Nature.EQUITY,
+        )
+        for branch in Branch.objects.filter(company=self.company, is_active=True):
+            balances = JournalLine.objects.filter(
+                entry__company=self.company,
+                entry__fiscal_year=self.year,
+                entry__branch=branch,
+                entry__entry_date__lte=self.year.end_date,
+                entry__status__in=(
+                    JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED,
+                ),
+                account__nature__in=balance_sheet_natures,
+            ).values("account_id").annotate(
+                debit=Sum("debit"), credit=Sum("credit"),
+            )
+            opening_lines = []
+            for row in balances:
+                net = (row["debit"] or Decimal("0")) - (row["credit"] or Decimal("0"))
+                if net:
+                    opening_lines.append(JournalLine(
+                        account_id=row["account_id"],
+                        debit=max(net, Decimal("0")),
+                        credit=max(-net, Decimal("0")),
+                    ))
+            if not opening_lines:
+                continue
+            opening_entry = JournalEntry.objects.create(
+                company=self.company, branch=branch, fiscal_year=next_year,
+                entry_number=f"REQE2E-OPEN-{branch.code}",
+                entry_date=next_year.start_date,
+                description="قيد افتتاح مطابق لأرصدة دورة الاختبار",
+                source_type=JournalEntry.Source.OPENING,
+                created_by=self.manager,
+            )
+            for line in opening_lines:
+                line.entry = opening_entry
+            JournalLine.objects.bulk_create(opening_lines)
+            post_journal(opening_entry.pk, actor=self.manager)
+
+        self.client.force_authenticate(self.manager)
+        closing_review = self.client.get(
+            f"/api/setup/fiscal-years/{self.year.pk}/closing_review/",
+        )
+        self.assertEqual(closing_review.status_code, 200, closing_review.data)
+        self.assertEqual(closing_review.data["unposted_accrual_installments"], 0)
+        self.assertEqual(closing_review.data["unclosed_income_statement_accounts"], 0)
+        self.assertEqual(closing_review.data["opening_balance_mismatches"], 0)
+        self.assertTrue(closing_review.data["can_close"], closing_review.data)
+        closed_year = self.client.post(
+            f"/api/setup/fiscal-years/{self.year.pk}/close/", {}, format="json",
+        )
+        self.assertEqual(closed_year.status_code, 200, closed_year.data)
+        self.year.refresh_from_db()
+        self.assertEqual(self.year.status, FiscalYear.Status.CLOSED)
+        self.assertTrue(JournalEntry.objects.filter(
+            fiscal_year=next_year, source_type=JournalEntry.Source.OPENING,
+            status=JournalEntry.Status.POSTED,
+        ).exists())
+
