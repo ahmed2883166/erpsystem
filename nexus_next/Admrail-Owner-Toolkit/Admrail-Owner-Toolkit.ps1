@@ -434,7 +434,7 @@ function Invoke-NewClientSetup {
     $setup = Join-Path $script:AppRoot "setup-admrail.ps1"
     if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw "First-time setup script is missing from this package." }
     Write-Host "The next step asks you to enter the PostgreSQL administrator password directly. The toolkit does not install PostgreSQL or change that password." -ForegroundColor Yellow
-    & (Get-WindowsPowerShellPath) -NoLogo -NoProfile -ExecutionPolicy Bypass -File $setup
+    & (Get-WindowsPowerShellPath) -NoLogo -NoProfile -ExecutionPolicy Bypass -File $setup -OwnerToolkitLaunch
     if ($LASTEXITCODE -ne 0) { throw "New Client setup did not complete. Keep the database and all generated files; review the error before retrying." }
     Write-Host "New Client setup script completed. Run final diagnostics before handing the system over." -ForegroundColor Green
 }
@@ -545,6 +545,14 @@ function Show-ExistingClientMenu {
                 "1" { Show-Diagnostics }
                 "2" { Start-AdmrailControlCenter }
                 "3" {
+                    $existingEnv = Join-Path $script:AppRoot "backend\.env"
+                    if (-not (Test-Path -LiteralPath $existingEnv -PathType Leaf)) {
+                        $checkpoint = Join-Path $script:AppRoot "backend\.first-setup-state.json"
+                        if (Test-Path -LiteralPath $checkpoint -PathType Leaf) {
+                            throw "A first-time setup was interrupted. Choose New Client > Initialize/Resume; do not use Existing Client repair."
+                        }
+                        throw "No configured backend\.env was found. Choose New Client only for a genuinely new installation, or run diagnostics before proceeding."
+                    }
                     $guided = Join-Path $ToolkitRoot "Invoke-Guided-Setup.ps1"
                     if (-not (Test-Path -LiteralPath $guided -PathType Leaf)) { throw "Existing Client repair helper is missing." }
                     & (Get-WindowsPowerShellPath) -NoLogo -NoProfile -ExecutionPolicy Bypass -File $guided -AppRoot $script:AppRoot
