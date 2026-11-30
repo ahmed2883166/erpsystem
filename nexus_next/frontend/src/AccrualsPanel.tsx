@@ -94,7 +94,7 @@ export default function AccrualsPanel({companyId}:{companyId:number|null}) {
       <label>نوع التسوية<select value={kind} onChange={e=>{const v=e.target.value as AccrualKind;setKind(v);setDebit("");setCredit("");}}>
         {Object.entries(kindLabels).map(([v,l])=><option key={v} value={v}>{l}</option>)}
       </select></label>
-      <label>الفرع<select required value={branch} onChange={e=>setBranch(e.target.value)}><option value="">اختر الفرع</option>{branches.map(b=><option key={b.id} value={b.id}>{b.code} - {b.name_ar}</option>)}</select></label>
+      <label>الفرع<select required value={branch} onChange={e=>{setBranch(e.target.value);setSourceJournal("");}}><option value="">اختر الفرع</option>{branches.map(b=><option key={b.id} value={b.id}>{b.code} - {b.name_ar}</option>)}</select></label>
       <label>السنة المالية<select required value={year} onChange={e=>setYear(e.target.value)}><option value="">اختر سنة مفتوحة</option>{years.map(y=><option key={y.id} value={y.id}>{y.name}</option>)}</select></label>
       <label>تاريخ البداية<input required type="date" value={startDate} onChange={e=>setStartDate(e.target.value)} /></label>
       <label>تاريخ النهاية<input required type="date" min={startDate} value={endDate} onChange={e=>setEndDate(e.target.value)} /></label>
