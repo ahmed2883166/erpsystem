@@ -584,6 +584,32 @@ class AccrualSchedule(models.Model):
             or self.source_journal.status != JournalEntry.Status.POSTED
         ):
             raise ValidationError({"source_journal": "القيد المرجعي يجب أن يكون مرحلًا ويتبع نفس الشركة."})
+        if self.source_journal_id and self.debit_account_id and self.credit_account_id:
+            source_account = (
+                self.credit_account
+                if self.kind in (self.Kind.PREPAID_EXPENSE, self.Kind.ACCRUED_EXPENSE)
+                else self.debit_account
+            )
+            debit_side_expected = self.kind in (
+                self.Kind.PREPAID_EXPENSE,
+                self.Kind.ACCRUED_REVENUE,
+            )
+            source_lines = self.source_journal.lines.filter(account_id=source_account.pk)
+            if debit_side_expected:
+                source_balance = sum(
+                    (line.debit - line.credit for line in source_lines), Decimal("0")
+                )
+            else:
+                source_balance = sum(
+                    (line.credit - line.debit for line in source_lines), Decimal("0")
+                )
+            if source_balance < self.total_amount:
+                raise ValidationError({
+                    "source_journal": (
+                        "القيد المرجعي لا يحتوي على رصيد كافٍ في حساب الميزانية المرتبط "
+                        "بنوع التسوية."
+                    )
+                })
 
 
 class AccrualInstallment(models.Model):
