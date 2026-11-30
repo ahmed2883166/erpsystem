@@ -463,6 +463,22 @@ function Start-AdmrailControlCenter {
     Write-Host "AdmRail Control Center opened. Use it to start or stop the secured LAN application." -ForegroundColor Green
     Write-Log "AdmRail Control Center launched."
 }
+function Install-AccrualAutoPostingTask {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw "Run AdmRail Owner Toolkit as Administrator to register the Windows scheduled task."
+    }
+    $installer = Join-Path $script:AppRoot "scripts\install-accrual-task.ps1"
+    if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
+        throw "Accrual task installer is missing: $installer"
+    }
+    & (Get-WindowsPowerShellPath) -NoLogo -NoProfile -ExecutionPolicy Bypass -File $installer
+    if ($LASTEXITCODE -ne 0) {
+        throw "Automatic accrual task installation failed. Existing schedules and journals were not changed."
+    }
+}
+
 function Show-NewClientMenu {
     while ($true) {
         Clear-Host
@@ -477,6 +493,7 @@ function Show-NewClientMenu {
         Write-Host "6) Configure encrypted backup location"
         Write-Host "7) Initialize backup encryption key (first time only; requires offline recovery USB)"
         Write-Host "8) Run final diagnostics"
+        Write-Host "9) Install daily automatic posting for approved due accruals (10:15 PM)"
         Write-Host "0) Back"
         $choice = Read-Host "Your choice"
         try {
@@ -493,6 +510,7 @@ function Show-NewClientMenu {
                 "6" { Set-BackupLocation }
                 "7" { Initialize-BackupEncryption }
                 "8" { Show-Diagnostics }
+                "9" { Install-AccrualAutoPostingTask }
                 "0" { return }
                 default { Write-Host "Invalid choice." -ForegroundColor Yellow }
             }
@@ -519,6 +537,7 @@ function Show-ExistingClientMenu {
         Write-Host "8) Configure encrypted backup location"
         Write-Host "9) Initialize backup encryption key (only if missing)"
         Write-Host "10) View toolkit/application logs"
+        Write-Host "11) Install or update daily automatic accrual posting task (10:15 PM)"
         Write-Host "0) Back"
         $choice = Read-Host "Your choice"
         try {
@@ -538,6 +557,7 @@ function Show-ExistingClientMenu {
                 "8" { Set-BackupLocation }
                 "9" { Initialize-BackupEncryption }
                 "10" { Show-Logs }
+                "11" { Install-AccrualAutoPostingTask }
                 "0" { return }
                 default { Write-Host "Invalid choice." -ForegroundColor Yellow }
             }
