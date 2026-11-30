@@ -338,6 +338,68 @@ function Show-Diagnostics {
     Write-Host "Diagnostics report saved: $report" -ForegroundColor Green
     Write-Log "Diagnostics report created: $report"
 }
+function Set-BackupLocation {
+    $python = Get-AppPython
+    $backend = Join-Path $script:AppRoot "backend"
+    $drives = @([System.IO.DriveInfo]::GetDrives() | Where-Object {
+        $_.IsReady -and ($_.DriveType -eq [System.IO.DriveType]::Fixed -or $_.DriveType -eq [System.IO.DriveType]::Removable)
+    } | Sort-Object @{ Expression = { if ($_.Name.TrimEnd("\").ToUpperInvariant() -eq "C:") { 1 } else { 0 } } }, @{ Expression = { $_.AvailableFreeSpace }; Descending = $true })
+    if ($drives.Count -eq 0) { throw "No ready local or removable drive was detected." }
+
+    Write-Host ""
+    Write-Host "AVAILABLE BACKUP DRIVES" -ForegroundColor Cyan
+    for ($i = 0; $i -lt $drives.Count; $i++) {
+        $freeGB = [math]::Round($drives[$i].AvailableFreeSpace / 1GB, 1)
+        $systemTag = if ($drives[$i].Name.TrimEnd("\").ToUpperInvariant() -eq "C:") { " (SYSTEM DRIVE)" } else { "" }
+        Write-Host ("{0}) {1} - {2} GB free{3}" -f ($i + 1), $drives[$i].Name, $freeGB, $systemTag)
+    }
+    $preferred = $drives | Where-Object { $_.Name.TrimEnd("\").ToUpperInvariant() -ne "C:" } | Select-Object -First 1
+    if (-not $preferred) { $preferred = $drives[0] }
+    $defaultPath = Join-Path $preferred.Name "AdmRailBackups"
+    $enteredPath = Read-Host "Backup folder path [$defaultPath]"
+    $backupPath = if ([string]::IsNullOrWhiteSpace($enteredPath)) { $defaultPath } else { $enteredPath.Trim().Trim('"') }
+    if (-not [System.IO.Path]::IsPathRooted($backupPath)) { throw "Enter an absolute folder path, for example K:\AdmRailBackups." }
+    $backupPath = [System.IO.Path]::GetFullPath($backupPath)
+
+    $root = [System.IO.Path]::GetPathRoot($backupPath)
+    if ($root.TrimEnd("\").ToUpperInvariant() -eq "C:") {
+        Write-Host "WARNING: This location is on the Windows system drive. A disk failure may affect both the ERP and its backups." -ForegroundColor Yellow
+        $approval = Read-Host "Type USE-C-DRIVE to confirm this location"
+        if ($approval -cne "USE-C-DRIVE") { Write-Host "Cancelled. Backup settings were not changed."; return }
+    }
+
+    New-Item -ItemType Directory -Force -Path $backupPath -ErrorAction Stop | Out-Null
+    $probe = Join-Path $backupPath (".admrail-write-test-" + [guid]::NewGuid().ToString("N") + ".tmp")
+    try {
+        [System.IO.File]::WriteAllText($probe, "AdmRail backup destination test")
+    } finally {
+        if (Test-Path -LiteralPath $probe -PathType Leaf) { Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue }
+    }
+
+    $env:ADMRAIL_BACKUP_PATH = $backupPath
+    Push-Location $backend
+    try {
+        $output = & $python manage.py shell -c "import os; from core.models import BackupConfiguration; c, _ = BackupConfiguration.objects.get_or_create(pk=1); c.backup_path = os.environ['ADMRAIL_BACKUP_PATH']; c.enabled = True; c.save(); print(c.backup_path)" 2>&1
+        $exitCode = $LASTEXITCODE
+        if ($exitCode -ne 0) { throw ("Could not save backup settings: " + (($output | Out-String).Trim())) }
+    } finally {
+        Pop-Location
+        Remove-Item Env:ADMRAIL_BACKUP_PATH -ErrorAction SilentlyContinue
+    }
+
+    Push-Location $backend
+    try {
+        $verified = @(& $python manage.py get_backup_configuration 2>&1)
+        if ($LASTEXITCODE -ne 0 -or (($verified | Select-Object -Last 1).ToString().Trim() -ne $backupPath)) {
+            throw "Backup destination was saved but could not be verified. Review the toolkit log before creating a backup."
+        }
+    } finally { Pop-Location }
+
+    Write-Host "Backup destination configured and verified:" -ForegroundColor Green
+    Write-Host $backupPath -ForegroundColor Green
+    Write-Host "Only the backup configuration was updated. ERP transactions and accounting data were not changed." -ForegroundColor Yellow
+    Write-Log ("Backup destination configured: " + $backupPath)
+}
 function Invoke-Backup {
     $null = Read-AppConfig
     $scriptPath = Join-Path $script:AppRoot "scripts\backup-postgres.ps1"
@@ -421,6 +483,7 @@ try {
         Write-Host "7) Install or repair Python 3.12 environment"
         Write-Host "8) Validate or create backend environment configuration"
         Write-Host "9) Database connection and storage status (read-only)"
+        Write-Host "10) Configure backup location (automatic drive discovery)"
         Write-Host "0) Exit"
         $choice = Read-Host "Your choice"
         try {
@@ -434,6 +497,7 @@ try {
                 "7" { Initialize-PythonEnvironment }
                 "8" { Configure-EnvironmentFile }
                 "9" { Show-DatabaseConnectionStatus }
+                "10" { Set-BackupLocation }
                 "0" { $script:ExitRequested = $true }
                 default { Write-Host "Invalid choice." -ForegroundColor Yellow }
             }
