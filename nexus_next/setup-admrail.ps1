@@ -14,6 +14,19 @@ function Read-PlainSecret([string]$Prompt) {
     finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($Ptr) }
 }
 
+function Invoke-AdminSqlFile([string]$Sql) {
+    $file = Join-Path $env:TEMP ("admrail-first-setup-" + [guid]::NewGuid().ToString("N") + ".sql")
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    try {
+        [IO.File]::WriteAllText($file, $Sql, (New-Object System.Text.UTF8Encoding($false)))
+        & (Join-Path $env:SystemRoot "System32\icacls.exe") $file /inheritance:r /grant:r "$($identity):F" "SYSTEM:F" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Could not secure the temporary PostgreSQL setup command file." }
+        $Output = & $script:Psql -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U postgres -d postgres -f $file 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "PostgreSQL rejected a setup command: $($Output -join ' ')" }
+    } finally {
+        if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+    }
+}
 function Invoke-Psql([string]$Database, [string]$Sql) {
     $Output = & $script:Psql -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U postgres -d $Database -Atc $Sql 2>&1
     if ($LASTEXITCODE -ne 0) { throw "PostgreSQL rejected a setup command: $($Output -join ' ')" }
@@ -66,8 +79,8 @@ try {
     try { $Rng.GetBytes($Bytes) } finally { $Rng.Dispose() }
     $DbPassword = [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+','A').Replace('/','B')
     $SqlPassword = $DbPassword.Replace("'","''")
-    $null = Invoke-Psql "postgres" "CREATE ROLE admrail_app LOGIN PASSWORD '$SqlPassword';"
-    $null = Invoke-Psql "postgres" "CREATE DATABASE admrail_db OWNER admrail_app ENCODING 'UTF8';"
+    $null = Invoke-AdminSqlFile "CREATE ROLE admrail_app LOGIN PASSWORD '$SqlPassword';"
+    $null = Invoke-AdminSqlFile "CREATE DATABASE admrail_db OWNER admrail_app ENCODING 'UTF8';"
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
 
     $SecretBytes = New-Object byte[] 64
