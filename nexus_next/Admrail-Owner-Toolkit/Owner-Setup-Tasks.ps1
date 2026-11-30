@@ -29,7 +29,7 @@ function Get-SetupPython {
 function Get-AppPython {
     $Candidate = Join-Path $Backend ".venv\Scripts\python.exe"
     if (-not (Test-Path -LiteralPath $Candidate -PathType Leaf)) { $Candidate = Join-Path $AppRoot "runtime\python.exe" }
-    if (-not (Test-Path -LiteralPath $Candidate -PathType Leaf)) { throw "Python runtime is missing. Run option 7 first." }
+    if (-not (Test-Path -LiteralPath $Candidate -PathType Leaf)) { throw "Python runtime is missing. Run option 6, then choose Python setup." }
     return $Candidate
 }
 function Convert-SecureStringToPlainText([Security.SecureString]$Secure) {
