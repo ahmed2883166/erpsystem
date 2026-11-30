@@ -1,34 +1,55 @@
-# Admrail Owner Toolkit (vendor-only)
+# Admrail Owner Toolkit
 
-This utility is for the software owner/vendor. It is separate from the customer-facing ERP interface and is not a customer employee tool.
+The Owner Toolkit is a local Windows maintenance utility for the software owner. It is separate from the ERP user interface and must not be distributed to ordinary company users.
 
-## Install
-1. Copy the entire `Admrail-Owner-Toolkit` folder beside the ERP application folder, or inside any subfolder under the ERP application root.
-2. Run `Start-Owner-Toolkit.cmd`.
-3. On first run, create a private owner PIN of at least 12 characters.
+## Install and start
 
-The toolkit searches parent folders for an application root containing `backend\manage.py` and an embedded or virtual-environment Python runtime. It does not require `backend\.env` to create a diagnostics report.
+1. Download and extract the complete Admrail source/package ZIP.
+2. Keep the `Admrail-Owner-Toolkit` folder inside the extracted `nexus_next` application folder.
+3. Run `Start-Owner-Toolkit.cmd`.
+4. On first launch, create an owner PIN with at least 12 characters.
 
-## Functions
-- Diagnostics: reports paths, runtime presence, PostgreSQL service/tool availability, and whether `.env` exists. It does not print secrets.
-- Encrypted backup: delegates to the application's existing encrypted backup workflow.
-- Restore: restores to a separately named NEW database. It does not overwrite the active database.
-- Migrations: runs Django checks and displays the migration plan, requires explicit `APPLY`, and first invokes the backup workflow.
-- Logs: lists toolkit and application log files.
+The toolkit locates the application by searching parent folders for `backend\manage.py`. Diagnostics can run before Python or `backend\.env` has been configured.
 
-## Safety boundaries
-- Database creation, rename, and deletion are available only through the separate PostgreSQL manager in menu option 6. Rename/deletion require the application to be stopped; deletion requires a verified encrypted backup and exact-name confirmation. The toolkit does not provide a database reset or silently switch the active database.
-- The PIN is a local deterrent and PBKDF2 hash, not a substitute for Windows ACLs, signed vendor releases, or administrator account security.
-- Backup requires a configured backup destination and initialized offline backup-encryption key.
-- Restore and migration functions are not considered production-validated until tested on the target Windows installation with a separate restore database.
-- Never distribute private owner signing keys or recovery secrets with this toolkit.
+## Main menu
 
+1. **Diagnostics** — checks application paths, Python runtime, PostgreSQL service/client tools, and configuration-file presence. It does not print credentials.
+2. **Create encrypted backup** — calls the application's encrypted backup workflow. A configured backup destination and initialized offline recovery key are required.
+3. **Restore to a NEW database** — restores a backup to a separately named database. It does not overwrite or switch the active database.
+4. **Apply Django migrations** — runs Django checks, displays the migration plan, creates an encrypted backup first, and requires the exact confirmation `APPLY`.
+5. **View toolkit/application logs** — lists available log files and displays the last 100 lines of a selected file.
+6. **Database and PostgreSQL role management** — opens the owner-only PostgreSQL manager.
+7. **Install or repair Python 3.12 environment** — creates `backend\.venv` if needed, installs `backend\requirements.txt`, and verifies Django and psycopg imports.
+8. **Validate or create backend environment configuration** — validates an existing `backend\.env` without changing it. If the file is missing, it creates one from `backend\.env.example`, generates independent Django/encryption keys, asks for the existing PostgreSQL database/role credentials, and restricts the file with Windows ACLs. It does not create a database or run migrations.
 
-## إدارة قواعد البيانات والمستخدمين
-- من القائمة الرئيسية اختر **6) إدارة قواعد البيانات ومستخدمي PostgreSQL** بعد تسجيل دخول مالك البرنامج.
-- تفتح أداة إدارة PostgreSQL المرفقة بالبرنامج، وتعرض أسماء قواعد البيانات الموجودة فعليًا على الخادم، مع تمييز قاعدة Admrail النشطة.
-- تشمل الأداة إنشاء قاعدة جديدة، تغيير اسم أي قاعدة محددة؛ وإذا كانت هي قاعدة Admrail النشطة يُحدّث ملف الاتصال تلقائيًا، حذف قاعدة غير نشطة بعد نسخة احتياطية مشفرة وتأكيد الاسم، وعرض قواعد البيانات.
-- من الخيار **12) اكتشاف وربط قاعدة بيانات موجودة تلقائيًا** تعرض الأداة قواعد PostgreSQL المكتشفة مع المالك والترميز والحجم، وتسمح بالاختيار من القائمة أو إدخال الاسم يدويًا. تفحص مخطط Django وخطة الترحيلات أولًا، وتحفظ نسخة مشفرة متحققًا منها، ولا تنفذ الترحيلات إلا بعد كتابة `APPLY`. القواعد ذات الجداول غير المتوافقة تُرفض دون تعديلها. هذا المسار مخصص لقواعد Admrail المتوافقة، وليس لاستيراد قواعد أنظمة ERP خارجية.
-- تتضمن إدارة أدوار PostgreSQL (المستخدمين): عرض الحسابات، إنشاء حساب دخول، تفعيل/إيقاف تسجيل الدخول، وتغيير كلمة المرور أو حذف حساب غير مستخدم بعد فحوصات الحماية.
-- كلمة مرور مسؤول PostgreSQL تُطلب داخل الأداة عند فتحها ولا تُحفظ في ملفات البرنامج. لا تُدخلها إلا على جهاز الخادم وبيد مالك البرنامج.
-- لا تعرض هذه الوظيفة داخل حسابات موظفي الشركات أو واجهة الويب.
+## PostgreSQL Database Manager
+
+The database manager provides the following operations:
+
+1. Check connection and database status.
+2. Update the current database while preserving data.
+3. Create a new database.
+4. Rename a selected database.
+5. Delete an inactive database after an encrypted backup and exact-name confirmation.
+6. Change the Admrail PostgreSQL application-role password.
+7. Change an Admrail application user's Django password.
+8. Restore a backup to a separate database.
+9. List databases and identify the active database.
+10. Initialize a new database and optionally delete the old database only after the new one succeeds and two confirmations are supplied.
+11. Manage PostgreSQL roles: list, create, enable/disable login, change passwords, and drop unused roles after safety checks.
+12. Discover and connect an existing compatible Admrail database after backup, schema checks, and explicit migration confirmation.
+
+## Safety and security
+
+- The toolkit requires the owner PIN before exposing maintenance operations. The PIN is a local access gate, not a replacement for Windows account security or signed releases.
+- Existing `backend\.env` files are never overwritten by option 8. Existing encryption keys are not regenerated because they may be required to decrypt stored application data.
+- The application database role is not granted PostgreSQL superuser, CREATEDB, or CREATEROLE privileges automatically.
+- The active application database is protected from deletion. Database replacement uses a separate new database and retains the old database until successful verification and explicit confirmation.
+- Temporary SQL and plaintext backup files are removed after use. Access to sensitive temporary files is restricted where supported.
+- Password rotation attempts to roll the PostgreSQL role password back if updating `backend\.env` fails.
+- Never place `backend\.env`, owner PIN files, backup recovery files, encryption keys, or actual database backups in a public repository or share them with users.
+- The toolkit and restore/migration workflows must be validated on the target Windows/PostgreSQL installation before production use.
+
+## Downloading the complete source
+
+The complete repository branch ZIP includes the application source, scripts, toolkit, and documentation. It does not include local secrets or database contents that are excluded from version control.
