@@ -797,6 +797,13 @@ function Invoke-GuidedSetupRepair {
     if (-not (Test-Path -LiteralPath (Join-Path $frontend "package-lock.json") -PathType Leaf)) {
         throw "frontend\package-lock.json is missing. Backend setup completed, but frontend installation was not attempted."
     }
+    $nodeCommand = Get-Command "node.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $nodeCommand) { throw "Node.js 22 or newer was not found. Install Node.js 22, then rerun this option; database setup is already complete." }
+    $nodeVersion = (& $nodeCommand.Source --version).Trim()
+    $nodeMajor = 0
+    if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v?(\d+)\.' -or -not [int]::TryParse($Matches[1],[ref]$nodeMajor) -or $nodeMajor -lt 22) {
+        throw "Node.js 22 or newer is required. Detected version: $nodeVersion"
+    }
     $npmPath = $null
     $npmCommand = Get-Command "npm.cmd" -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($npmCommand) { $npmPath = $npmCommand.Source }
