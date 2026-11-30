@@ -9,7 +9,7 @@ The Owner Toolkit is a local Windows maintenance utility for the software owner.
 3. Run `Start-Owner-Toolkit.cmd`.
 4. On first launch, create an owner PIN with at least 12 characters.
 
-The toolkit locates the application by searching parent folders for `backend\manage.py`. Diagnostics can run before Python or `backend\.env` has been configured.
+The toolkit locates the application by searching parent folders for `backend\manage.py`. Diagnostics can run before Python or `backend\.env` has been configured. The eight numbered options are part of the owner-only maintenance toolkit; the ERP application itself remains a separate program.
 
 ## Main menu
 
@@ -17,7 +17,7 @@ The toolkit locates the application by searching parent folders for `backend\man
 2. **Create encrypted backup** — calls the application's encrypted backup workflow. A configured backup destination and initialized offline recovery key are required.
 3. **Restore to a NEW database** — restores a backup to a separately named database. It does not overwrite or switch the active database.
 4. **Apply Django migrations** — runs Django checks, displays the migration plan, creates an encrypted backup first, and requires the exact confirmation `APPLY`.
-5. **View toolkit/application logs** — lists available log files and displays the last 100 lines of a selected file.
+5. **View toolkit/application logs** — lists the latest toolkit and application log files with their names, sizes, and timestamps.
 6. **Database and PostgreSQL role management** — opens the owner-only PostgreSQL manager.
 7. **Install or repair Python 3.12 environment** — creates `backend\.venv` if needed, installs `backend\requirements.txt`, and verifies Django and psycopg imports.
 8. **Validate or create backend environment configuration** — validates an existing `backend\.env` without changing it. If the file is missing, it creates one from `backend\.env.example`, generates independent Django/encryption keys, asks for the existing PostgreSQL database/role credentials, and restricts the file with Windows ACLs. It does not create a database or run migrations.
