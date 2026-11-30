@@ -35,6 +35,30 @@ from .services import calculate_payroll_cycle, post_payroll_cycle, prepare_payro
 from .security import sensitive_value_hash
 
 
+def _scope_employee_records(queryset, user, employee_path="employee"):
+    """Limit sensitive HR records to HR-capable company roles, the employee, or their manager."""
+    if is_platform_owner(user):
+        return queryset.none()
+    if user.is_superuser:
+        return queryset
+    queryset = queryset.filter(
+        **{
+            f"{employee_path}__company__in": accessible_companies(user),
+            f"{employee_path}__branch__in": accessible_branches(user),
+        }
+    )
+    hr_company_ids = CompanyMembership.objects.filter(
+        user=user,
+        is_active=True,
+        role__in=("admin", "accountant"),
+    ).values("company_id")
+    return queryset.filter(
+        Q(**{f"{employee_path}__company_id__in": hr_company_ids})
+        | Q(**{f"{employee_path}__user_id": user.pk})
+        | Q(**{f"{employee_path}__manager__user_id": user.pk})
+    )
+
+
 class CompanyScopedViewSet(viewsets.ModelViewSet):
     permission_classes = (CompanyRolePermission,)
 
@@ -74,13 +98,8 @@ class EmployeeScopedViewSet(viewsets.ModelViewSet):
     permission_classes = (IsAuthenticated,)
 
     def get_queryset(self):
-        """تجهيز السجلات المسموح بعرضها بعد تطبيق نطاق الشركة والفرع."""
-        qs = self.queryset
-        if not self.request.user.is_superuser or is_platform_owner(self.request.user):
-            qs = qs.filter(
-                employee__company__in=accessible_companies(self.request.user),
-                employee__branch__in=accessible_branches(self.request.user),
-            )
+        """Restrict confidential employee records to authorized HR roles or the employee/manager."""
+        qs = _scope_employee_records(self.queryset, self.request.user)
         company_id = self.request.query_params.get("company")
         if company_id:
             qs = qs.filter(employee__company_id=company_id)
@@ -747,13 +766,8 @@ class LoanInstallmentViewSet(viewsets.ModelViewSet):
     filterset_fields = ("loan", "loan__employee", "loan__employee__company", "due_date", "status")
 
     def get_queryset(self):
-        """تجهيز السجلات المسموح بعرضها بعد تطبيق نطاق الشركة والفرع."""
-        qs = self.queryset
-        if not self.request.user.is_superuser or is_platform_owner(self.request.user):
-            qs = qs.filter(
-                loan__employee__company__in=accessible_companies(self.request.user),
-                loan__employee__branch__in=accessible_branches(self.request.user),
-            )
+        """Restrict confidential loan installments to authorized HR roles or the employee/manager."""
+        qs = _scope_employee_records(self.queryset, self.request.user, employee_path="loan__employee")
         company_id = self.request.query_params.get("company")
         if company_id:
             qs = qs.filter(loan__employee__company_id=company_id)
