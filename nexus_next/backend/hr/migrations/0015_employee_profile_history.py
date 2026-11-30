@@ -7,7 +7,7 @@ import hr.fields
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("companies", "0001_initial"),
+        ("companies", "0003_companymembership_branch_scope"),
         ("hr", "0014_employee_insurance_employment_profile"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
