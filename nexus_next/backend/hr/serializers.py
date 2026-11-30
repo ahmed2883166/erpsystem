@@ -59,17 +59,32 @@ class EmployeeSerializer(serializers.ModelSerializer):
         return bool(
             user and user.is_authenticated and (
                 instance.user_id == user.pk
-                or (instance.manager_id and instance.manager.user_id == user.pk)
                 or user.has_perm("hr.view_sensitive_employee_data")
             )
         )
 
     def to_representation(self, instance):
-        """Expose full identifiers only to the employee or explicitly authorized staff."""
+        """Expose confidential identifiers and compensation only to the employee or explicitly authorized staff."""
         data = super().to_representation(instance)
         if not self._can_view_sensitive_data(instance):
             for field in ("national_id", "insurance_number", "bank_account"):
                 data[field] = "••••••••" if data[field] else ""
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        can_view_compensation = bool(
+            user and user.is_authenticated and (
+                instance.user_id == user.pk
+                or user.has_perm("hr.view_sensitive_employee_data")
+                or CompanyMembership.objects.filter(
+                    user=user, company_id=instance.company_id, is_active=True,
+                    role__in=("admin", "accountant"),
+                ).exists()
+            )
+        )
+        if not can_view_compensation:
+            for field in ("basic_salary", "payment_method", "bank_name", "currency"):
+                data.pop(field, None)
+            data.pop("currency_code", None)
         return data
 
     class Meta:
