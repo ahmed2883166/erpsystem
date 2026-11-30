@@ -111,7 +111,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({field: "القيمة المحددة لا تتبع الشركة."})
 
         national_id = attrs.get("national_id", getattr(self.instance, "national_id", ""))
-        if national_id and (not national_id.isdigit() or len(national_id) != 14):
+        if national_id and company and company.country == "EG" and (not national_id.isdigit() or len(national_id) != 14):
             raise serializers.ValidationError({"national_id": "الرقم القومي المصري يجب أن يتكون من 14 رقمًا."})
         if national_id and company:
             duplicate = Employee.objects.filter(company=company, national_id_hash=sensitive_value_hash(national_id))
