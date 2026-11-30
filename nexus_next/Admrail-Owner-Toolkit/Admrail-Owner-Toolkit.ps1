@@ -237,7 +237,7 @@ function Get-DatabaseConnectionStatus {
     $result = [ordered]@{
         Status = "NOT TESTED"; Database = ""; Role = ""; Host = ""; Port = ""
         ServerVersion = ""; DatabaseSize = ""; DataDirectory = ""; PublicTables = ""
-        HasDjangoMigrations = ""; MigrationRecords = ""; Error = ""
+        HasDjangoMigrations = ""; Error = ""
     }
     try {
         $config = Read-AppConfig
@@ -247,7 +247,7 @@ function Get-DatabaseConnectionStatus {
         $result.Port = if ($config.POSTGRES_PORT) { $config.POSTGRES_PORT } else { "5432" }
         $pg = Get-PostgresTools
         if (-not $pg.ContainsKey("psql.exe")) { throw "PostgreSQL psql.exe was not found." }
-        $sql = "SELECT json_build_object('database',current_database(),'role',current_user,'server_version',current_setting('server_version'),'database_size',pg_size_pretty(pg_database_size(current_database())),'data_directory',COALESCE(NULLIF(current_setting('data_directory',true),''),'Not exposed to application role'),'public_tables',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'),'has_django_migrations',to_regclass('public.django_migrations') IS NOT NULL,'migration_records',CASE WHEN to_regclass('public.django_migrations') IS NULL THEN 0 ELSE (SELECT count(*) FROM public.django_migrations) END)::text;"
+        $sql = "SELECT json_build_object('database',current_database(),'role',current_user,'server_version',current_setting('server_version'),'database_size',pg_size_pretty(pg_database_size(current_database())),'data_directory',COALESCE(NULLIF(current_setting('data_directory',true),''),'Not exposed to application role'),'public_tables',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'),'has_django_migrations',to_regclass('public.django_migrations') IS NOT NULL)::text;"
         $env:PGPASSWORD = $config.POSTGRES_PASSWORD
         try {
             $output = & $pg["psql.exe"] -X -q -v ON_ERROR_STOP=1 -h $result.Host -p $result.Port -U $result.Role -d $result.Database -Atc $sql 2>&1
@@ -265,7 +265,6 @@ function Get-DatabaseConnectionStatus {
         $result.DataDirectory = [string]$json.data_directory
         $result.PublicTables = [string]$json.public_tables
         $result.HasDjangoMigrations = [string]$json.has_django_migrations
-        $result.MigrationRecords = [string]$json.migration_records
     } catch {
         $result.Status = "FAILED"
         $result.Error = $_.Exception.Message
@@ -288,7 +287,6 @@ function Show-DatabaseConnectionStatus {
         Write-Host "PostgreSQL data directory: $($status.DataDirectory)"
         Write-Host "Visible public tables: $($status.PublicTables)"
         Write-Host "Django migration table exists: $($status.HasDjangoMigrations)"
-        Write-Host "Django migration records: $($status.MigrationRecords)"
         if ($status.HasDjangoMigrations -eq "False") {
             Write-Host "Schema status: Django migration history is not present yet." -ForegroundColor Yellow
         } else {
