@@ -1638,6 +1638,18 @@ export const hrApi = {
   },
   // جلب نتائج احتساب دورة المرتبات وتفاصيل عناصرها.
   payrollResults: (id:number) => request<HrPayrollResult[]>(`/api/hr/payroll-cycles/${id}/results/`),
+  // قراءة أفراد أسرة الموظف.
+  employeeFamily: (employeeId:number) => request<HrEmployeeFamilyMember[]>(`/api/hr/employee-family/?employee=${employeeId}`),
+  // إضافة فرد أسرة إلى الملف المركزي.
+  createEmployeeFamilyMember: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrEmployeeFamilyMember>("/api/hr/employee-family/", {method:"POST",body:JSON.stringify(payload)}); },
+  // قراءة عقود الموظف وسجل نسخها.
+  employeeContracts: (employeeId:number) => request<HrEmployeeContract[]>(`/api/hr/employee-contracts/?employee=${employeeId}`),
+  // تسجيل نسخة عقد جديدة.
+  createEmployeeContract: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrEmployeeContract>("/api/hr/employee-contracts/", {method:"POST",body:JSON.stringify(payload)}); },
+  // قراءة التاريخ الوظيفي للموظف.
+  employmentEvents: (employeeId:number) => request<HrEmploymentEvent[]>(`/api/hr/employment-events/?employee=${employeeId}`),
+  // إضافة حركة وظيفية موثقة إلى السجل الزمني.
+  createEmploymentEvent: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrEmploymentEvent>("/api/hr/employment-events/", {method:"POST",body:JSON.stringify(payload)}); },
 };
 
 export type HrPayrollComponent = {id:number;company:number;code:string;name_ar:string;kind:"earning"|"deduction"|"employer_share";method:"fixed"|"percent_basic"|"per_day"|"per_hour"|"friday_double_day"|"employee_insurance"|"employer_insurance"|"progressive_tax"|"manual";default_value:string;affects_taxable_base:boolean;affects_insurance_base:boolean;requires_approval:boolean;is_active:boolean;expense_account:number|null;payable_account:number|null};
@@ -1645,3 +1657,20 @@ export type HrEmployeeComponent = {id:number;employee:number;component:number;co
 export type HrAttendance = {id:number;employee:number;employee_code:string;employee_name:string;work_date:string;status:"present"|"absent"|"leave"|"unpaid_leave"|"holiday";worked_hours:string;overtime_hours:string;friday_worked:boolean;late_minutes:number;notes:string};
 export type HrLeaveRequest = {id:number;employee:number;employee_name:string;kind:"annual"|"sick"|"emergency"|"unpaid";start_date:string;end_date:string;days:string;reason:string;status:"pending"|"approved"|"rejected"};
 export type HrEmployeeLoan = {id:number;employee:number;employee_name:string;reference:string;issue_date:string;principal:string;installment_count:number;installment_amount:string;receivable_account:number|null;outstanding_balance:string;status:"draft"|"pending"|"active"|"settled"|"suspended";disbursement_transaction:number|null;disbursed_at:string|null;approval_pending?:boolean;detail?:string;notes:string};
+
+
+export type HrEmployeeFamilyMember = {
+  id:number; employee:number; full_name:string; relation:"spouse"|"son"|"daughter"|"father"|"mother"|"other";
+  national_id:string; birth_date:string|null; is_dependent:boolean; phone:string; notes:string; created_at:string;
+};
+export type HrEmployeeContract = {
+  id:number; employee:number; reference:string; contract_type:"permanent"|"fixed"|"temporary"|"part_time";
+  start_date:string; end_date:string|null; basic_salary_snapshot:string; currency:number; status:"draft"|"active"|"expired"|"cancelled";
+  document_name:string; document_reference:string; notes:string; created_by:number|null; created_at:string;
+};
+export type HrEmploymentEvent = {
+  id:number; employee:number; event_type:"hired"|"transfer"|"promotion"|"status_change"|"contract_change"|"resigned"|"retired"|"terminated";
+  effective_date:string; previous_branch:number|null; new_branch:number|null; previous_department:number|null; new_department:number|null;
+  previous_position:number|null; new_position:number|null; previous_status:string; new_status:string; reason:string;
+  created_by:number|null; created_at:string;
+};
