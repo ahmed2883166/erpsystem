@@ -5219,3 +5219,122 @@ class SupplierReturnIntegrityTests(TransactionTestCase):
             ).count(),
             2,
         )
+
+
+class SupplierRefundConcurrencyTests(TransactionTestCase):
+    """PostgreSQL regression: concurrent refunds cannot spend the same supplier credit twice."""
+
+    def setUp(self):
+        self.client = APIClient()
+        PurchasingWorkflowTests.setUp(self)
+
+    def test_concurrent_refunds_against_different_returns_cannot_overdraw_supplier_credit(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("Supplier credit serialization requires PostgreSQL row locks.")
+
+        from purchasing.models import SupplierRefund
+        from accounting.models import ChartOfAccount
+
+        receipt_id, receipt_line_id = PurchasingWorkflowTests._create_and_post_receipt(self)
+        invoice = self.client.post("/api/purchasing/invoices/", {
+            "company": self.company.pk, "supplier": self.supplier.pk, "receipt": receipt_id,
+            "invoice_number": "INV-REFUND-CONCURRENT", "invoice_date": "2026-03-10",
+            "lines": [{"receipt_line": receipt_line_id, "unit_price": "100", "tax_rate": "14"}],
+        }, format="json")
+        self.assertEqual(invoice.status_code, 201, invoice.data)
+        posted_invoice = self.client.post(
+            f"/api/purchasing/invoices/{invoice.data['id']}/post/", {}, format="json",
+        )
+        self.assertEqual(posted_invoice.status_code, 200, posted_invoice.data)
+
+        bank = ChartOfAccount.objects.create(
+            company=self.company, code="1198", name_ar="بنك اختبار تزامن الاسترداد",
+            nature=ChartOfAccount.Nature.ASSET,
+        )
+        TreasuryAccount.objects.create(
+            company=self.company, branch=self.branch, account=bank,
+            kind=TreasuryAccount.Kind.BANK, code="BANK-REFUND-CONCURRENT",
+            name_ar="بنك اختبار تزامن الاسترداد", currency_code="EGP",
+            opening_balance=Decimal("1000"),
+        )
+        payment = self.client.post("/api/purchasing/payments/", {
+            "company": self.company.pk, "supplier": self.supplier.pk,
+            "invoice": invoice.data["id"], "payment_number": "PAY-REFUND-CONCURRENT",
+            "payment_date": "2026-03-11", "method": "bank",
+            "payment_account": bank.pk, "amount": "228",
+        }, format="json")
+        self.assertEqual(payment.status_code, 201, payment.data)
+        posted_payment = self.client.post(
+            f"/api/purchasing/payments/{payment.data['id']}/post/", {}, format="json",
+        )
+        self.assertEqual(posted_payment.status_code, 200, posted_payment.data)
+
+        return_ids = []
+        for number in ("RET-REFUND-CONCURRENT-A", "RET-REFUND-CONCURRENT-B"):
+            returned = self.client.post("/api/purchasing/returns/", {
+                "company": self.company.pk, "supplier": self.supplier.pk,
+                "invoice": invoice.data["id"], "return_number": number,
+                "return_date": "2026-03-12",
+                "lines": [{"invoice_line": invoice.data["invoice_lines"][0]["id"], "quantity": "1"}],
+            }, format="json")
+            self.assertEqual(returned.status_code, 201, returned.data)
+            posted_return = self.client.post(
+                f"/api/purchasing/returns/{returned.data['id']}/post/", {}, format="json",
+            )
+            self.assertEqual(posted_return.status_code, 200, posted_return.data)
+            return_ids.append(returned.data["id"])
+
+        refund_ids = []
+        for number, return_id in zip(
+            ("REF-REFUND-CONCURRENT-A", "REF-REFUND-CONCURRENT-B"), return_ids,
+        ):
+            refund = self.client.post("/api/purchasing/refunds/", {
+                "company": self.company.pk, "supplier": self.supplier.pk,
+                "return_document": return_id, "refund_number": number,
+                "refund_date": "2026-03-13", "method": "bank",
+                "payment_account": bank.pk, "amount": "150",
+            }, format="json")
+            self.assertEqual(refund.status_code, 201, refund.data)
+            refund_ids.append(refund.data["id"])
+
+        barrier = threading.Barrier(2)
+
+        def post_refund(refund_id):
+            from django.db import close_old_connections
+            close_old_connections()
+            client = APIClient()
+            user = get_user_model().objects.get(pk=self.user.pk)
+            client.force_authenticate(user)
+            barrier.wait(timeout=10)
+            try:
+                response = client.post(
+                    f"/api/purchasing/refunds/{refund_id}/post/", {}, format="json",
+                )
+                return response.status_code, response.data
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            outcomes = list(executor.map(post_refund, refund_ids))
+
+        self.assertEqual([status for status, _ in outcomes].count(200), 1, outcomes)
+        self.assertEqual([status for status, _ in outcomes].count(400), 1, outcomes)
+        posted_refunds = SupplierRefund.objects.filter(
+            pk__in=refund_ids, status=SupplierRefund.Status.POSTED,
+        )
+        self.assertEqual(posted_refunds.count(), 1)
+        self.assertEqual(
+            posted_refunds.aggregate(total=Sum("amount"))["total"],
+            Decimal("150.0000"),
+        )
+        self.assertEqual(
+            supplier_credit_balance(self.company.pk, self.supplier.pk, date(2026, 3, 13)),
+            Decimal("78.0000"),
+        )
+        self.assertEqual(
+            TreasuryTransaction.objects.filter(
+                document_number__startswith="AUTO-PUR-REFUND-",
+                status=TreasuryTransaction.Status.POSTED,
+            ).count(),
+            1,
+        )
