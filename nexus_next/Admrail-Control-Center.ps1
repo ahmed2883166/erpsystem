@@ -6,10 +6,10 @@ $ErrorActionPreference = "Stop"
 $script:AppRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $script:StateRoot = Join-Path $env:LOCALAPPDATA "Admrail\ControlCenter"
 New-Item -ItemType Directory -Force -Path $script:StateRoot | Out-Null
-$script:StateFile = Join-Path $script:StateRoot "lan-service.json"
-$script:StdoutLog = Join-Path $script:StateRoot "lan-service.out.log"
-$script:StderrLog = Join-Path $script:StateRoot "lan-service.err.log"
-$script:Runner = Join-Path $script:AppRoot "run-admrail-lan.ps1"
+$script:StateFile = Join-Path $script:StateRoot "service.json"
+$script:StdoutLog = Join-Path $script:StateRoot "service.out.log"
+$script:StderrLog = Join-Path $script:StateRoot "service.err.log"
+$script:Runner = Join-Path $script:AppRoot "run-admrail-local.ps1"
 $script:Toolkit = Join-Path $script:AppRoot "Admrail-Owner-Toolkit\Start-Owner-Toolkit.cmd"
 $script:PowerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 
@@ -81,11 +81,11 @@ function Refresh-Status {
         }
         $detailsLabel.Text = "PostgreSQL: $pg     |     Backend 8000: $(if ($port8000) {'مفتوح محليًا'} else {'مغلق'})     |     HTTPS 443: $(if ($port443) {'يستمع'} else {'لا يستمع'})"
         $url = Get-LanHost
-        if ($url) { $urlLabel.Text = "عنوان الشبكة: https://$url" } else { $urlLabel.Text = "عنوان الشبكة: اضبط ADMRAIL_LAN_HOST في backend\.env" }
+        if ($url) { $urlLabel.Text = "عنوان التشغيل المحلي: http://127.0.0.1:8000" } else { $urlLabel.Text = "عنوان الشبكة: اضبط ADMRAIL_LAN_HOST في backend\.env" }
         $logBox.Text = Get-LogText
         $stopButton.Enabled = $running
         $startButton.Enabled = -not $running
-        $openButton.Enabled = $running -and $port443 -and [bool]$url
+        $openButton.Enabled = $running -and $port8000
     } catch {
         $statusLabel.Text = "تعذر قراءة الحالة: $($_.Exception.Message)"
         $statusLabel.ForeColor = [System.Drawing.Color]::Firebrick
@@ -97,7 +97,7 @@ function Start-LanService {
     if (-not (Test-Path -LiteralPath $script:Runner -PathType Leaf)) { throw "ملف تشغيل LAN غير موجود: $script:Runner" }
     if (-not (Test-Path -LiteralPath (Join-Path $script:AppRoot "backend\.env") -PathType Leaf)) { throw "ملف backend\.env غير موجود. شغّل التهيئة أولًا." }
     if (Get-TrackedProcess) { throw "Admrail يعمل بالفعل من خلال هذه الأداة." }
-    if ((Test-ListeningPort 8000) -or (Test-ListeningPort 443)) { throw "المنفذ 8000 أو 443 مستخدم بالفعل. لن يتم تشغيل نسخة ثانية أو إيقاف الخدمة الأخرى." }
+    if (Test-ListeningPort 8000) { throw "المنفذ 8000 مستخدم بالفعل. لن يتم تشغيل نسخة ثانية أو إيقاف الخدمة الأخرى." }
     if ((Get-PostgresStatus) -ne "يعمل") { throw "خدمة PostgreSQL متوقفة. شغّل PostgreSQL ثم أعد المحاولة." }
     $hostName = Get-LanHost
     if (-not $hostName) { throw "اضبط ADMRAIL_LAN_HOST في backend\.env أولًا." }
@@ -184,7 +184,7 @@ $urlLabel.ForeColor = [System.Drawing.Color]::MidnightBlue
 $form.Controls.Add($urlLabel)
 
 $startButton = New-Object System.Windows.Forms.Button
-$startButton.Text = "تشغيل خدمة الشبكة"
+$startButton.Text = "تشغيل AdmRail محليًا"
 $startButton.Location = New-Object System.Drawing.Point(30, 195)
 $startButton.Size = New-Object System.Drawing.Size(190, 42)
 $startButton.BackColor = [System.Drawing.Color]::Honeydew
@@ -195,7 +195,7 @@ $startButton.Add_Click({
 $form.Controls.Add($startButton)
 
 $stopButton = New-Object System.Windows.Forms.Button
-$stopButton.Text = "إيقاف خدمة الشبكة"
+$stopButton.Text = "إيقاف AdmRail"
 $stopButton.Location = New-Object System.Drawing.Point(235, 195)
 $stopButton.Size = New-Object System.Drawing.Size(190, 42)
 $stopButton.BackColor = [System.Drawing.Color]::MistyRose
@@ -207,12 +207,11 @@ $stopButton.Add_Click({
 $form.Controls.Add($stopButton)
 
 $openButton = New-Object System.Windows.Forms.Button
-$openButton.Text = "فتح Admrail في المتصفح"
+$openButton.Text = "فتح AdmRail في المتصفح"
 $openButton.Location = New-Object System.Drawing.Point(440, 195)
 $openButton.Size = New-Object System.Drawing.Size(205, 42)
 $openButton.Add_Click({
-    $hostName = Get-LanHost
-    if ($hostName) { Start-Process ("https://" + $hostName) }
+    if (Test-ListeningPort 8000) { Start-Process "http://127.0.0.1:8000" }
 })
 $form.Controls.Add($openButton)
 
