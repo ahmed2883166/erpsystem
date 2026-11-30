@@ -239,7 +239,7 @@ function Show-Diagnostics {
         "Backend present: $(Test-Path (Join-Path $script:AppRoot 'backend\manage.py'))",
         "Python runtime: $([bool]$python)",
         "Environment file present: $(Test-Path -LiteralPath $envFile)",
-        "First-time setup checkpoint present: $(Test-Path -LiteralPath (Join-Path $script:AppRoot 'backend\\.first-setup-state.json'))",
+        "First-time setup checkpoint present: $(Test-Path -LiteralPath (Join-Path $script:AppRoot 'backend\.first-setup-state.json'))",
         "PostgreSQL service: $(if ($service) { $service.Status } else { 'not detected by standard service name' })",
         "psql available: $($pg.ContainsKey('psql.exe'))",
         "pg_dump available: $($pg.ContainsKey('pg_dump.exe'))",
