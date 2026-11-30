@@ -25,8 +25,6 @@ class Command(BaseCommand):
 
         due_ids = AccrualInstallment.objects.filter(
             schedule__status=AccrualSchedule.Status.APPROVED,
-            schedule__branch__is_active=True,
-            fiscal_year__status="open",
             journal_entry__isnull=True,
             period_end__lte=as_of,
         )
