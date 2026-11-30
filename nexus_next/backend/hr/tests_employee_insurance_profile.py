@@ -48,6 +48,22 @@ class EmployeeInsuranceProfileTests(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn("national_id", serializer.errors)
 
+    def test_saudi_identity_number_is_not_forced_to_egyptian_fourteen_digit_length(self):
+        sar = Currency.objects.create(code="SAR", name_ar="ريال سعودي")
+        saudi = Company.objects.create(
+            code="HR-SA-IDENTITY", name_ar="شركة سعودية للاختبار",
+            country="SA", activity="commercial", base_currency=sar,
+        )
+        branch = Branch.objects.create(
+            company=saudi, code="MAIN", name_ar="الرئيسي", is_head_office=True,
+        )
+        serializer = EmployeeSerializer(data={
+            "company": saudi.pk, "code": "SA-EMP-01", "full_name_ar": "موظف سعودي",
+            "branch": branch.pk, "hire_date": "2026-01-01", "basic_salary": "8000",
+            "national_id": "1234567890", "is_insured": False, "insurance_wage": "0",
+        })
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
     def test_duplicate_national_id_is_rejected_within_company(self):
         Employee.objects.create(
             company=self.company, code="EMP-OLD", full_name_ar="موظف سابق",
