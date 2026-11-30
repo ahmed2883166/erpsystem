@@ -379,7 +379,7 @@ function Get-LoginRoles {
     return @($raw -split "\r?\n" | Where-Object { $_ })
 }
 function Show-LoginRoles {
-    $sql = "SELECT rolname || ' | ' || CASE WHEN rolsuper OR rolreplication OR rolbypassrls OR rolcreatedb OR rolcreaterole THEN 'صلاحيات مرتفعة' ELSE 'مستخدم عادي' END || ' | ' || CASE WHEN rolcanlogin THEN 'دخول مفعّل' ELSE 'دخول موقوف' END FROM pg_roles WHERE rolname !~ '^pg_' ORDER BY rolname;"
+    $sql = "SELECT rolname || ' | ' || CASE WHEN rolsuper OR rolreplication OR rolbypassrls OR rolcreatedb OR rolcreaterole THEN 'ELEVATED' ELSE 'STANDARD' END || ' | ' || CASE WHEN rolcanlogin THEN 'LOGIN ENABLED' ELSE 'LOGIN DISABLED' END FROM pg_roles WHERE rolname !~ '^pg_' ORDER BY rolname;"
     $raw = Invoke-Psql $sql
     Write-Host "حسابات PostgreSQL وصلاحياتها:" -ForegroundColor Cyan
     if (-not $raw) { Write-Host "لا توجد حسابات."; return }
@@ -474,13 +474,13 @@ function Remove-LoginRole {
 function Manage-LoginRoles {
     while ($true) {
         Clear-Host
-        Write-Host "إدارة مستخدمي PostgreSQL" -ForegroundColor Cyan
-        Write-Host "1) عرض المستخدمين"
-        Write-Host "2) إنشاء مستخدم جديد"
-        Write-Host "3) تعديل مستخدم (كلمة المرور / تفعيل الدخول / إيقافه)"
-        Write-Host "4) حذف مستخدم غير مستخدم"
-        Write-Host "0) رجوع"
-        $choice = Read-Host "اختيارك"
+        Write-Host "PostgreSQL Role Management" -ForegroundColor Cyan
+        Write-Host "1) List roles"
+        Write-Host "2) Create role"
+        Write-Host "3) Alter role (password / enable / disable login)"
+        Write-Host "4) Drop unused role"
+        Write-Host "0) Back"
+        $choice = Read-Host "Your choice"
         try {
             switch ($choice) {
                 "1" { Show-LoginRoles }
@@ -488,10 +488,10 @@ function Manage-LoginRoles {
                 "3" { Update-LoginRole }
                 "4" { Remove-LoginRole }
                 "0" { return }
-                default { Write-Host "اختيار غير صحيح." }
+                default { Write-Host "Invalid choice." }
             }
-        } catch { Write-Host ("لم تكتمل العملية: " + $_.Exception.Message) -ForegroundColor Red }
-        if ($choice -ne "0") { [void](Read-Host "اضغط Enter للمتابعة") }
+        } catch { Write-Host ("Operation failed: " + $_.Exception.Message) -ForegroundColor Red }
+        if ($choice -ne "0") { [void](Read-Host "Press Enter to continue") }
     }
 }
 try {
@@ -504,21 +504,21 @@ try {
         Write-Host "============================================" -ForegroundColor Cyan
         Write-Host "     Admrail ERP v2 - إدارة قاعدة البيانات" -ForegroundColor Cyan
         Write-Host "============================================" -ForegroundColor Cyan
-        Write-Host "1 - فحص الاتصال وحالة القاعدة"
-        Write-Host "2 - تحديث القاعدة الحالية مع الحفاظ على البيانات"
-        Write-Host "3 - إنشاء قاعدة بيانات جديدة"
-        Write-Host "4 - تغيير اسم قاعدة بيانات محددة"
-        Write-Host "5 - حذف قاعدة قديمة غير نشطة بعد نسخة مشفرة"
-        Write-Host "6 - تغيير كلمة مرور مستخدم PostgreSQL الخاص بالبرنامج"
-        Write-Host "7 - تغيير كلمة مرور مستخدم Admrail"
-        Write-Host "8 - استعادة نسخة إلى قاعدة منفصلة"
-        Write-Host "9 - عرض قواعد البيانات وتحديد القاعدة النشطة"
-        Write-Host "10 - تجهيز قاعدة جديدة واختيار قاعدة قديمة لحذفها بعد النجاح"
-        Write-Host "11 - إدارة مستخدمي PostgreSQL"
-        Write-Host "12 - اكتشاف وربط قاعدة بيانات موجودة تلقائيًا"
-        Write-Host "0 - خروج"
-        Write-Host "ملاحظة: استعادة كلمة مرور postgres المنسية تتطلب إجراء استرداد مسؤول Windows؛ الأداة لا تتجاوز حماية PostgreSQL." -ForegroundColor Yellow
-        $choice = Read-Host "اختر رقم العملية"
+        Write-Host "1 - Check connection and database status"
+        Write-Host "2 - Update current database (preserve data)"
+        Write-Host "3 - Create a new database"
+        Write-Host "4 - Rename a database"
+        Write-Host "5 - Delete inactive old database after encrypted backup"
+        Write-Host "6 - Change Admrail PostgreSQL user password"
+        Write-Host "7 - Change Admrail application user password"
+        Write-Host "8 - Restore backup to a separate database"
+        Write-Host "9 - List databases and show active database"
+        Write-Host "10 - Initialize new database; optionally delete old database after success"
+        Write-Host "11 - Manage PostgreSQL roles"
+        Write-Host "12 - Discover and connect an existing database"
+        Write-Host "0 - Exit"
+        Write-Host "Note: a forgotten postgres password requires Windows administrator recovery. This tool does not bypass PostgreSQL security." -ForegroundColor Yellow
+        $choice = Read-Host "Select operation"
         try {
             switch ($choice) {
                 "1" { Show-DbStatus }
@@ -539,11 +539,11 @@ try {
                 "11" { Manage-LoginRoles }
                 "12" { Connect-ExistingDatabase }
                 "0" { break }
-                default { Write-Host "اختيار غير صحيح." }
+                default { Write-Host "Invalid choice." }
             }
             if ($choice -eq "0") { break }
         } catch { Write-Host "لم تكتمل العملية: $($_.Exception.Message)" -ForegroundColor Red }
-        [void](Read-Host "اضغط Enter للعودة للقائمة")
+        [void](Read-Host "Press Enter to return to menu")
     }
 } catch {
     Write-Host "توقفت الأداة: $($_.Exception.Message)" -ForegroundColor Red
