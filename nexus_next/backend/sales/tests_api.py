@@ -195,6 +195,30 @@ class SalesWorkflowTests(APITestCase):
         self.assertEqual(rejected.status_code, 400, rejected.data)
         self.assertEqual(self.client.get(f"/api/sales-documents/invoices/{posted_id}/").status_code, 200)
 
+    def test_invoice_posting_is_blocked_if_customer_is_deactivated_after_draft_creation(self):
+        delivery_id, line_id = self._create_delivery("DEL-INACTIVE-CUSTOMER")
+        created = self.client.post("/api/sales-documents/invoices/", {
+            "company": self.company.pk, "customer": self.customer.pk, "delivery": delivery_id,
+            "invoice_number": "INV-INACTIVE-CUSTOMER", "invoice_date": "2026-03-10",
+            "lines": [{"delivery_line": line_id, "unit_price": "100", "tax_rate": "0"}],
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        invoice_id = created.data["id"]
+        self.customer.is_active = False
+        self.customer.save(update_fields=("is_active",))
+
+        posted = self.client.post(
+            f"/api/sales-documents/invoices/{invoice_id}/post/", {}, format="json",
+        )
+        self.assertEqual(posted.status_code, 400, posted.data)
+        self.assertIn("العميل موقوف", str(posted.data))
+        invoice = SalesInvoice.objects.get(pk=invoice_id)
+        self.assertEqual(invoice.status, SalesInvoice.Status.DRAFT)
+        self.assertIsNone(invoice.journal_entry_id)
+        self.assertFalse(JournalEntry.objects.filter(
+            description__contains="INV-INACTIVE-CUSTOMER",
+        ).exists())
+
     def test_delivery_invoice_and_customer_receipt_post_once(self):
         delivery_id, line_id = self._create_delivery()
         balance = StockBalance.objects.get(product=self.product, warehouse=self.warehouse)
