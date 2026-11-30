@@ -165,6 +165,10 @@ def post_stock_movement(movement_id, user, *, inventory_count_id=None):
 
     for line in lines:
         product = line.product
+        if line.quantity <= 0:
+            raise ValidationError(f"كمية الصنف {product.code} يجب أن تكون أكبر من صفر.")
+        if line.unit_cost < 0:
+            raise ValidationError(f"تكلفة الوحدة للصنف {product.code} لا يمكن أن تكون سالبة.")
         if product.company_id != movement.company_id or product.product_type != Product.ProductType.GOODS:
             raise ValidationError("الحركة تحتوي على صنف غير مخزني أو تابع لشركة أخرى.")
         if product.track_expiry and not line.expiry_date:
