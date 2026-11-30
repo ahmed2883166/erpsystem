@@ -60,6 +60,7 @@ function Read-AdminPassword {
 }
 function Invoke-Psql([string]$Sql,[string]$Db="postgres") {
     $c = Read-Config; $psql = Get-PgTool "psql"
+    $env:PGCLIENTENCODING = "UTF8"
     $env:PGPASSWORD = $script:AdminPassword
     $o = & $psql -X -q -v ON_ERROR_STOP=1 -h $c.POSTGRES_HOST -p $c.POSTGRES_PORT -U postgres -d $Db -Atc $Sql 2>&1
     if ($LASTEXITCODE -ne 0) { throw "فشل أمر PostgreSQL: $($o -join ' ')" }
@@ -381,7 +382,7 @@ function Get-LoginRoles {
 function Show-LoginRoles {
     $sql = "SELECT rolname || ' | ' || CASE WHEN rolsuper OR rolreplication OR rolbypassrls OR rolcreatedb OR rolcreaterole THEN 'ELEVATED' ELSE 'STANDARD' END || ' | ' || CASE WHEN rolcanlogin THEN 'LOGIN ENABLED' ELSE 'LOGIN DISABLED' END FROM pg_roles WHERE rolname !~ '^pg_' ORDER BY rolname;"
     $raw = Invoke-Psql $sql
-    Write-Host "حسابات PostgreSQL وصلاحياتها:" -ForegroundColor Cyan
+    Write-Host "PostgreSQL roles and permissions:" -ForegroundColor Cyan
     if (-not $raw) { Write-Host "لا توجد حسابات."; return }
     $raw -split "\r?\n" | ForEach-Object { Write-Host (" - " + $_) }
 }
@@ -392,7 +393,7 @@ function Invoke-RoleSqlFile([string]$Sql) {
         $who = [Security.Principal.WindowsIdentity]::GetCurrent().Name
         & icacls.exe $file /inheritance:r /grant:r "$($who):F" "SYSTEM:F" | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "تعذر حماية ملف العملية المؤقت." }
-        $c = Read-Config; $psql = Get-PgTool "psql"; $env:PGPASSWORD = $script:AdminPassword
+        $c = Read-Config; $psql = Get-PgTool "psql"; $env:PGCLIENTENCODING = "UTF8"; $env:PGPASSWORD = $script:AdminPassword
         & $psql -X -q -v ON_ERROR_STOP=1 -h $c.POSTGRES_HOST -p $c.POSTGRES_PORT -U postgres -d postgres -f $file
         if ($LASTEXITCODE -ne 0) { throw "رفض PostgreSQL العملية؛ لم يتم اعتبارها ناجحة." }
     } finally {
@@ -433,10 +434,10 @@ function Select-LoginRole {
 function Update-LoginRole {
     $name = Select-LoginRole
     if (-not $name) { return }
-    Write-Host "1) تغيير كلمة المرور"
-    Write-Host "2) إيقاف تسجيل الدخول"
-    Write-Host "3) تفعيل تسجيل الدخول"
-    $action = Read-Host "اختر الإجراء"
+    Write-Host "1) Change password"
+    Write-Host "2) Disable login"
+    Write-Host "3) Enable login"
+    $action = Read-Host "Select action"
     $quoted = Quote-Name $name
     $config = Read-Config
     if ($action -eq "2" -and $name -eq $config.POSTGRES_USER) {
@@ -502,7 +503,7 @@ try {
     while ($true) {
         Clear-Host
         Write-Host "============================================" -ForegroundColor Cyan
-        Write-Host "     Admrail ERP v2 - إدارة قاعدة البيانات" -ForegroundColor Cyan
+        Write-Host "     Admrail ERP v2 - Database Manager" -ForegroundColor Cyan
         Write-Host "============================================" -ForegroundColor Cyan
         Write-Host "1 - Check connection and database status"
         Write-Host "2 - Update current database (preserve data)"
@@ -549,4 +550,8 @@ try {
     Write-Host "توقفت الأداة: $($_.Exception.Message)" -ForegroundColor Red
     [void](Read-Host "اضغط Enter للإغلاق")
     exit 1
-} finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue; $script:AdminPassword = $null }
+} finally {
+    Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+    Remove-Item Env:PGCLIENTENCODING -ErrorAction SilentlyContinue
+    $script:AdminPassword = $null
+}
