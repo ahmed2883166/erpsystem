@@ -179,10 +179,10 @@ def post_journal(entry_id: int, actor=None) -> JournalEntry:
             raise ValidationError(f"الحساب {line.account.code} غير متاح للترحيل.")
         if line.debit < 0 or line.credit < 0 or ((line.debit > 0) == (line.credit > 0)):
             raise ValidationError("كل سطر يجب أن يحتوي على مدين أو دائن فقط وبقيمة غير سالبة.")
-        if line.cost_center_id and (
-            line.cost_center.company_id != entry.company_id or not line.cost_center.is_active
-        ):
-            raise ValidationError("مركز التكلفة غير نشط أو لا يتبع شركة القيد.")
+        if line.cost_center_id and line.cost_center.company_id != entry.company_id:
+            raise ValidationError("مركز تكلفة لا يتبع شركة القيد.")
+        if line.cost_center_id and not line.cost_center.is_active and not entry.reversal_of_id:
+            raise ValidationError("مركز التكلفة موقوف؛ لا يمكن استخدامه في قيد جديد.")
         line.validate_currency_snapshot(entry_date=entry.entry_date, company=entry.company)
         debit_total += line.debit
         credit_total += line.credit
