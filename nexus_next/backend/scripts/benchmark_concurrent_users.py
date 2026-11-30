@@ -111,7 +111,7 @@ def main():
     suffix = str(int(time.time()))
     usernames = []
     atexit.register(deactivate_benchmark_users, usernames)
-    for i in range(50):
+    for i in range(100):
         username = f"loadtest-{suffix}-{i+1:02d}"
         User.objects.create_user(username=username, password=PASSWORD)
         usernames.append(username)
