@@ -97,6 +97,7 @@ class AccrualScheduleApiTests(APITestCase):
         self.assertEqual(journals.count(), 3)
         for journal in journals:
             self.assertEqual(journal.status, JournalEntry.Status.POSTED)
+            self.assertEqual(journal.source_type, JournalEntry.Source.ACCRUAL)
             self.assertEqual(
                 sum(journal.lines.values_list("debit", flat=True)),
                 sum(journal.lines.values_list("credit", flat=True)),
