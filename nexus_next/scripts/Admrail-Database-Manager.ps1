@@ -518,8 +518,59 @@ function Manage-LoginRoles {
         if ($choice -ne "0") { [void](Read-Host "Press Enter to continue") }
     }
 }
+function Get-OwnerAuthFile {
+    Join-Path (Join-Path $Root "Admrail-Owner-Toolkit") ".owner-auth.json"
+}
+function Get-OwnerPinHash([string]$Pin,[byte[]]$Salt) {
+    $derive = New-Object -TypeName Security.Cryptography.Rfc2898DeriveBytes -ArgumentList $Pin,$Salt,220000
+    try { return [Convert]::ToBase64String($derive.GetBytes(32)) } finally { $derive.Dispose() }
+}
+function Assert-OwnerPin {
+    $authFile = Get-OwnerAuthFile
+    if (-not (Test-Path -LiteralPath $authFile -PathType Leaf)) {
+        Write-Host "First use: create the owner PIN used by the Owner Toolkit." -ForegroundColor Yellow
+        $secure = Read-Host "New owner PIN (at least 12 characters)" -AsSecureString
+        $ptr = [IntPtr]::Zero
+        try {
+            $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+            $pin = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+            if ($pin.Length -lt 12) { throw "Owner PIN must contain at least 12 characters." }
+            $salt = New-Object byte[] 16
+            $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+            try { $rng.GetBytes($salt) } finally { $rng.Dispose() }
+            $record = [ordered]@{ version = 1; iterations = 220000; salt = [Convert]::ToBase64String($salt); hash = (Get-OwnerPinHash $pin $salt) }
+            $parent = Split-Path -Parent $authFile
+            New-Item -ItemType Directory -Force -Path $parent | Out-Null
+            $record | ConvertTo-Json | Set-Content -LiteralPath $authFile -Encoding ASCII
+            $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+            & (Join-Path $env:SystemRoot "System32\icacls.exe") $authFile /inheritance:r /grant:r "$($identity):(R,W)" "SYSTEM:(R,W)" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not secure the owner PIN file." }
+        } finally {
+            if ($ptr -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+            $pin = $null
+        }
+    }
+    $record = Get-Content -LiteralPath $authFile -Raw | ConvertFrom-Json
+    if ($record.version -ne 1 -or -not $record.salt -or -not $record.hash) { throw "Owner authentication file is invalid." }
+    $secure = Read-Host "Enter Owner Toolkit PIN" -AsSecureString
+    $ptr = [IntPtr]::Zero
+    try {
+        $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+        $pin = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+        $actual = [Convert]::FromBase64String((Get-OwnerPinHash $pin ([Convert]::FromBase64String($record.salt))))
+        $expected = [Convert]::FromBase64String($record.hash)
+        if ($actual.Length -ne $expected.Length) { throw "Incorrect owner PIN." }
+        $diff = 0
+        for ($i = 0; $i -lt $actual.Length; $i++) { $diff = $diff -bor ($actual[$i] -bxor $expected[$i]) }
+        if ($diff -ne 0) { throw "Incorrect owner PIN." }
+    } finally {
+        if ($ptr -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+        $pin = $null
+    }
+}
 try {
-    $services = @(Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "Running" })
+    $services = @(Get-Service -Name "postgresql*"
+    Assert-OwnerPin -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "Running" })
     if ($services.Count -eq 0) { throw "No running PostgreSQL Windows service was found." }
     if (-not (Test-Path $Python)) { throw "Application Python runtime was not found. Run Owner Toolkit option 6, then choose Python setup." }
     Read-AdminPassword
