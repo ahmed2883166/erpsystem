@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 function Get-PgTool([string]$Name) {
     $allowed = @('pg_dump', 'pg_restore', 'psql', 'createdb')
@@ -33,7 +33,7 @@ try {
     $BackupLockStream.Lock(0, 1)
 } catch {
     $BackupLockStream.Dispose()
-    throw "توجد عملية نسخ احتياطي أخرى قيد التنفيذ؛ لن تبدأ مهمة النسخ المجدولة بالتوازي."
+    throw "Another backup operation is already running. The scheduled backup will not start concurrently."
 }
 
 try {
