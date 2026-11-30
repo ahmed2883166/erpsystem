@@ -556,10 +556,10 @@ class AccrualSchedule(models.Model):
             raise ValidationError({"branch": "الفرع يجب أن يتبع نفس الشركة."})
         if self.fiscal_year_id and self.fiscal_year.company_id != self.company_id:
             raise ValidationError({"fiscal_year": "السنة المالية يجب أن تتبع نفس الشركة."})
-        if self.fiscal_year_id and (
-            self.start_date < self.fiscal_year.start_date or self.end_date > self.fiscal_year.end_date
+        if self.fiscal_year_id and not (
+            self.fiscal_year.start_date <= self.start_date <= self.fiscal_year.end_date
         ):
-            raise ValidationError("مدة التسوية يجب أن تقع بالكامل داخل السنة المالية المحددة.")
+            raise ValidationError("السنة المالية المحددة يجب أن تحتوي تاريخ بداية التسوية؛ ويمكن أن تمتد التسوية إلى سنوات مفتوحة تالية.")
         expected = {
             self.Kind.PREPAID_EXPENSE: (ChartOfAccount.Nature.EXPENSE, ChartOfAccount.Nature.ASSET),
             self.Kind.DEFERRED_REVENUE: (ChartOfAccount.Nature.LIABILITY, ChartOfAccount.Nature.REVENUE),
@@ -590,6 +590,7 @@ class AccrualInstallment(models.Model):
     """One scheduled recognition amount; journal_entry is the idempotency anchor."""
 
     schedule = models.ForeignKey(AccrualSchedule, on_delete=models.PROTECT, related_name="installments")
+    fiscal_year = models.ForeignKey(FiscalYear, on_delete=models.PROTECT, related_name="accrual_installments")
     period_start = models.DateField()
     period_end = models.DateField()
     amount = models.DecimalField(max_digits=20, decimal_places=4)
