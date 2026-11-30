@@ -194,6 +194,13 @@ def post_journal(entry_id: int, actor=None) -> JournalEntry:
         original = JournalEntry.objects.select_for_update().get(pk=entry.reversal_of_id)
         if original.status != JournalEntry.Status.POSTED or original.reversal_of_id:
             raise ValidationError("القيد الأصلي غير صالح للعكس.")
+        if original.accrual_schedules.filter(
+            installments__journal_entry__status=JournalEntry.Status.POSTED,
+        ).exists():
+            raise ValidationError(
+                "لا يمكن عكس القيد المرجعي قبل عكس قيود الاستحقاقات المرتبطة به؛ "
+                "اعكس قيود التسوية المرحلة أولًا لحماية رصيد الحساب."
+            )
         if JournalEntry.objects.filter(reversal_of=original).exclude(pk=entry.pk).exists():
             raise ValidationError("تم إنشاء قيد عكسي لهذا القيد من قبل.")
         expected = defaultdict(lambda: [Decimal("0"), Decimal("0")])
