@@ -1176,3 +1176,18 @@ button:focus-visible,a:focus-visible{outline:3px solid rgba(45,145,129,.35);outl
 @media(max-width:1120px){.dashboard-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.dashboard-filter-bar{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-filter-title{grid-column:1/-1}.dashboard-refresh{width:100%}}
 @media(max-width:760px){.dashboard-hero{min-height:155px;padding:21px}.dashboard-hero h2{font-size:21px!important}.dashboard-hero-side{min-width:120px;padding:10px}.dashboard-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 14px}.dashboard-content-grid{grid-template-columns:1fr;padding:0 14px}.dashboard-section-heading{margin-inline:15px}.finance-aging-grid{padding:0 14px}.dashboard-quick-actions{margin-inline:14px}.finance-dashboard>.asset-report-note{margin-inline:14px}}
 @media(max-width:480px){.dashboard-hero{align-items:flex-start;flex-direction:column;gap:13px}.dashboard-hero-side{align-self:stretch;display:grid;grid-template-columns:1fr auto;align-items:center}.dashboard-hero-side strong{grid-column:2;grid-row:1/3}.dashboard-hero-side small{grid-column:1}.dashboard-filter-bar{grid-template-columns:1fr 1fr;padding:13px}.dashboard-filter-title{grid-column:1/-1}.dashboard-filter-bar label:nth-of-type(3){grid-column:1/-1}.dashboard-kpi-grid{gap:8px;padding:0 11px}.dashboard-kpi{padding:12px;min-height:138px}.dashboard-kpi strong{font-size:14px}.dashboard-section-heading{margin-inline:12px}.dashboard-content-grid,.finance-aging-grid{padding-inline:11px}.dashboard-aging-buckets{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-quick-actions{margin-inline:11px}.dashboard-quick-actions>span{width:100%}.finance-dashboard>.asset-report-note{margin-inline:11px}}
+
+
+/* Shared interaction language for tabs, toolbars and form actions across all ERP modules. */
+.form-actions button,.toolbar-actions button,.report-actions button,.asset-report-tabs button,.module-tabs button,.table-pagination-actions button{
+  min-height:38px;border-radius:10px;font-size:10px;font-weight:700;transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease
+}
+.form-actions button:hover:not(:disabled),.toolbar-actions button:hover:not(:disabled),.report-actions button:hover:not(:disabled),.asset-report-tabs button:hover:not(:disabled),.module-tabs button:hover:not(:disabled),.table-pagination-actions button:hover:not(:disabled){
+  border-color:#a9cfc3;box-shadow:0 4px 12px rgba(23,107,99,.08);transform:translateY(-1px)
+}
+.form-actions button:disabled,.toolbar-actions button:disabled,.report-actions button:disabled,.asset-report-tabs button:disabled,.module-tabs button:disabled,.table-pagination-actions button:disabled{opacity:.48;cursor:not-allowed;transform:none;box-shadow:none}
+.asset-report-tabs button.active,.module-tabs button.active{border-color:#176b63!important;background:#eaf4f0!important;color:#176b63!important;font-weight:800}
+.table-toolbar{border-radius:11px;background:#f8faf9}
+.table-toolbar input{border:1px solid #dfe8e4;border-radius:10px;background:#fff}
+.nav-item:focus-visible,.dashboard-kpi:focus-visible{outline:3px solid rgba(112,211,188,.5);outline-offset:2px}
+@media(max-width:600px){.form-actions button,.toolbar-actions button,.report-actions button{min-height:40px}}
