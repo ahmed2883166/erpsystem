@@ -68,11 +68,11 @@ jobs:
             throw "Guided setup helper is not called from the owner menu."
           }
           foreach ($number in 1..8) {
-            if ($toolkit -notmatch ("Write-Host \"" + $number + "\\) ")) {
+            if ($toolkit -notmatch ('Write-Host "' + $number + '\) ')) {
               throw "Owner menu option $number is missing."
             }
           }
-          if ($toolkit -match 'Write-Host "(9|10|11)\\)') {
+          if ($toolkit -match 'Write-Host "(9|10|11)\)') {
             throw "Owner menu must expose exactly eight main options."
           }
           if ($toolkit -notmatch '"2"\s*\{\s*\$guided') {
