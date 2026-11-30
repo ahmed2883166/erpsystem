@@ -476,37 +476,47 @@ try {
         Write-Host "ADMRAIL OWNER TOOLKIT - Owner-only maintenance" -ForegroundColor Cyan
         Write-Host "Application: $script:AppRoot"
         Write-Host ""
-        Write-Host "1) Diagnostics (system checks + database preflight when configured)"
-        Write-Host "2) Create encrypted backup"
-        Write-Host "3) Restore backup to a NEW database"
-        Write-Host "4) Apply Django migrations (backup + explicit confirmation)"
-        Write-Host "5) View toolkit/application logs"
-        Write-Host "6) Database and PostgreSQL role management (Owner only)"
-        Write-Host "7) Install or repair Python 3.12 environment"
-        Write-Host "8) Validate or create backend environment configuration"
-        Write-Host "9) Database connection and storage status (read-only)"
-        Write-Host "10) Configure backup location (automatic drive discovery)"
-        Write-Host "11) Guided setup / repair (safe database login, migrations, admin, frontend, launch)"
+        Write-Host "1) Diagnostics and database status (read-only)"
+        Write-Host "2) Guided setup / repair and start AdmRail"
+        Write-Host "3) Create encrypted backup"
+        Write-Host "4) Restore backup to a NEW database"
+        Write-Host "5) Database and PostgreSQL role management (includes safe schema update)"
+        Write-Host "6) Python and environment setup"
+        Write-Host "7) Configure encrypted backup location"
+        Write-Host "8) View toolkit/application logs"
         Write-Host "0) Exit"
         $choice = Read-Host "Your choice"
         try {
             switch ($choice) {
-                "1" { Show-Diagnostics }
-                "2" { Invoke-Backup }
-                "3" { Invoke-Restore }
-                "4" { Invoke-Migrations }
-                "5" { Show-Logs }
-                "6" { Invoke-DatabaseManager }
-                "7" { Initialize-PythonEnvironment }
-                "8" { Configure-EnvironmentFile }
-                "9" { Show-DatabaseConnectionStatus }
-                "10" { Set-BackupLocation }
-                "11" {
+                "1" { Show-Diagnostics; Show-DatabaseConnectionStatus }
+                "2" {
                     $guided = Join-Path $ToolkitRoot "Invoke-Guided-Setup.ps1"
                     if (-not (Test-Path -LiteralPath $guided -PathType Leaf)) { throw "Guided setup helper was not found." }
                     & (Get-WindowsPowerShellPath) -NoLogo -NoProfile -ExecutionPolicy Bypass -File $guided -AppRoot $script:AppRoot
                     if ($LASTEXITCODE -ne 0) { throw "Guided setup or repair did not complete. Review the message above." }
                 }
+                "3" { Invoke-Backup }
+                "4" { Invoke-Restore }
+                "5" { Invoke-DatabaseManager }
+                "6" {
+                    do {
+                        Clear-Host
+                        Write-Host "PYTHON AND ENVIRONMENT SETUP" -ForegroundColor Cyan
+                        Write-Host "1) Install or repair Python 3.12 environment"
+                        Write-Host "2) Validate or create backend environment configuration"
+                        Write-Host "0) Back"
+                        $setupChoice = Read-Host "Your choice"
+                        switch ($setupChoice) {
+                            "1" { Initialize-PythonEnvironment }
+                            "2" { Configure-EnvironmentFile }
+                            "0" { }
+                            default { Write-Host "Invalid choice." -ForegroundColor Yellow }
+                        }
+                        if ($setupChoice -notin @("0")) { Read-Host "Press Enter to continue" | Out-Null }
+                    } while ($setupChoice -ne "0")
+                }
+                "7" { Set-BackupLocation }
+                "8" { Show-Logs }
                 "0" { $script:ExitRequested = $true }
                 default { Write-Host "Invalid choice." -ForegroundColor Yellow }
             }
