@@ -482,6 +482,12 @@ class FiscalYearViewSet(viewsets.ModelViewSet):
 
         entries = JournalEntry.objects.filter(fiscal_year=fiscal_year)
         drafts = entries.filter(status=JournalEntry.Status.DRAFT).count()
+        from accounting.models import AccrualInstallment, AccrualSchedule
+        unposted_accrual_installments = AccrualInstallment.objects.filter(
+            fiscal_year=fiscal_year,
+            schedule__status=AccrualSchedule.Status.APPROVED,
+            journal_entry__isnull=True,
+        ).count()
         financial_entries = entries.filter(
             status__in=(JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED)
         ).annotate(
@@ -580,6 +586,7 @@ class FiscalYearViewSet(viewsets.ModelViewSet):
         checks = {
             "no_drafts": drafts == 0,
             "balanced_entries": invalid_entries == 0,
+            "no_unposted_accruals": unposted_accrual_installments == 0,
             "closing_entry": closing_entry_ok,
             "next_year_opening": opening_entry_ok,
         }
@@ -588,6 +595,7 @@ class FiscalYearViewSet(viewsets.ModelViewSet):
             "status": fiscal_year.status,
             "draft_entries": drafts,
             "unbalanced_entries": invalid_entries,
+            "unposted_accrual_installments": unposted_accrual_installments,
             "closing_entry_required": pnl_activity_accounts > 0,
             "closing_entry_exists": closing_entry_exists,
             "closing_entry_posted": closing_entry_ok,
