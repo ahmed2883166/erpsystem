@@ -71,8 +71,8 @@ jobs:
           if ($setup -notmatch '\[switch\]\$OwnerToolkitLaunch' -or $setup -notmatch '\.first-setup-state\.json' -or $setup -notmatch 'ALTER ROLE admrail_app LOGIN PASSWORD') {
             throw "First-time setup must require the Owner Toolkit, persist a protected resume checkpoint, and reuse an existing app role safely."
           }
-          if ($setup -notmatch 'DatabaseOwner -ne "admrail_app"' -or $setup -notmatch 'DatabaseTables -gt 0') {
-            throw "Resumed first-time setup must verify database ownership and refuse an unknown non-empty database."
+          if ($setup -notmatch 'DatabaseOwner -ne "admrail_app"' -or $setup -notmatch 'DatabaseObjects -gt 0' -or $setup -notmatch 'pg_class' -or $setup -notmatch 'pg_namespace') {
+            throw "Resumed first-time setup must verify database ownership and reject unknown relations or custom schemas, not only public tables."
           }
           if ($setup -notmatch 'Move-Item -LiteralPath \$EnvTemp -Destination \$EnvFile') {
             throw "The protected backend environment file must be published atomically so a crash cannot leave a partial .env."
