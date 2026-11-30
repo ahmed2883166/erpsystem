@@ -1,6 +1,17 @@
 from django.db import migrations, models
 
 
+def backfill_employment_status(apps, schema_editor):
+    Employee = apps.get_model("hr", "Employee")
+    Employee.objects.filter(status="unpaid_leave").update(employment_status="unpaid_leave")
+    Employee.objects.filter(status="resigned").update(employment_status="resigned")
+    retired = Employee.objects.filter(status="retired")
+    retired.update(employment_status="retired")
+    retired.exclude(termination_date__isnull=True).update(
+        pension_date=models.F("termination_date"),
+    )
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -38,4 +49,5 @@ class Migration(migrations.Migration):
             name="pension_date",
             field=models.DateField(blank=True, null=True),
         ),
+        migrations.RunPython(backfill_employment_status, migrations.RunPython.noop),
     ]
