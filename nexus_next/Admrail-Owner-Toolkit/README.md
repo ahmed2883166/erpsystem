@@ -14,13 +14,14 @@ The toolkit locates the application by searching parent folders for `backend\man
 ## Main menu
 
 1. **Diagnostics** — checks application paths, Python runtime, PostgreSQL service/client tools, validates the configured PostgreSQL application-role connection, and reports database size, visible table count, Django migration-table presence, and the data directory when PostgreSQL exposes it. It does not print credentials.
-2. **Create encrypted backup** — calls the application's encrypted backup workflow. A configured backup destination and initialized offline recovery key are required.
+2. **Create encrypted backup** — calls the application's encrypted backup workflow. A configured backup destination and initialized offline recovery key are required. Configure the destination with option 10; the toolkit detects available drives instead of assuming a particular drive letter.
 3. **Restore to a NEW database** — restores a backup to a separately named database. It does not overwrite or switch the active database.
 4. **Apply Django migrations** — runs Django checks, displays the migration plan, creates an encrypted backup first, and requires the exact confirmation `APPLY`.
 5. **View toolkit/application logs** — lists the latest toolkit and application log files with their names, sizes, and timestamps.
 6. **Database and PostgreSQL role management** — opens the owner-only PostgreSQL manager.
 7. **Install or repair Python 3.12 environment** — creates `backend\.venv` if needed, installs `backend\requirements.txt`, and verifies Django and psycopg imports.
 8. **Validate or create backend environment configuration** — validates an existing `backend\.env` without changing it. If the file is missing, it creates one from `backend\.env.example`, generates independent Django/encryption keys, asks for the existing PostgreSQL database/role credentials, and restricts the file with Windows ACLs. It does not create a database or run migrations.\n9. **Database connection and storage status (read-only)** — tests the exact database and application role in `backend\.env`, reports connection success/failure and a safe error, database size, PostgreSQL version/data directory (when visible to the role), public table count, and Django migration-history status. It never creates, deletes, migrates, or changes data.
+10. **Configure backup location** — discovers ready fixed/removable drives, recommends a non-system drive with available space, lets the owner enter any absolute local or network folder, creates it, tests write access, and saves the backup path in the existing backup-configuration record. If the owner chooses `C:`, the toolkit requires an explicit warning confirmation. This changes backup settings only, not ERP transactions.
 
 ## PostgreSQL Database Manager
 
