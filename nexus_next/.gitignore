@@ -13,6 +13,8 @@ coverage/
 backups/
 
 .secrets/
+.first-setup-state.json
+.first-setup-state.json.*.tmp
 *.nexusenc
 
 # Local vendor-only Owner Toolkit authentication and diagnostics
