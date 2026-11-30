@@ -558,3 +558,131 @@ class PayrollResultLine(models.Model):
 
     class Meta:
         ordering = ("id",)
+
+
+
+class EmployeeFamilyMember(models.Model):
+    """بيانات أفراد أسرة الموظف ومعاليه ضمن ملفه المركزي."""
+    class Relation(models.TextChoices):
+        SPOUSE = "spouse", "زوج/زوجة"
+        SON = "son", "ابن"
+        DAUGHTER = "daughter", "ابنة"
+        FATHER = "father", "والد"
+        MOTHER = "mother", "والدة"
+        OTHER = "other", "أخرى"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="family_members")
+    full_name = models.CharField(max_length=180)
+    relation = models.CharField(max_length=12, choices=Relation.choices)
+    national_id = EncryptedCharField(max_length=512, blank=True)
+    national_id_hash = models.CharField(max_length=64, blank=True, default="", editable=False, db_index=True)
+    birth_date = models.DateField(null=True, blank=True)
+    is_dependent = models.BooleanField(default=False)
+    phone = models.CharField(max_length=40, blank=True)
+    notes = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("relation", "full_name")
+        indexes = [models.Index(fields=("employee", "relation"), name="hr_family_employee_idx")]
+
+    def save(self, *args, **kwargs):
+        self.national_id_hash = sensitive_value_hash(self.national_id)
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "national_id" in update_fields:
+            kwargs["update_fields"] = set(update_fields) | {"national_id_hash"}
+        return super().save(*args, **kwargs)
+
+    def clean(self):
+        super().clean()
+        if self.birth_date and self.birth_date > models.functions.Now():
+            raise ValidationError({"birth_date": "تاريخ الميلاد لا يمكن أن يكون في المستقبل."})
+
+
+class EmployeeContract(models.Model):
+    """يحفظ نسخ عقود الموظف وتواريخ سريانها دون استبدال النسخ السابقة."""
+    class Status(models.TextChoices):
+        DRAFT = "draft", "مسودة"
+        ACTIVE = "active", "ساري"
+        EXPIRED = "expired", "منتهي"
+        CANCELLED = "cancelled", "ملغي"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="contracts")
+    reference = models.CharField(max_length=50)
+    contract_type = models.CharField(max_length=16, choices=Employee.ContractType.choices)
+    start_date = models.DateField()
+    end_date = models.DateField(null=True, blank=True)
+    basic_salary_snapshot = models.DecimalField(max_digits=18, decimal_places=4)
+    currency = models.ForeignKey("companies.Currency", on_delete=models.PROTECT)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    document_name = models.CharField(max_length=255, blank=True)
+    document_reference = models.CharField(max_length=500, blank=True)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-start_date", "-id")
+        constraints = [
+            models.UniqueConstraint(fields=("employee", "reference"), name="uq_hr_contract_reference"),
+            models.CheckConstraint(condition=Q(end_date__isnull=True) | Q(end_date__gte=models.F("start_date")), name="ck_hr_contract_dates"),
+            models.CheckConstraint(condition=Q(basic_salary_snapshot__gte=0), name="ck_hr_contract_salary_nonnegative"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.currency_id and self.employee_id and self.currency_id != self.employee.currency_id:
+            raise ValidationError({"currency": "عملة العقد يجب أن تطابق عملة الموظف الأساسية."})
+        if self.end_date and self.end_date < self.start_date:
+            raise ValidationError({"end_date": "تاريخ نهاية العقد يسبق تاريخ بدايته."})
+
+
+class EmployeeEmploymentEvent(models.Model):
+    """سجل زمني غير قابل للمحو للتعيين والنقل والترقية وتغيير الحالة وإنهاء الخدمة."""
+    class EventType(models.TextChoices):
+        HIRED = "hired", "تعيين"
+        TRANSFER = "transfer", "نقل"
+        PROMOTION = "promotion", "ترقية"
+        STATUS_CHANGE = "status_change", "تغيير حالة"
+        CONTRACT_CHANGE = "contract_change", "تغيير عقد"
+        RESIGNED = "resigned", "استقالة"
+        RETIRED = "retired", "إحالة للمعاش"
+        TERMINATED = "terminated", "إنهاء خدمة"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="employment_events")
+    event_type = models.CharField(max_length=20, choices=EventType.choices)
+    effective_date = models.DateField()
+    previous_branch = models.ForeignKey(Branch, null=True, blank=True, on_delete=models.PROTECT, related_name="hr_previous_employee_events")
+    new_branch = models.ForeignKey(Branch, null=True, blank=True, on_delete=models.PROTECT, related_name="hr_new_employee_events")
+    previous_department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT, related_name="hr_previous_employee_events")
+    new_department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT, related_name="hr_new_employee_events")
+    previous_position = models.ForeignKey(JobPosition, null=True, blank=True, on_delete=models.PROTECT, related_name="hr_previous_employee_events")
+    new_position = models.ForeignKey(JobPosition, null=True, blank=True, on_delete=models.PROTECT, related_name="hr_new_employee_events")
+    previous_status = models.CharField(max_length=16, blank=True)
+    new_status = models.CharField(max_length=16, blank=True)
+    reason = models.TextField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-effective_date", "-id")
+        indexes = [models.Index(fields=("employee", "effective_date"), name="hr_emp_event_date_idx")]
+
+    def clean(self):
+        super().clean()
+        for field in ("previous_branch", "new_branch"):
+            value = getattr(self, field)
+            if value and value.company_id != self.employee.company_id:
+                raise ValidationError({field: "الفرع يجب أن يتبع شركة الموظف."})
+        for field in ("previous_department", "new_department", "previous_position", "new_position"):
+            value = getattr(self, field)
+            if value and value.company_id != self.employee.company_id:
+                raise ValidationError({field: "القيمة التنظيمية يجب أن تتبع شركة الموظف."})
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise ValidationError("سجل الحركة الوظيفية غير قابل للتعديل؛ أنشئ حركة تصحيح جديدة.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("لا يمكن حذف سجل الحركة الوظيفية للحفاظ على التاريخ الوظيفي.")
