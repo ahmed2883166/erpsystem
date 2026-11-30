@@ -108,8 +108,17 @@ foreach ($Line in Get-Content -LiteralPath $EnvFile) {
 foreach ($Key in @("POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD")) {
     if (-not $Values.ContainsKey($Key) -or -not $Values[$Key]) { throw "Required PostgreSQL setting $Key is missing from backend/.env." }
 }
-$PgHost = if ($Values["POSTGRES_HOST"]) { $Values["POSTGRES_HOST"] } else { "127.0.0.1" }
-$PgPort = if ($Values["POSTGRES_PORT"]) { $Values["POSTGRES_PORT"] } else { "5432" }
+# Resolve each credential to a scalar before invoking native PostgreSQL executables.
+# Passing a hashtable index expression inline (for example --username=$Values["POSTGRES_USER"])
+# is parsed incorrectly by Windows PowerShell 5.1 and can pass the hashtable type as the username.
+$PgDatabase = [string]$Values["POSTGRES_DB"]
+$PgUser = [string]$Values["POSTGRES_USER"]
+$PgPassword = [string]$Values["POSTGRES_PASSWORD"]
+if ([string]::IsNullOrWhiteSpace($PgDatabase) -or [string]::IsNullOrWhiteSpace($PgUser) -or [string]::IsNullOrWhiteSpace($PgPassword)) {
+    throw "PostgreSQL database credentials in backend/.env are incomplete."
+}
+$PgHost = if ($Values["POSTGRES_HOST"]) { [string]$Values["POSTGRES_HOST"] } else { "127.0.0.1" }
+$PgPort = if ($Values["POSTGRES_PORT"]) { [string]$Values["POSTGRES_PORT"] } else { "5432" }
 
 $PgDumpPath = Get-PgTool "pg_dump"
 $PgRestorePath = Get-PgTool "pg_restore"
@@ -134,9 +143,18 @@ foreach ($LegacyArchive in $LegacyArchives) {
 }
 $DailyFile = Join-Path $DailyRoot "nexus-$Tag.dump"
 $EncryptedFile = "$DailyFile.nexusenc"
-$env:PGPASSWORD = $Values["POSTGRES_PASSWORD"]
+$env:PGPASSWORD = $PgPassword
 try {
-    & $PgDumpPath --host=$PgHost --port=$PgPort --username=$Values["POSTGRES_USER"] --dbname=$Values["POSTGRES_DB"] --format=custom --no-password --file=$DailyFile
+    $PgDumpArguments = @(
+        "--host", $PgHost,
+        "--port", $PgPort,
+        "--username", $PgUser,
+        "--dbname", $PgDatabase,
+        "--format=custom",
+        "--no-password",
+        "--file", $DailyFile
+    )
+    & $PgDumpPath @PgDumpArguments
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $DailyFile) -or (Get-Item -LiteralPath $DailyFile).Length -lt 1024) {
         throw "pg_dump failed or produced an invalidly small archive."
     }

@@ -45,9 +45,17 @@ foreach ($Line in Get-Content -LiteralPath $EnvFile) {
 foreach ($Key in @("POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD")) {
     if (-not $Values.ContainsKey($Key) -or -not $Values[$Key]) { throw "Required PostgreSQL setting $Key is missing from backend/.env." }
 }
-if ($TargetDatabase -eq $Values["POSTGRES_DB"]) { throw "Restore target must be different from the active database." }
-$PgHost = if ($Values["POSTGRES_HOST"]) { $Values["POSTGRES_HOST"] } else { "127.0.0.1" }
-$PgPort = if ($Values["POSTGRES_PORT"]) { $Values["POSTGRES_PORT"] } else { "5432" }
+# Resolve credentials once as plain scalar strings. Never interpolate hashtable
+# index expressions directly into native command arguments in Windows PowerShell 5.1.
+$PgDatabase = [string]$Values["POSTGRES_DB"]
+$PgUser = [string]$Values["POSTGRES_USER"]
+$PgPassword = [string]$Values["POSTGRES_PASSWORD"]
+if ([string]::IsNullOrWhiteSpace($PgDatabase) -or [string]::IsNullOrWhiteSpace($PgUser) -or [string]::IsNullOrWhiteSpace($PgPassword)) {
+    throw "PostgreSQL database credentials in backend/.env are incomplete."
+}
+if ($TargetDatabase -eq $PgDatabase) { throw "Restore target must be different from the active database." }
+$PgHost = if ($Values["POSTGRES_HOST"]) { [string]$Values["POSTGRES_HOST"] } else { "127.0.0.1" }
+$PgPort = if ($Values["POSTGRES_PORT"]) { [string]$Values["POSTGRES_PORT"] } else { "5432" }
 
 $PgRestorePath = Get-PgTool "pg_restore"
 $CreatedbPath = Get-PgTool "createdb"
@@ -85,21 +93,62 @@ try {
     # The application role intentionally has no CREATEDB privilege. Create only
     # the new, separately named target as postgres, then restore as the app role.
     $env:PGPASSWORD = $AdminPassword
-    & $CreatedbPath --host=$PgHost --port=$PgPort --username=postgres --no-password --owner=$Values["POSTGRES_USER"] --template=template0 $TargetDatabase
+    $CreateDbArguments = @(
+        "--host", $PgHost,
+        "--port", $PgPort,
+        "--username", "postgres",
+        "--no-password",
+        "--owner", $PgUser,
+        "--template=template0",
+        $TargetDatabase
+    )
+    & $CreatedbPath @CreateDbArguments
     if ($LASTEXITCODE -ne 0) {
         throw "Target database could not be created by PostgreSQL administrator. Check the postgres password and confirm the target name is unused; no existing database was overwritten."
     }
-    $env:PGPASSWORD = $Values["POSTGRES_PASSWORD"]
+    $env:PGPASSWORD = $PgPassword
 
-    & $PgRestorePath --host=$PgHost --port=$PgPort --username=$Values["POSTGRES_USER"] --no-password --exit-on-error --no-owner --dbname=$TargetDatabase $RestoreSource
+    $PgRestoreArguments = @(
+        "--host", $PgHost,
+        "--port", $PgPort,
+        "--username", $PgUser,
+        "--no-password",
+        "--exit-on-error",
+        "--no-owner",
+        "--dbname", $TargetDatabase,
+        $RestoreSource
+    )
+    & $PgRestorePath @PgRestoreArguments
     if ($LASTEXITCODE -ne 0) { throw "Restore failed. The incomplete database '$TargetDatabase' was left separate; the active database was not changed." }
 
     # Verify the restored database itself, not just the archive extraction exit code.
-    $PublicTableCount = & $PsqlPath --host=$PgHost --port=$PgPort --username=$Values["POSTGRES_USER"] --no-password --dbname=$TargetDatabase --tuples-only --no-align --set=ON_ERROR_STOP=1 --command="SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public';"
+    $PublicTableCountArguments = @(
+        "--host", $PgHost,
+        "--port", $PgPort,
+        "--username", $PgUser,
+        "--no-password",
+        "--dbname", $TargetDatabase,
+        "--tuples-only",
+        "--no-align",
+        "--set=ON_ERROR_STOP=1",
+        "--command", "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public';"
+    )
+    $PublicTableCount = & $PsqlPath @PublicTableCountArguments
     if ($LASTEXITCODE -ne 0 -or [int]($PublicTableCount | Select-Object -Last 1) -lt 1) {
         throw "Restore verification failed: target database has no readable public tables. The active database was not changed."
     }
-    $MigrationCount = & $PsqlPath --host=$PgHost --port=$PgPort --username=$Values["POSTGRES_USER"] --no-password --dbname=$TargetDatabase --tuples-only --no-align --set=ON_ERROR_STOP=1 --command="SELECT COUNT(*) FROM django_migrations;"
+    $MigrationCountArguments = @(
+        "--host", $PgHost,
+        "--port", $PgPort,
+        "--username", $PgUser,
+        "--no-password",
+        "--dbname", $TargetDatabase,
+        "--tuples-only",
+        "--no-align",
+        "--set=ON_ERROR_STOP=1",
+        "--command", "SELECT COUNT(*) FROM django_migrations;"
+    )
+    $MigrationCount = & $PsqlPath @MigrationCountArguments
     if ($LASTEXITCODE -ne 0 -or [int]($MigrationCount | Select-Object -Last 1) -lt 1) {
         throw "Restore verification failed: Django migration history is missing or unreadable. The active database was not changed."
     }
