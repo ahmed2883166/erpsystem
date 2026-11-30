@@ -1,4 +1,7 @@
 from decimal import Decimal
+from io import StringIO
+
+from django.core.management import call_command
 
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
@@ -132,6 +135,30 @@ class AccrualScheduleApiTests(APITestCase):
         amounts = [Decimal(row["amount"]) for row in result["installments"]]
         self.assertEqual(amounts, [Decimal("53.13"), Decimal("46.87")])
         self.assertEqual(sum(amounts), Decimal("100.00"))
+
+
+    def test_daily_command_posts_only_due_approved_installments_once(self):
+        result = self.create_schedule()
+        approval = self.client.post(
+            f"/api/accounting/accrual-schedules/{result['id']}/approve/", {}, format="json",
+        )
+        self.assertEqual(approval.status_code, 200, approval.data)
+
+        before_due = StringIO()
+        call_command("post_due_accruals", as_of="2026-01-30", stdout=before_due)
+        schedule = AccrualSchedule.objects.get(pk=result["id"])
+        self.assertFalse(schedule.installments.filter(journal_entry__isnull=False).exists())
+
+        due = StringIO()
+        call_command("post_due_accruals", as_of="2026-01-31", stdout=due)
+        self.assertEqual(schedule.installments.filter(journal_entry__isnull=False).count(), 1)
+
+        repeated = StringIO()
+        call_command("post_due_accruals", as_of="2026-01-31", stdout=repeated)
+        self.assertEqual(schedule.installments.filter(journal_entry__isnull=False).count(), 1)
+        self.assertEqual(
+            JournalEntry.objects.filter(accrual_installment__schedule=schedule).count(), 1,
+        )
 
     def test_accountant_cannot_approve_schedule(self):
         accountant = get_user_model().objects.create_user(
