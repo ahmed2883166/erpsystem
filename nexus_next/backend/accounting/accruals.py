@@ -122,15 +122,6 @@ class AccrualScheduleView(APIView):
                 )
         return Response(self._serialize(schedule), status=status.HTTP_201_CREATED)
 
-    def post(self, request, *args, **kwargs):
-        return self._create(request)
-
-    def _create(self, request):
-        return self.post.__wrapped__(self, request) if hasattr(self.post, "__wrapped__") else self._create_impl(request)
-
-    def _create_impl(self, request):
-        raise ValidationError("استخدم مسار إنشاء التسوية الصحيح.")
-
     @staticmethod
     def _serialize(row):
         installments = list(row.installments.all())
