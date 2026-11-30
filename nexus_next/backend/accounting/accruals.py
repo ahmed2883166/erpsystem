@@ -12,9 +12,15 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from companies.access import accessible_branches, can_access_branch, can_access_company, ensure_fiscal_period_open, has_company_role
-from companies.models import Branch, FiscalYear
 from audit.models import AuditEvent
+from companies.access import (
+    accessible_branches,
+    can_access_branch,
+    can_access_company,
+    ensure_fiscal_period_open,
+    has_company_role,
+)
+from companies.models import Branch, FiscalYear
 from .models import (
     AccrualInstallment, AccrualSchedule, ChartOfAccount, CostCenter,
     JournalEntry, JournalLine,
@@ -59,7 +65,9 @@ class AccrualScheduleView(APIView):
         ).prefetch_related("installments__journal_entry", "installments__fiscal_year")
         branch_id = request.query_params.get("branch")
         if branch_id:
-            if not str(branch_id).isdigit() or not can_access_branch(request.user, int(branch_id), int(company_id)):
+            if not str(branch_id).isdigit() or not can_access_branch(
+                request.user, int(branch_id), int(company_id)
+            ):
                 raise PermissionDenied("لا تملك صلاحية الوصول إلى الفرع المحدد.")
             rows = rows.filter(branch_id=int(branch_id))
         return Response([self._serialize(row) for row in rows])
@@ -102,7 +110,9 @@ class AccrualScheduleView(APIView):
         if data.get("cost_center"):
             if not str(data["cost_center"]).isdigit():
                 raise ValidationError({"cost_center": "معرف مركز التكلفة غير صالح."})
-            cost_center = CostCenter.objects.filter(pk=int(data["cost_center"]), company_id=company_id, is_active=True).first()
+            cost_center = CostCenter.objects.filter(
+                pk=int(data["cost_center"]), company_id=company_id, is_active=True
+            ).first()
             if not cost_center:
                 raise ValidationError({"cost_center": "مركز التكلفة غير صالح أو لا يتبع الشركة."})
         source_journal = None
@@ -145,17 +155,37 @@ class AccrualScheduleView(APIView):
         schedule.total_amount = rounded_total
         with transaction.atomic():
             schedule.save()
-            AuditEvent.objects.create(actor=request.user, company=schedule.company, branch=schedule.branch, action=AuditEvent.Action.CREATE, resource="accounting.accrual_schedule.created", object_id=str(schedule.pk), http_method="POST", status_code=201, succeeded=True, metadata={"kind": schedule.kind, "total_amount": str(rounded_total), "installments": len(ranges), "allocation": "daily_prorata"})
+            AuditEvent.objects.create(
+                actor=request.user,
+                company=schedule.company,
+                branch=schedule.branch,
+                action=AuditEvent.Action.CREATE,
+                resource="accounting.accrual_schedule.created",
+                object_id=str(schedule.pk),
+                http_method="POST",
+                status_code=201,
+                succeeded=True,
+                metadata={
+                    "kind": schedule.kind,
+                    "total_amount": str(rounded_total),
+                    "installments": len(ranges),
+                    "allocation": "daily_prorata",
+                },
+            )
             remaining = rounded_total
             for index, (period_year, period_start, period_end) in enumerate(ranges):
                 if index == len(ranges) - 1:
                     amount = remaining
                 else:
                     days = Decimal((period_end - period_start).days + 1)
-                    amount = (rounded_total * days / Decimal(total_days)).quantize(quantum, rounding=ROUND_HALF_UP)
+                    amount = (rounded_total * days / Decimal(total_days)).quantize(
+                        quantum, rounding=ROUND_HALF_UP
+                    )
                     remaining -= amount
                 if amount <= 0:
-                    raise ValidationError("المبلغ لا يكفي لتكوين استحقاق موجب لكل فترة؛ زِد المبلغ أو قصّر المدة.")
+                    raise ValidationError(
+                        "المبلغ لا يكفي لتكوين استحقاق موجب لكل فترة؛ زِد المبلغ أو قصّر المدة."
+                    )
                 AccrualInstallment.objects.create(
                     schedule=schedule, fiscal_year=period_year,
                     period_start=period_start, period_end=period_end, amount=amount,
@@ -234,7 +264,11 @@ def post_accrual_installment(schedule, installment, actor=None):
         actor=actor, company=schedule.company, branch=schedule.branch,
         action=AuditEvent.Action.ACTION, resource="accounting.accrual_schedule.installment_posted",
         object_id=str(installment.pk), http_method="POST", status_code=200, succeeded=True,
-        metadata={"schedule_id": schedule.pk, "journal_entry_id": entry.pk, "amount": str(installment.amount)},
+        metadata={
+            "schedule_id": schedule.pk,
+            "journal_entry_id": entry.pk,
+            "amount": str(installment.amount),
+        },
     )
     if not schedule.installments.filter(journal_entry__isnull=True).exists():
         schedule.status = AccrualSchedule.Status.COMPLETED
@@ -266,7 +300,21 @@ class AccrualScheduleActionView(APIView):
                 schedule.approved_by = request.user
                 schedule.approved_at = timezone.now()
                 schedule.save(update_fields=("status", "approved_by", "approved_at", "updated_at"))
-                AuditEvent.objects.create(actor=request.user, company=schedule.company, branch=schedule.branch, action=AuditEvent.Action.ACTION, resource="accounting.accrual_schedule.approved", object_id=str(schedule.pk), http_method="POST", status_code=200, succeeded=True, metadata={"kind": schedule.kind, "total_amount": str(schedule.total_amount)})
+                AuditEvent.objects.create(
+                    actor=request.user,
+                    company=schedule.company,
+                    branch=schedule.branch,
+                    action=AuditEvent.Action.ACTION,
+                    resource="accounting.accrual_schedule.approved",
+                    object_id=str(schedule.pk),
+                    http_method="POST",
+                    status_code=200,
+                    succeeded=True,
+                    metadata={
+                        "kind": schedule.kind,
+                        "total_amount": str(schedule.total_amount),
+                    },
+                )
                 return Response({"detail": "تم اعتماد التسوية."})
             if action != "post":
                 raise ValidationError("الإجراء غير معروف.")
@@ -275,8 +323,15 @@ class AccrualScheduleActionView(APIView):
             installment_id = request.data.get("installment")
             if not str(installment_id or "").isdigit():
                 raise ValidationError({"installment": "حدد رقم استحقاق صحيحًا."})
-            installment = schedule.installments.select_for_update().select_related("fiscal_year").filter(pk=int(installment_id)).first()
+            installment = (
+                schedule.installments.select_for_update()
+                .select_related("fiscal_year")
+                .filter(pk=int(installment_id))
+                .first()
+            )
             if not installment:
                 raise ValidationError({"installment": "حدد استحقاقًا تابعًا لهذه التسوية."})
             entry = post_accrual_installment(schedule, installment, actor=request.user)
-            return Response({"detail": "تم ترحيل الاستحقاق وإنشاء القيد المحاسبي.", "journal_entry": entry.pk})
+            return Response(
+                {"detail": "تم ترحيل الاستحقاق وإنشاء القيد المحاسبي.", "journal_entry": entry.pk}
+            )
