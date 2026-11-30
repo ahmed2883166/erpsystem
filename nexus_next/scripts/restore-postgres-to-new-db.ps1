@@ -19,6 +19,11 @@ function Get-PgTool([string]$Name) {
             if (Test-Path -LiteralPath $candidate -PathType Leaf) { return (Resolve-Path -LiteralPath $candidate).Path }
         }
     }
+    $command = Get-Command ($Name + ".exe") -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($command -and $command.Source) {
+        $versionText = & $command.Source --version 2>&1
+        if ($LASTEXITCODE -eq 0 -and $versionText -match '\b16\.') { return $command.Source }
+    }
     throw "Trusted PostgreSQL $Name.exe was not found under Program Files\PostgreSQL. Install the official PostgreSQL client tools."
 }
 if (-not (Test-Path -LiteralPath $BackupFile -PathType Leaf)) { throw "Backup file does not exist: $BackupFile" }
