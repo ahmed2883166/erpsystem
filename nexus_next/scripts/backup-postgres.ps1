@@ -198,8 +198,44 @@ try {
     $MonthlyKeep = 12
     Push-Location $Backend
     try {
-        $Settings = & $Python manage.py shell -c "from core.models import BackupConfiguration; c=BackupConfiguration.objects.first(); print(f'{c.daily_retention_days},{c.monthly_retention_months}' if c else '30,12')"
-        if ($LASTEXITCODE -eq 0 -and $Settings -match "^(\d+),(\d+)$") { $DailyKeep=[int]$Matches[1]; $MonthlyKeep=[int]$Matches[2] }
+        $SettingsOutput = @(& $Python manage.py shell -c "from core.models import BackupConfiguration; c=BackupConfiguration.objects.first(); print(f'{c.daily_retention_days},{c.monthly_retention_months}' if c else '30,12')")
+        $SettingsExitCode = $LASTEXITCODE
+        if ($SettingsExitCode -eq 0) {
+            # Do not use PowerShell's automatic $Matches variable here: it can
+            # retain captures from the earlier .env parsing loop when no match
+            # is produced, causing unrelated setting names to be cast to Int32.
+            $SettingsText = ($SettingsOutput | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+            $RetentionMatch = [regex]::Match($SettingsText, '(?m)^\s*(\d+),(\d+)\s*
+    } finally { Pop-Location }
+    Get-ChildItem $DailyRoot -Filter "nexus-*.dump.nexusenc" -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$DailyKeep) } | Remove-Item -Force
+    Get-ChildItem $MonthlyRoot -Filter "nexus-*.dump.nexusenc" -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddMonths(-$MonthlyKeep) } | Remove-Item -Force
+    Push-Location $Backend
+    try {
+        & $Python manage.py record_backup_run --file $EncryptedFile
+        if ($LASTEXITCODE -ne 0) { Write-Warning "The encrypted backup is valid, but its history record could not be saved." }
+    } finally { Pop-Location }
+    Write-Output "Encrypted backup verified: $EncryptedFile"
+} finally {
+    Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+    # Never leave a newly generated plaintext PostgreSQL dump behind, including on failure.
+    if (Test-Path -LiteralPath $DailyFile -PathType Leaf) {
+        Remove-Item -LiteralPath $DailyFile -Force -ErrorAction Stop
+    }
+}
+ } finally {
+    try { $BackupLockStream.Unlock(0, 1) } catch { }
+    $BackupLockStream.Dispose()
+}
+)
+            if ($RetentionMatch.Success) {
+                $DailyKeep = [int]$RetentionMatch.Groups[1].Value
+                $MonthlyKeep = [int]$RetentionMatch.Groups[2].Value
+            } else {
+                Write-Warning "Backup retention settings could not be parsed; safe defaults (30 daily, 12 monthly) will be used."
+            }
+        } else {
+            Write-Warning "Backup retention settings could not be loaded; safe defaults (30 daily, 12 monthly) will be used."
+        }
     } finally { Pop-Location }
     Get-ChildItem $DailyRoot -Filter "nexus-*.dump.nexusenc" -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$DailyKeep) } | Remove-Item -Force
     Get-ChildItem $MonthlyRoot -Filter "nexus-*.dump.nexusenc" -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddMonths(-$MonthlyKeep) } | Remove-Item -Force
