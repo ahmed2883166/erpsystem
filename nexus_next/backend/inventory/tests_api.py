@@ -1255,7 +1255,7 @@ class InventoryApiTests(APITestCase):
         )
         movement = self._movement(
             "CLOSED-BRANCH-PERIOD-MOVE", "receipt",
-            destination=warehouse, quantity="2", cost="5",
+            destination=warehouse, quantity="2", cost="0",
         )
         self.assertEqual(movement.status_code, 201, movement.data)
         posted = self.client.post(
