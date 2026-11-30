@@ -161,6 +161,25 @@ class AccrualScheduleApiTests(APITestCase):
         self.assertEqual(second.status_code, 400, second.data)
         self.assertEqual(AccrualSchedule.objects.filter(source_journal=source).count(), 1)
 
+    def test_source_journal_balance_side_is_correct_for_all_accrual_kinds(self):
+        source_cases = {
+            "prepaid_expense": (self.prepaid, self.bank),
+            "deferred_revenue": (self.bank, self.deferred),
+            "accrued_expense": (self.expense, self.payable),
+            "accrued_revenue": (self.receivable, self.revenue),
+        }
+        for index, (kind, (debit_account, credit_account)) in enumerate(source_cases.items(), start=1):
+            with self.subTest(kind=kind):
+                source = self.posted_source_journal(
+                    f"SRC-KIND-{index}", debit_account, credit_account,
+                )
+                payload = self.payload(kind)
+                payload["source_journal"] = source.pk
+                result = self.client.post(
+                    "/api/accounting/accrual-schedules/", payload, format="json",
+                )
+                self.assertEqual(result.status_code, 201, result.data)
+
     def test_unrelated_source_journal_is_rejected(self):
         source = self.posted_source_journal("SRC-INVALID", self.bank, self.revenue)
         payload = self.payload()
