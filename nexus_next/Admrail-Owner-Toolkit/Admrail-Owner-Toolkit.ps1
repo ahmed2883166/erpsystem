@@ -233,11 +233,81 @@ function Read-AppConfig {
     }
     return $values
 }
+function Get-DatabaseConnectionStatus {
+    $result = [ordered]@{
+        Status = "NOT TESTED"; Database = ""; Role = ""; Host = ""; Port = ""
+        ServerVersion = ""; DatabaseSize = ""; DataDirectory = ""; PublicTables = ""
+        HasDjangoMigrations = ""; MigrationRecords = ""; Error = ""
+    }
+    try {
+        $config = Read-AppConfig
+        $result.Database = $config.POSTGRES_DB
+        $result.Role = $config.POSTGRES_USER
+        $result.Host = if ($config.POSTGRES_HOST) { $config.POSTGRES_HOST } else { "127.0.0.1" }
+        $result.Port = if ($config.POSTGRES_PORT) { $config.POSTGRES_PORT } else { "5432" }
+        $pg = Get-PostgresTools
+        if (-not $pg.ContainsKey("psql.exe")) { throw "PostgreSQL psql.exe was not found." }
+        $sql = "SELECT json_build_object('database',current_database(),'role',current_user,'server_version',current_setting('server_version'),'database_size',pg_size_pretty(pg_database_size(current_database())),'data_directory',COALESCE(NULLIF(current_setting('data_directory',true),''),'Not exposed to application role'),'public_tables',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'),'has_django_migrations',to_regclass('public.django_migrations') IS NOT NULL,'migration_records',CASE WHEN to_regclass('public.django_migrations') IS NULL THEN 0 ELSE (SELECT count(*) FROM public.django_migrations) END)::text;"
+        $env:PGPASSWORD = $config.POSTGRES_PASSWORD
+        try {
+            $output = & $pg["psql.exe"] -X -q -v ON_ERROR_STOP=1 -h $result.Host -p $result.Port -U $result.Role -d $result.Database -Atc $sql 2>&1
+            $exitCode = $LASTEXITCODE
+        } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+        if ($exitCode -ne 0) {
+            $result.Status = "FAILED"
+            $result.Error = (($output | Out-String).Trim())
+            return [pscustomobject]$result
+        }
+        $json = ((($output | Out-String).Trim()) | ConvertFrom-Json)
+        $result.Status = "CONNECTED"
+        $result.ServerVersion = [string]$json.server_version
+        $result.DatabaseSize = [string]$json.database_size
+        $result.DataDirectory = [string]$json.data_directory
+        $result.PublicTables = [string]$json.public_tables
+        $result.HasDjangoMigrations = [string]$json.has_django_migrations
+        $result.MigrationRecords = [string]$json.migration_records
+    } catch {
+        $result.Status = "FAILED"
+        $result.Error = $_.Exception.Message
+        Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+    }
+    return [pscustomobject]$result
+}
+function Show-DatabaseConnectionStatus {
+    $status = Get-DatabaseConnectionStatus
+    Write-Host ""
+    Write-Host "ADMRAIL DATABASE CONNECTION AND STORAGE STATUS" -ForegroundColor Cyan
+    Write-Host "Connection: $($status.Status)" -ForegroundColor $(if ($status.Status -eq "CONNECTED") { "Green" } else { "Red" })
+    Write-Host "Configured database: $($status.Database)"
+    Write-Host "Application role: $($status.Role)"
+    Write-Host "PostgreSQL endpoint: $($status.Host):$($status.Port)"
+    if ($status.Status -eq "CONNECTED") {
+        Write-Host "Database exists and accepts the application credentials: YES" -ForegroundColor Green
+        Write-Host "PostgreSQL version: $($status.ServerVersion)"
+        Write-Host "Database size: $($status.DatabaseSize)"
+        Write-Host "PostgreSQL data directory: $($status.DataDirectory)"
+        Write-Host "Visible public tables: $($status.PublicTables)"
+        Write-Host "Django migration table exists: $($status.HasDjangoMigrations)"
+        Write-Host "Django migration records: $($status.MigrationRecords)"
+        if ($status.HasDjangoMigrations -eq "False") {
+            Write-Host "Schema status: Django migration history is not present yet." -ForegroundColor Yellow
+        } else {
+            Write-Host "Schema status: Django migration history is present; pending migrations were not checked." -ForegroundColor Green
+        }
+    } else {
+        Write-Host "Database connection: FAILED" -ForegroundColor Red
+        Write-Host "Reason: $($status.Error)" -ForegroundColor Red
+        Write-Host "No database, schema, or application data was changed." -ForegroundColor Yellow
+    }
+    Write-Log ("Database status check: {0}; database={1}; role={2}" -f $status.Status,$status.Database,$status.Role)
+    return $status
+}
 function Show-Diagnostics {
     $python = $null
     try { $python = Get-AppPython } catch { }
     $pg = Get-PostgresTools
     $service = Get-Service -Name "postgresql-x64-16" -ErrorAction SilentlyContinue
+    $dbStatus = Get-DatabaseConnectionStatus
     $envFile = Join-Path $script:AppRoot "backend\.env"
     $lines = @(
         "Admrail Owner Toolkit diagnostics",
@@ -253,9 +323,16 @@ function Show-Diagnostics {
         "psql available: $($pg.ContainsKey('psql.exe'))",
         "pg_dump available: $($pg.ContainsKey('pg_dump.exe'))",
         "pg_restore available: $($pg.ContainsKey('pg_restore.exe'))",
-        "Database actions: $(if (Test-Path -LiteralPath $envFile) { 'configuration file present; credentials not tested' } else { 'disabled until backend\.env is configured' })",
+        "Database connection: $($dbStatus.Status)",
+        "Configured database: $($dbStatus.Database)",
+        "Application role: $($dbStatus.Role)",
+        "Database size: $($dbStatus.DatabaseSize)",
+        "PostgreSQL data directory: $($dbStatus.DataDirectory)",
+        "Visible public tables: $($dbStatus.PublicTables)",
+        "Django migration table exists: $($dbStatus.HasDjangoMigrations)",
+        "Database connection detail: $($dbStatus.Error)",
         "Recent toolkit log:",
-        (Get-Content -LiteralPath $LogFile -Tail 15 -ErrorAction SilentlyContinue)
+        ((Get-Content -LiteralPath $LogFile -Tail 15 -ErrorAction SilentlyContinue) -join " | ")
     )
     $report = Join-Path $LogRoot ("diagnostics-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".txt")
     $lines | Set-Content -LiteralPath $report -Encoding UTF8
@@ -345,6 +422,7 @@ try {
         Write-Host "6) Database and PostgreSQL role management (Owner only)"
         Write-Host "7) Install or repair Python 3.12 environment"
         Write-Host "8) Validate or create backend environment configuration"
+        Write-Host "9) Database connection and storage status (read-only)"
         Write-Host "0) Exit"
         $choice = Read-Host "Your choice"
         try {
@@ -357,6 +435,7 @@ try {
                 "6" { Invoke-DatabaseManager }
                 "7" { Initialize-PythonEnvironment }
                 "8" { Configure-EnvironmentFile }
+                "9" { Show-DatabaseConnectionStatus }
                 "0" { $script:ExitRequested = $true }
                 default { Write-Host "Invalid choice." -ForegroundColor Yellow }
             }
