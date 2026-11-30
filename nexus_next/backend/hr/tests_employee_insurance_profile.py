@@ -3,8 +3,7 @@ from decimal import Decimal
 
 from django.test import TestCase
 
-from accounts.models import User
-from companies.models import Branch, Company, CompanyMembership, Currency
+from companies.models import Branch, Company, Currency
 from hr.models import Employee
 from hr.serializers import EmployeeSerializer
 
