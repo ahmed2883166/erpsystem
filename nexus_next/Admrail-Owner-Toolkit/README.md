@@ -62,6 +62,8 @@ Approved periodic accrual schedules can be processed automatically on Windows:
 - Owner Toolkit option 9 under New Client, or option 11 under Existing Client, registers the daily Windows task.
 - The task runs at 10:15 PM as SYSTEM and calls `manage.py post_due_accruals`.
 - Only installments belonging to approved schedules, whose recognition period has ended, and which have not already been posted are eligible.
+- Installments are allocated by actual covered days, split at calendar-month and fiscal-year boundaries, and rounded to the base currency; the final installment absorbs the rounding remainder.
+- A schedule may span consecutive fiscal years, but every covered day must belong to exactly one open fiscal year and every target period must be open.
 - Each installment is posted through the same accounting posting service used by the manual screen. Closed fiscal years/periods and inactive branches are not bypassed.
 - Results are appended to `backend\logs\due-accrual-posting.log`.
 - The task can be installed again to update its definition. It does not create, delete, or alter schedules or journal entries during installation.
