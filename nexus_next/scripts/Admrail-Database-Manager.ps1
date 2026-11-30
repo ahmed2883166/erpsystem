@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# Admrail ERP v2 - Arabic guided PostgreSQL maintenance utility.
+# Admrail ERP v2 - English PostgreSQL maintenance utility.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $Backend = Join-Path $Root "backend"
@@ -8,7 +8,7 @@ $Python = Join-Path $Root "runtime\python.exe"
 if (-not (Test-Path $Python)) { $Python = Join-Path $Backend ".venv\Scripts\python.exe" }
 
 function Read-Config {
-    if (-not (Test-Path $EnvFile)) { throw "Please review the operation details." }
+    if (-not (Test-Path $EnvFile)) { throw "backend\.env was not found." }
     $c = @{}
     foreach ($line in Get-Content $EnvFile) {
         if ($line -match '^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$') {
@@ -17,20 +17,26 @@ function Read-Config {
             $c[$Matches[1]] = $v
         }
     }
-    foreach ($k in @("POSTGRES_DB","POSTGRES_USER","POSTGRES_PASSWORD")) { if (-not $c[$k]) { throw "Please review the operation details." } }
+    foreach ($k in @("POSTGRES_DB","POSTGRES_USER","POSTGRES_PASSWORD")) { if (-not $c[$k]) { throw "Required setting $k is missing from backend\.env." } }
     if (-not $c.POSTGRES_HOST) { $c.POSTGRES_HOST = "127.0.0.1" }
     if (-not $c.POSTGRES_PORT) { $c.POSTGRES_PORT = "5432" }
     return $c
 }
 function Save-ConfigValue([string]$Key,[string]$Value) {
+    $originalAcl = Get-Acl -LiteralPath $EnvFile
     $out = [System.Collections.Generic.List[string]]::new(); $found = $false
-    foreach ($line in Get-Content $EnvFile) {
+    foreach ($line in Get-Content -LiteralPath $EnvFile) {
         if ($line -match ('^\s*(?:export\s+)?' + [regex]::Escape($Key) + '\s*=')) { $out.Add("$Key=$Value"); $found = $true } else { $out.Add($line) }
     }
     if (-not $found) { $out.Add("$Key=$Value") }
-    $tmp = "$EnvFile.admrail-tmp"
-    [IO.File]::WriteAllLines($tmp,$out,(New-Object System.Text.UTF8Encoding($false)))
-    Move-Item $tmp $EnvFile -Force
+    $tmp = "$EnvFile.$([guid]::NewGuid().ToString('N')).tmp"
+    try {
+        [IO.File]::WriteAllLines($tmp,$out,(New-Object System.Text.UTF8Encoding($false)))
+        Set-Acl -LiteralPath $tmp -AclObject $originalAcl
+        Move-Item -LiteralPath $tmp -Destination $EnvFile -Force
+    } finally {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    }
 }
 function Get-PgTool([string]$Name) {
     $allowed = @('pg_dump', 'pg_restore', 'psql', 'createdb')
@@ -49,13 +55,13 @@ function Get-PgTool([string]$Name) {
 }
 function Assert-AppStopped {
     $listener = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue
-    if ($listener) { throw "Stop Admrail on the server before retrying." }
+    if ($listener) { throw "Stop Admrail on the server first. Port 8000 is still listening." }
 }
 function Read-AdminPassword {
-    $s = Read-Host "Password" -AsSecureString
+    $s = Read-Host "Enter PostgreSQL administrator (postgres) password" -AsSecureString
     $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
     try { $script:AdminPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($p) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }
-    if (-not $script:AdminPassword) { throw "Password" }
+    if (-not $script:AdminPassword) { throw "PostgreSQL administrator password is required." }
     $null = Invoke-Psql "SELECT 1;"
 }
 function Invoke-Psql([string]$Sql,[string]$Db="postgres") {
@@ -63,7 +69,7 @@ function Invoke-Psql([string]$Sql,[string]$Db="postgres") {
     $env:PGCLIENTENCODING = "UTF8"
     $env:PGPASSWORD = $script:AdminPassword
     $o = & $psql -X -q -v ON_ERROR_STOP=1 -h $c.POSTGRES_HOST -p $c.POSTGRES_PORT -U postgres -d $Db -Atc $Sql 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." }
+    if ($LASTEXITCODE -ne 0) { throw ("PostgreSQL command failed: " + ($o -join " ")) }
     return (($o | Out-String).Trim())
 }
 function Quote-Name([string]$n) { return '"' + $n.Replace('"','""') + '"' }
@@ -75,23 +81,23 @@ function New-DbPassword {
 function Ensure-BackupEncryption {
     $keyFile = Join-Path $Backend ".secrets\backup-key.dpapi"
     if (Test-Path -LiteralPath $keyFile -PathType Leaf) { return }
-    Write-Host "Please review the operation details." -ForegroundColor Yellow
-    Write-Host "Database operation"
-    $recoveryFile = Read-Host "Please review the operation details."
-    if ([string]::IsNullOrWhiteSpace($recoveryFile)) { throw "Operation completed successfully." }
+    Write-Host "Backup encryption must be initialized once before creating encrypted backups." -ForegroundColor Yellow
+    Write-Host "Save the recovery file to an offline USB drive. Do not store it beside the database."
+    $recoveryFile = Read-Host "Full recovery-file path on the USB drive (example: E:\Admrail-Recovery\backup-key.recovery)"
+    if ([string]::IsNullOrWhiteSpace($recoveryFile)) { throw "Cancelled. No backup was created and the database was not changed." }
     $initializer = Join-Path $PSScriptRoot "initialize-backup-encryption.ps1"
-    if (-not (Test-Path -LiteralPath $initializer -PathType Leaf)) { throw "Please review the operation details." }
+    if (-not (Test-Path -LiteralPath $initializer -PathType Leaf)) { throw "Backup encryption initializer was not found." }
     & $initializer -RecoveryFile $recoveryFile
-    if (-not (Test-Path -LiteralPath $keyFile -PathType Leaf)) { throw "Database operation" }
+    if (-not (Test-Path -LiteralPath $keyFile -PathType Leaf)) { throw "Backup encryption initialization did not complete." }
 }
 function Save-VerifiedBackup([string]$Db) {
     $c = Read-Config; $dump = Get-PgTool "pg_dump"; $restore = Get-PgTool "pg_restore"
     $py = $script:Python
-    if (-not (Test-Path $py)) { throw "Please review the operation details." }
-    $folder = Read-Host "Please review the operation details."
-    if (-not $folder) { throw "Please review the operation details." }
+    if (-not (Test-Path $py)) { throw "Application Python runtime was not found." }
+    $folder = Read-Host "Encrypted backup destination on a non-system drive (example: D:\Admrail-Backups)"
+    if (-not $folder) { throw "Backup destination is required." }
     New-Item -ItemType Directory -Force -Path $folder | Out-Null
-    if ([IO.Path]::GetPathRoot($folder).TrimEnd('\') -ieq "C:") { throw "Select the requested item" }
+    if ([IO.Path]::GetPathRoot($folder).TrimEnd('\') -ieq "C:") { throw "Choose a backup drive other than C:." }
     Ensure-BackupEncryption
     $tag = Get-Date -Format "yyyyMMdd_HHmmss"
     $plain = Join-Path $env:TEMP "admrail-$tag.dump"
@@ -99,13 +105,13 @@ function Save-VerifiedBackup([string]$Db) {
     try {
         $env:PGPASSWORD = $script:AdminPassword
         & $dump --host=$($c.POSTGRES_HOST) --port=$($c.POSTGRES_PORT) --username=postgres --dbname=$Db --format=custom --no-password --file=$plain
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $plain)) { throw "Operation failed. Review the details above." }
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $plain)) { throw "pg_dump failed to create the backup archive." }
         & $restore --list $plain | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "Operation completed successfully." }
+        if ($LASTEXITCODE -ne 0) { throw "PostgreSQL backup archive verification failed." }
         Push-Location $Backend
-        try { & $py manage.py encrypt_backup_file --input $plain --output $enc; if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." } } finally { Pop-Location }
-        if (-not (Test-Path $enc) -or (Get-Item $enc).Length -lt 1024) { throw "Please review the operation details." }
-        Write-Host "Operation completed successfully." -ForegroundColor Green
+        try { & $py manage.py encrypt_backup_file --input $plain --output $enc; if ($LASTEXITCODE -ne 0) { throw "Backup encryption or authenticated verification failed." } } finally { Pop-Location }
+        if (-not (Test-Path $enc) -or (Get-Item $enc).Length -lt 1024) { throw "Encrypted backup file is missing or invalid." }
+        Write-Host "Encrypted backup saved and verified: $enc" -ForegroundColor Green
         return $enc
     } finally {
         if (Test-Path $plain) { Remove-Item $plain -Force -ErrorAction SilentlyContinue }
@@ -346,24 +352,39 @@ function Delete-Db {
 }
 function Change-DbPassword {
     Assert-AppStopped
-    $c = Read-Config; $role = $c.POSTGRES_USER; $new = New-DbPassword
+    $c = Read-Config
+    $role = $c.POSTGRES_USER
+    $oldPassword = $c.POSTGRES_PASSWORD
+    $newPassword = New-DbPassword
     $sqlFile = Join-Path $env:TEMP ("admrail-secret-" + [guid]::NewGuid().ToString("N") + ".sql")
+    $who = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     try {
-        $sql = "ALTER ROLE " + (Quote-Name $role) + " PASSWORD '" + $new.Replace("'","''") + "';"
+        $sql = "ALTER ROLE " + (Quote-Name $role) + " PASSWORD '" + $newPassword.Replace("'","''") + "';"
         [IO.File]::WriteAllText($sqlFile,$sql,(New-Object System.Text.UTF8Encoding($false)))
-        $who = [Security.Principal.WindowsIdentity]::GetCurrent().Name
         & icacls.exe $sqlFile /inheritance:r /grant:r "$($who):F" "SYSTEM:F" | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "Password" }
-        $psql = Get-PgTool "psql"; $env:PGPASSWORD = $script:AdminPassword
+        if ($LASTEXITCODE -ne 0) { throw "Could not secure the temporary SQL file." }
+        $psql = Get-PgTool "psql"
+        $env:PGPASSWORD = $script:AdminPassword
         & $psql -X -q -v ON_ERROR_STOP=1 -h $c.POSTGRES_HOST -p $c.POSTGRES_PORT -U postgres -d postgres -f $sqlFile
-        if ($LASTEXITCODE -ne 0) { throw "Password" }
-        Save-ConfigValue "POSTGRES_PASSWORD" $new
-        Write-Host "Password" -ForegroundColor Green
-        Write-Host "Please review the operation details." -ForegroundColor Yellow
+        if ($LASTEXITCODE -ne 0) { throw "PostgreSQL rejected the application-role password change." }
+        try {
+            Save-ConfigValue "POSTGRES_PASSWORD" $newPassword
+        } catch {
+            $rollbackSql = "ALTER ROLE " + (Quote-Name $role) + " PASSWORD '" + $oldPassword.Replace("'","''") + "';"
+            [IO.File]::WriteAllText($sqlFile,$rollbackSql,(New-Object System.Text.UTF8Encoding($false)))
+            & $psql -X -q -v ON_ERROR_STOP=1 -h $c.POSTGRES_HOST -p $c.POSTGRES_PORT -U postgres -d postgres -f $sqlFile
+            if ($LASTEXITCODE -ne 0) {
+                throw "CRITICAL: backend\.env update and PostgreSQL password rollback both failed. Keep the database intact and recover the role password before restarting Admrail."
+            }
+            throw "backend\.env could not be updated. PostgreSQL password was rolled back to its previous value."
+        }
+        Write-Host "Application database role password changed and backend\.env was updated." -ForegroundColor Green
+        Write-Host "Keep backend\.env private. Do not share it." -ForegroundColor Yellow
     } finally {
-        if (Test-Path $sqlFile) { Remove-Item $sqlFile -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $sqlFile) { Remove-Item -LiteralPath $sqlFile -Force -ErrorAction SilentlyContinue }
         Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
-        $new = $null
+        $newPassword = $null
+        $oldPassword = $null
     }
 }
 function Reset-AppPassword {
@@ -548,7 +569,7 @@ try {
     }
 } catch {
     Write-Host "Operation failed. Review the details above." -ForegroundColor Red
-    [void](Read-Host "Please review the operation details.")
+    [void](Read-Host "Press Enter to close")
     exit 1
 } finally {
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
