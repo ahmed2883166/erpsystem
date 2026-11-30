@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -70,7 +71,7 @@ class AccrualScheduleView(APIView):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الفرع المحدد.")
         if not has_company_role(request.user, company_id, ("admin", "accountant")):
             raise PermissionDenied("إنشاء التسويات متاح لمدير الشركة أو المحاسب.")
-        if total <= 0 or end < start:
+        if not total.is_finite() or total <= 0 or end < start:
             raise ValidationError("يجب أن يكون المبلغ موجبًا وتاريخ النهاية لا يسبق البداية.")
         company_year = FiscalYear.objects.filter(pk=year_id, company_id=company_id).first()
         branch = Branch.objects.filter(pk=branch_id, company_id=company_id, is_active=True).first()
@@ -87,13 +88,17 @@ class AccrualScheduleView(APIView):
             raise ValidationError("الحساب المدين والدائن يجب أن يتبعا الشركة.")
         cost_center = None
         if data.get("cost_center"):
-            cost_center = CostCenter.objects.filter(pk=data["cost_center"], company_id=company_id, is_active=True).first()
+            if not str(data["cost_center"]).isdigit():
+                raise ValidationError({"cost_center": "معرف مركز التكلفة غير صالح."})
+            cost_center = CostCenter.objects.filter(pk=int(data["cost_center"]), company_id=company_id, is_active=True).first()
             if not cost_center:
                 raise ValidationError({"cost_center": "مركز التكلفة غير صالح أو لا يتبع الشركة."})
         source_journal = None
         if data.get("source_journal"):
+            if not str(data["source_journal"]).isdigit():
+                raise ValidationError({"source_journal": "معرف القيد المرجعي غير صالح."})
             source_journal = JournalEntry.objects.filter(
-                pk=data["source_journal"], company_id=company_id, status=JournalEntry.Status.POSTED,
+                pk=int(data["source_journal"]), company_id=company_id, status=JournalEntry.Status.POSTED,
             ).first()
             if not source_journal:
                 raise ValidationError({"source_journal": "القيد المرجعي يجب أن يكون مرحلًا ويتبع الشركة."})
@@ -165,10 +170,10 @@ class AccrualScheduleActionView(APIView):
 
     def post(self, request, schedule_id, action):
         with transaction.atomic():
-            schedule = AccrualSchedule.objects.select_for_update().select_related(
+            schedule = get_object_or_404(AccrualSchedule.objects.select_for_update().select_related(
                 "company", "branch", "fiscal_year", "company__base_currency",
                 "debit_account", "credit_account",
-            ).get(pk=schedule_id)
+            ), pk=schedule_id)
             if not can_access_company(request.user, schedule.company_id) or not can_access_branch(
                 request.user, schedule.branch_id, schedule.company_id
             ):
@@ -193,7 +198,9 @@ class AccrualScheduleActionView(APIView):
             if schedule.fiscal_year.status != FiscalYear.Status.OPEN:
                 raise ValidationError("السنة المالية مغلقة.")
             installment_id = request.data.get("installment")
-            installment = schedule.installments.select_for_update().filter(pk=installment_id).first()
+            if not str(installment_id or "").isdigit():
+                raise ValidationError({"installment": "حدد رقم استحقاق صحيحًا."})
+            installment = schedule.installments.select_for_update().filter(pk=int(installment_id)).first()
             if not installment:
                 raise ValidationError({"installment": "حدد استحقاقًا تابعًا لهذه التسوية."})
             if installment.journal_entry_id:
