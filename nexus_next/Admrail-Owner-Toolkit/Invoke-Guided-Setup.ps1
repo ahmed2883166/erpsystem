@@ -38,7 +38,10 @@ function Convert-SecureStringToPlainText([Security.SecureString]$Secure) {
 }
 function Find-Psql {
     $command = Get-Command "psql.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($command -and $command.Source) { return $command.Source }
+    if ($command -and $command.Source) {
+        $versionText = & $command.Source --version 2>&1
+        if ($LASTEXITCODE -eq 0 -and $versionText -match '\b16\.') { return $command.Source }
+    }
     $roots = @()
     if ($env:ProgramFiles) { $roots += (Join-Path $env:ProgramFiles "PostgreSQL") }
     if ($env:ProgramW6432 -and $env:ProgramW6432 -ne $env:ProgramFiles) { $roots += (Join-Path $env:ProgramW6432 "PostgreSQL") }
