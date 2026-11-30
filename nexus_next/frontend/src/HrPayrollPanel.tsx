@@ -48,7 +48,7 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [employeeSearch,setEmployeeSearch]=useState("");
-  const [employeeDraft, setEmployeeDraft] = useState({code:"",full_name_ar:"",national_id:"",insurance_number:"",is_insured:false,insurance_wage:"0",employment_status:"permanent" as HrEmployee["employment_status"],pension_date:"",branch:"",currency:"",hire_date:new Date().toISOString().slice(0,10),basic_salary:"0"});
+  const [employeeDraft, setEmployeeDraft] = useState({code:"",full_name_ar:"",national_id:"",insurance_number:"",is_insured:false,insurance_wage:"0",employment_status:"permanent" as HrEmployee["employment_status"],pension_date:"",termination_date:"",branch:"",currency:"",hire_date:new Date().toISOString().slice(0,10),basic_salary:"0"});
   const [componentDraft, setComponentDraft] = useState({code:"",name_ar:"",kind:"earning" as HrPayrollComponent["kind"],method:"fixed" as HrPayrollComponent["method"],default_value:"0",expense_account:"",payable_account:"",affects_taxable_base:false,affects_insurance_base:false,requires_approval:false});
   const [attendanceDraft, setAttendanceDraft] = useState({employee:"",work_date:new Date().toISOString().slice(0,10),status:"present" as HrAttendance["status"],worked_hours:"8",overtime_hours:"0",friday_worked:false,late_minutes:"0"});
   const [attendanceMonth, setAttendanceMonth] = useState(() => {
@@ -109,8 +109,8 @@ const submitEmployee = async (event:FormEvent) => {
     event.preventDefault(); if(!companyId) return;
     setBusy(true);setError("");setNotice("");
     try {
-      await hrApi.createEmployee({...employeeDraft,pension_date:employeeDraft.pension_date||null,company:companyId,branch:Number(employeeDraft.branch),currency:Number(baseCurrencyId||employeeDraft.currency)});
-      setEmployeeDraft(old=>({...old,code:"",full_name_ar:"",national_id:"",insurance_number:"",is_insured:false,insurance_wage:"0",employment_status:"permanent",pension_date:"",basic_salary:"0"}));
+      await hrApi.createEmployee({...employeeDraft,pension_date:employeeDraft.pension_date||null,termination_date:employeeDraft.termination_date||null,company:companyId,branch:Number(employeeDraft.branch),currency:Number(baseCurrencyId||employeeDraft.currency)});
+      setEmployeeDraft(old=>({...old,code:"",full_name_ar:"",national_id:"",insurance_number:"",is_insured:false,insurance_wage:"0",employment_status:"permanent",pension_date:"",termination_date:"",basic_salary:"0"}));
       setNotice("تم حفظ ملف الموظف."); await load();
     } catch(reason) { setError(reason instanceof Error?reason.message:"تعذر حفظ الموظف."); }
     finally { setBusy(false); }
@@ -361,8 +361,9 @@ const exportEmployeePayReport = () => {
         <label>الرقم التأميني<input inputMode="numeric" value={employeeDraft.insurance_number} onChange={e=>setEmployeeDraft({...employeeDraft,insurance_number:e.target.value})}/></label>
         <label className="checkbox-filter"><input type="checkbox" checked={employeeDraft.is_insured} onChange={e=>setEmployeeDraft({...employeeDraft,is_insured:e.target.checked})}/> خاضع للتأمينات</label>
         {employeeDraft.is_insured && <label>الأجر التأميني<input required type="number" min="0.01" step="0.01" value={employeeDraft.insurance_wage} onChange={e=>setEmployeeDraft({...employeeDraft,insurance_wage:e.target.value})}/></label>}
-        <label>الموقف من العمل<select value={employeeDraft.employment_status} onChange={e=>setEmployeeDraft({...employeeDraft,employment_status:e.target.value as HrEmployee["employment_status"],pension_date:e.target.value==="retired"?employeeDraft.pension_date:""})}><option value="permanent">مثبت</option><option value="comprehensive_reward">مكافأة شاملة</option><option value="unpaid_leave">إجازة بدون عمل</option><option value="resigned">استقالة</option><option value="retired">معاش</option></select></label>
+        <label>الموقف من العمل<select value={employeeDraft.employment_status} onChange={e=>setEmployeeDraft({...employeeDraft,employment_status:e.target.value as HrEmployee["employment_status"],pension_date:e.target.value==="retired"?employeeDraft.pension_date:"",termination_date:e.target.value==="resigned"?employeeDraft.termination_date:""})}><option value="permanent">مثبت</option><option value="comprehensive_reward">مكافأة شاملة</option><option value="unpaid_leave">إجازة بدون عمل</option><option value="resigned">استقالة</option><option value="retired">معاش</option></select></label>
         {employeeDraft.employment_status==="retired" && <label>تاريخ الإحالة للمعاش<input required type="date" value={employeeDraft.pension_date} onChange={e=>setEmployeeDraft({...employeeDraft,pension_date:e.target.value})}/></label>}
+        {employeeDraft.employment_status==="resigned" && <label>تاريخ انتهاء الخدمة<input required type="date" value={employeeDraft.termination_date} onChange={e=>setEmployeeDraft({...employeeDraft,termination_date:e.target.value})}/></label>}
         <label>الفرع<select required value={employeeDraft.branch} onChange={e=>setEmployeeDraft({...employeeDraft,branch:e.target.value})}><option value="">اختر الفرع</option>{branches.map(x=><option key={x.id} value={x.id}>{x.name_ar} ({x.code})</option>)}</select></label>
         <label>عملة الراتب (عملة الشركة الأساسية)<select required disabled value={String(baseCurrencyId||employeeDraft.currency)}>{currencies.filter(x=>x.id===Number(baseCurrencyId||employeeDraft.currency)).map(x=><option key={x.id} value={x.id}>{x.code} — {x.name_ar}</option>)}</select></label>
         <label>تاريخ التعيين<input required type="date" value={employeeDraft.hire_date} onChange={e=>setEmployeeDraft({...employeeDraft,hire_date:e.target.value})}/></label>
