@@ -1014,3 +1014,23 @@ body{background:#f4f7fb;color:var(--nx-text)}.app-shell{background:#f4f7fb}
 .custom-export-preview .data-table-wrap{max-height:280px;overflow:auto;margin:10px 0}
 .custom-export-preview table{min-width:100%;font-size:11px}
 .custom-export-preview small{display:block;color:var(--muted,#7b8797);margin-top:8px}
+
+
+/* AdmRail visual refresh: calm teal, deep slate, soft neutral surfaces. */
+:root{--nx-primary:#0f766e;--nx-primary-hover:#115e59;--nx-border:#dfe8e6;--nx-muted:#71818a;--nx-focus:0 0 0 3px #0f766e24}
+body,.app-shell{background:#f3f6f5}
+.sidebar{background:#172a35;color:#e8f1ef}
+.brand-symbol{background:linear-gradient(145deg,#159b8e,#126b68);box-shadow:0 7px 18px #0f766e38}
+.nav-item:hover{background:#203d47}
+.nav-active{background:#1e4b50}
+.nav-active i{background:#66c7b8}
+.primary-button{background:#0f766e;box-shadow:0 5px 12px #0f766e20}
+.primary-button:hover{background:#115e59}
+.work-panel{border-color:#e1e9e7;box-shadow:0 7px 24px #1c3b3510}
+.data-table-wrap th{background:#edf3f2;color:#52666a}
+.data-table-wrap tbody tr:hover{background:#f4f8f7}
+.journal-form input,.journal-form select,.journal-form textarea{border-color:#dce6e3;border-radius:10px}
+.journal-form input:focus,.journal-form select:focus,.journal-form textarea:focus{border-color:#0f9488;box-shadow:0 0 0 3px #0f94881c}
+.journal-form .checkbox-filter{display:flex;flex-direction:row;align-items:center;gap:9px}
+.journal-form .checkbox-filter input[type="checkbox"]{width:15px!important;height:15px;min-height:15px!important;flex:0 0 15px;margin:0;accent-color:#0f766e;cursor:pointer}
+input[type="date"]{direction:ltr;text-align:left;font-variant-numeric:tabular-nums}

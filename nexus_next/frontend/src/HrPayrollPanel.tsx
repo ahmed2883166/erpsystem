@@ -11,6 +11,10 @@ const statusLabels: Record<string, string> = {
   active: "نشط", leave: "إجازة", unpaid_leave: "إجازة بدون راتب",
   suspended: "موقوف", resigned: "مستقيل", retired: "متقاعد",
 };
+const employmentStatusLabels: Record<string, string> = {
+  permanent: "مثبت", comprehensive_reward: "مكافأة شاملة",
+  unpaid_leave: "إجازة بدون عمل", resigned: "استقالة", retired: "معاش",
+};
 const cycleLabels: Record<string, string> = {
   draft: "مسودة", calculated: "تم الاحتساب", review: "تحت المراجعة",
   approved: "معتمدة", posted: "مرحّلة", payment_pending: "بانتظار اعتماد الصرف", paid: "تم الصرف",
@@ -18,7 +22,7 @@ const cycleLabels: Record<string, string> = {
 
 // الشاشة الجامعة للموارد البشرية والمرتبات وإدارة تبويبات الموظفين والحضور والدورات.
 export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: { companyId: number | null; baseCurrencyId?: number; country?: "EG" | "SA" }) {
-  const [tab, setTab] = useState<"employees" | "components" | "attendance" | "assignments" | "leaveLoans" | "rules" | "payroll">("employees");
+  const [tab, setTab] = useState<"employees" | "components" | "attendance" | "assignments" | "leaves" | "loans" | "rules" | "payroll">("employees");
   const [employees, setEmployees] = useState<HrEmployee[]>([]);
   const [cycles, setCycles] = useState<HrPayrollCycle[]>([]);
   const [ruleSets, setRuleSets] = useState<HrPayrollRuleSet[]>([]);
@@ -44,7 +48,7 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [employeeSearch,setEmployeeSearch]=useState("");
-  const [employeeDraft, setEmployeeDraft] = useState({code:"",full_name_ar:"",branch:"",currency:"",hire_date:new Date().toISOString().slice(0,10),basic_salary:"0"});
+  const [employeeDraft, setEmployeeDraft] = useState({code:"",full_name_ar:"",national_id:"",insurance_number:"",is_insured:false,insurance_wage:"0",employment_status:"permanent" as HrEmployee["employment_status"],pension_date:"",branch:"",currency:"",hire_date:new Date().toISOString().slice(0,10),basic_salary:"0"});
   const [componentDraft, setComponentDraft] = useState({code:"",name_ar:"",kind:"earning" as HrPayrollComponent["kind"],method:"fixed" as HrPayrollComponent["method"],default_value:"0",expense_account:"",payable_account:"",affects_taxable_base:false,affects_insurance_base:false,requires_approval:false});
   const [attendanceDraft, setAttendanceDraft] = useState({employee:"",work_date:new Date().toISOString().slice(0,10),status:"present" as HrAttendance["status"],worked_hours:"8",overtime_hours:"0",friday_worked:false,late_minutes:"0"});
   const [attendanceMonth, setAttendanceMonth] = useState(() => {
@@ -342,7 +346,8 @@ const exportEmployeePayReport = () => {
       <button type="button" className={tab==="components"?"primary-button":"subtle-button"} onClick={()=>setTab("components")}>عناصر المرتب</button>
       <button type="button" className={tab==="attendance"?"primary-button":"subtle-button"} onClick={()=>setTab("attendance")}>الحضور</button>
       <button type="button" className={tab==="assignments"?"primary-button":"subtle-button"} onClick={()=>setTab("assignments")}>عناصر الموظفين</button>
-      <button type="button" className={tab==="leaveLoans"?"primary-button":"subtle-button"} onClick={()=>setTab("leaveLoans")}>الإجازات والسلف</button>
+      <button type="button" className={tab==="leaves"?"primary-button":"subtle-button"} onClick={()=>setTab("leaves")}>الإجازات</button>
+      <button type="button" className={tab==="loans"?"primary-button":"subtle-button"} onClick={()=>setTab("loans")}>السلف</button>
       <button type="button" className={tab==="rules"?"primary-button":"subtle-button"} onClick={()=>setTab("rules")}>القواعد القانونية</button>
       <button type="button" className={tab==="payroll"?"primary-button":"subtle-button"} onClick={()=>setTab("payroll")}>دورات المرتبات</button>
       <button type="button" className="subtle-button" onClick={()=>void load()} disabled={busy}>تحديث البيانات</button>
@@ -352,6 +357,12 @@ const exportEmployeePayReport = () => {
       <form className="journal-form" onSubmit={submitEmployee}>
         <label>كود الموظف<input required maxLength={30} value={employeeDraft.code} onChange={e=>setEmployeeDraft({...employeeDraft,code:e.target.value})}/></label>
         <label>اسم الموظف<input required value={employeeDraft.full_name_ar} onChange={e=>setEmployeeDraft({...employeeDraft,full_name_ar:e.target.value})}/></label>
+        <label>الرقم القومي (14 رقمًا)<input inputMode="numeric" maxLength={14} pattern="[0-9]{14}" value={employeeDraft.national_id} onChange={e=>setEmployeeDraft({...employeeDraft,national_id:e.target.value.replace(/\D/g,"")})}/></label>
+        <label>الرقم التأميني<input inputMode="numeric" value={employeeDraft.insurance_number} onChange={e=>setEmployeeDraft({...employeeDraft,insurance_number:e.target.value})}/></label>
+        <label className="checkbox-filter"><input type="checkbox" checked={employeeDraft.is_insured} onChange={e=>setEmployeeDraft({...employeeDraft,is_insured:e.target.checked})}/> خاضع للتأمينات</label>
+        {employeeDraft.is_insured && <label>الأجر التأميني<input required type="number" min="0.01" step="0.01" value={employeeDraft.insurance_wage} onChange={e=>setEmployeeDraft({...employeeDraft,insurance_wage:e.target.value})}/></label>}
+        <label>الموقف من العمل<select value={employeeDraft.employment_status} onChange={e=>setEmployeeDraft({...employeeDraft,employment_status:e.target.value as HrEmployee["employment_status"],pension_date:e.target.value==="retired"?employeeDraft.pension_date:""})}><option value="permanent">مثبت</option><option value="comprehensive_reward">مكافأة شاملة</option><option value="unpaid_leave">إجازة بدون عمل</option><option value="resigned">استقالة</option><option value="retired">معاش</option></select></label>
+        {employeeDraft.employment_status==="retired" && <label>تاريخ الإحالة للمعاش<input required type="date" value={employeeDraft.pension_date} onChange={e=>setEmployeeDraft({...employeeDraft,pension_date:e.target.value})}/></label>}
         <label>الفرع<select required value={employeeDraft.branch} onChange={e=>setEmployeeDraft({...employeeDraft,branch:e.target.value})}><option value="">اختر الفرع</option>{branches.map(x=><option key={x.id} value={x.id}>{x.name_ar} ({x.code})</option>)}</select></label>
         <label>عملة الراتب (عملة الشركة الأساسية)<select required disabled value={String(baseCurrencyId||employeeDraft.currency)}>{currencies.filter(x=>x.id===Number(baseCurrencyId||employeeDraft.currency)).map(x=><option key={x.id} value={x.id}>{x.code} — {x.name_ar}</option>)}</select></label>
         <label>تاريخ التعيين<input required type="date" value={employeeDraft.hire_date} onChange={e=>setEmployeeDraft({...employeeDraft,hire_date:e.target.value})}/></label>
@@ -360,8 +371,8 @@ const exportEmployeePayReport = () => {
       </form>
       <div className="section-heading" style={{marginTop:24}}><div><h2>سجل الموظفين</h2><p>البيانات الأساسية والحالة الوظيفية</p></div><span className="module-count">{employees.length} موظف</span></div>
       <div className="table-toolbar"><input aria-label="البحث في سجل الموظفين" placeholder="ابحث بكود الموظف أو الاسم أو الفرع…" value={employeeSearch} onChange={e=>setEmployeeSearch(e.target.value)}/><span className="module-count">{employees.filter(e=>`${e.code} ${e.full_name_ar} ${e.branch_name}`.toLocaleLowerCase("ar").includes(employeeSearch.trim().toLocaleLowerCase("ar"))).length} من {employees.length} موظف</span></div>
-      <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>اسم الموظف</th><th>الفرع</th><th>تاريخ التعيين</th><th>الأساسي</th><th>الحالة</th></tr></thead><tbody>
-        {employees.filter(e=>`${e.code} ${e.full_name_ar} ${e.branch_name}`.toLocaleLowerCase("ar").includes(employeeSearch.trim().toLocaleLowerCase("ar"))).map(e=><tr key={e.id}><td className="code-cell">{e.code}</td><td>{e.full_name_ar}</td><td>{e.branch_name}</td><td>{e.hire_date}</td><td>{money(e.basic_salary)} {e.currency_code}</td><td><span className="status-pill">{statusLabels[e.status]||e.status}</span></td></tr>)}
+      <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>اسم الموظف</th><th>الفرع</th><th>تاريخ التعيين</th><th>الأساسي</th><th>الموقف من العمل</th><th>الحالة التشغيلية</th></tr></thead><tbody>
+        {employees.filter(e=>`${e.code} ${e.full_name_ar} ${e.branch_name}`.toLocaleLowerCase("ar").includes(employeeSearch.trim().toLocaleLowerCase("ar"))).map(e=><tr key={e.id}><td className="code-cell">{e.code}</td><td>{e.full_name_ar}</td><td>{e.branch_name}</td><td>{e.hire_date}</td><td>{money(e.basic_salary)} {e.currency_code}</td><td>{employmentStatusLabels[e.employment_status]||e.employment_status}</td><td><span className="status-pill">{statusLabels[e.status]||e.status}</span></td></tr>)}
       </tbody></table>{!employees.length&&<div className="table-empty">{busy?"جارٍ التحميل…":"لا يوجد موظفون مسجلون."}</div>}{employees.length>0&&!employees.some(e=>`${e.code} ${e.full_name_ar} ${e.branch_name}`.toLocaleLowerCase("ar").includes(employeeSearch.trim().toLocaleLowerCase("ar")))&&<div className="table-empty">لا يوجد موظفون مطابقون للبحث.</div>}</div>
     </>}
     {tab==="components"&&<>
@@ -369,7 +380,7 @@ const exportEmployeePayReport = () => {
         <label>كود العنصر<input required maxLength={32} value={componentDraft.code} onChange={e=>setComponentDraft({...componentDraft,code:e.target.value})}/></label>
         <label>اسم العنصر<input required value={componentDraft.name_ar} onChange={e=>setComponentDraft({...componentDraft,name_ar:e.target.value})}/></label>
         <label>نوع العنصر<select value={componentDraft.kind} onChange={e=>setComponentDraft({...componentDraft,kind:e.target.value as HrPayrollComponent["kind"]})}><option value="earning">استحقاق</option><option value="deduction">استقطاع موظف</option><option value="employer_share">حصة صاحب العمل</option></select></label>
-        <label>طريقة الحساب<select value={componentDraft.method} onChange={e=>setComponentDraft({...componentDraft,method:e.target.value as HrPayrollComponent["method"]})}><option value="fixed">مبلغ ثابت</option><option value="percent_basic">نسبة من الأساسي</option><option value="per_day">حسب الأيام</option><option value="per_hour">حسب الساعات</option><option value="friday_double_day">عمل الجمعة بضعف اليومية</option><option value="employee_insurance">تأمينات الموظف حسب القواعد</option><option value="employer_insurance">تأمينات صاحب العمل حسب القواعد</option>{country === "EG" && <option value="progressive_tax">ضريبة شرائح حسب القواعد المصرية</option>}<option value="manual">إدخال يدوي</option></select></label>
+        <label>طريقة الحساب<select value={componentDraft.method} onChange={e=>setComponentDraft({...componentDraft,method:e.target.value as HrPayrollComponent["method"]})}><option value="fixed">مبلغ ثابت (حافز أو بدل)</option><option value="percent_basic">نسبة من الأساسي (حافز)</option><option value="per_day">حسب الأيام</option><option value="per_hour">الإضافي حسب الساعات</option><option value="friday_double_day">مقابل عمل الجمعة (ضعف اليومية)</option><option value="employee_insurance">تأمينات الموظف حسب القواعد</option><option value="employer_insurance">تأمينات صاحب العمل حسب القواعد</option>{country === "EG" && <option value="progressive_tax">ضريبة شرائح حسب القواعد المصرية</option>}<option value="manual">إدخال يدوي</option></select></label>
         <label>القيمة الافتراضية<input type="number" min="0" step="0.0001" value={componentDraft.default_value} onChange={e=>setComponentDraft({...componentDraft,default_value:e.target.value})}/></label>
         <label>حساب المصروف (للاستحقاق/حصة صاحب العمل)<select value={componentDraft.expense_account} onChange={e=>setComponentDraft({...componentDraft,expense_account:e.target.value})}><option value="">الحساب الافتراضي لمصروف المرتبات</option>{accounts.filter(a=>a.nature==="expense"&&a.is_active&&!a.is_group&&a.allow_posting).map(a=><option key={a.id} value={a.id}>{a.code} — {a.name_ar}</option>)}</select></label>
         <label>حساب الالتزام (للاستقطاع/حصة صاحب العمل)<select value={componentDraft.payable_account} onChange={e=>setComponentDraft({...componentDraft,payable_account:e.target.value})}><option value="">اختر حساب الالتزام</option>{accounts.filter(a=>a.nature==="liability"&&a.is_active&&!a.is_group&&a.allow_posting).map(a=><option key={a.id} value={a.id}>{a.code} — {a.name_ar}</option>)}</select></label>
@@ -420,7 +431,7 @@ const exportEmployeePayReport = () => {
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy||!employees.length}>تسجيل / تحديث تفاصيل اليوم</button></div>
       </form>
       <div className="section-heading" style={{marginTop:24}}><div><h2>سجل الحضور التفصيلي</h2><p>ساعات العمل والإضافي والتأخير</p></div><span className="module-count">{attendance.length} سجل</span></div>
-      <div className="data-table-wrap"><table><thead><tr><th>التاريخ</th><th>الكود</th><th>الموظف</th><th>الحالة</th><th>ساعات العمل</th><th>إضافي</th><th>تأخير</th></tr></thead><tbody>{attendance.filter(x=>x.work_date.startsWith(attendanceMonth)).map(x=><tr key={x.id}><td>{x.work_date}</td><td>{x.employee_code}</td><td>{x.employee_name}</td><td>{x.status}</td><td>{money(x.worked_hours)}</td><td>{money(x.overtime_hours)}</td><td>{x.late_minutes}</td></tr>)}</tbody></table>{!attendance.some(x=>x.work_date.startsWith(attendanceMonth))&&<div className="table-empty">لا توجد سجلات حضور في الشهر المحدد.</div>}</div>
+      <div className="data-table-wrap"><table><thead><tr><th>التاريخ</th><th>الكود</th><th>الموظف</th><th>الحالة</th><th>ساعات العمل</th><th>إضافي</th><th>عمل الجمعة</th><th>تأخير</th></tr></thead><tbody>{attendance.filter(x=>x.work_date.startsWith(attendanceMonth)).map(x=><tr key={x.id}><td>{x.work_date}</td><td>{x.employee_code}</td><td>{x.employee_name}</td><td>{x.status}</td><td>{money(x.worked_hours)}</td><td>{money(x.overtime_hours)}</td><td>{x.friday_worked?"نعم":"لا"}</td><td>{x.late_minutes}</td></tr>)}</tbody></table>{!attendance.some(x=>x.work_date.startsWith(attendanceMonth))&&<div className="table-empty">لا توجد سجلات حضور في الشهر المحدد.</div>}</div>
     </>}
     {tab==="assignments"&&<>
       <form className="journal-form" onSubmit={submitAssignment}>
@@ -449,7 +460,7 @@ const exportEmployeePayReport = () => {
         {salaryHistoryRows.map(row=><tr key={row.id}><td>{row.effective_date}</td><td>{money(row.previous_salary)}</td><td>{money(row.new_salary)}</td><td>{money(Number(row.new_salary)-Number(row.previous_salary))}</td><td>{row.change_type==="annual_raise"?"زيادة سنوية":row.change_type==="promotion"?"ترقية":"تعديل"}</td><td>{row.reason||"—"}</td></tr>)}
       </tbody></table>{!salaryHistoryRows.length&&<div className="table-empty">{salaryDraft.employee?"لا يوجد سجل تغييرات لهذا الموظف.":"اختر موظفًا لعرض سجل الراتب."}</div>}</div>
     </>}
-    {tab==="leaveLoans"&&<>
+    {tab==="leaves"&&<>
       <h3>طلبات الإجازات</h3>
       <form className="journal-form" onSubmit={submitLeave}>
         <label>الموظف<select required value={leaveDraft.employee} onChange={e=>setLeaveDraft({...leaveDraft,employee:e.target.value})}><option value="">اختر الموظف</option>{employees.map(e=><option key={e.id} value={e.id}>{e.code} — {e.full_name_ar}</option>)}</select></label>
@@ -461,7 +472,8 @@ const exportEmployeePayReport = () => {
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy||!employees.length}>تسجيل طلب الإجازة</button></div>
       </form>
       <div className="data-table-wrap"><table><thead><tr><th>الموظف</th><th>النوع</th><th>الفترة</th><th>الأيام</th><th>الحالة</th><th></th></tr></thead><tbody>{leaveRequests.map(x=><tr key={x.id}><td>{x.employee_name}</td><td>{x.kind}</td><td>{x.start_date} — {x.end_date}</td><td>{x.days}</td><td>{x.status}</td><td>{x.status==="pending"&&<div className="form-actions"><button type="button" className="subtle-button" disabled={busy} onClick={()=>void action(()=>hrApi.approveLeave(x.id),"تم اعتماد الإجازة.")}>اعتماد</button><button type="button" className="subtle-button" disabled={busy} onClick={()=>{if(window.confirm("هل تريد رفض طلب الإجازة؟")) void action(()=>hrApi.rejectLeave(x.id),"تم رفض طلب الإجازة.");}}>رفض</button></div>}</td></tr>)}</tbody></table>{!leaveRequests.length&&<div className="table-empty">لا توجد طلبات إجازة.</div>}</div>
-      <h3 style={{marginTop:24}}>السلف وجدول الأقساط</h3>
+    </>}
+    {tab==="loans"&&<>      <h3 style={{marginTop:24}}>السلف وجدول الأقساط</h3>
       <form className="journal-form" onSubmit={submitLoan}>
         <label>الموظف<select required value={loanDraft.employee} onChange={e=>setLoanDraft({...loanDraft,employee:e.target.value})}><option value="">اختر الموظف</option>{employees.map(e=><option key={e.id} value={e.id}>{e.code} — {e.full_name_ar}</option>)}</select></label>
         <label>رقم السلفة<input required value={loanDraft.reference} onChange={e=>setLoanDraft({...loanDraft,reference:e.target.value})}/></label>
@@ -475,7 +487,7 @@ const exportEmployeePayReport = () => {
       </form>
       <label style={{maxWidth:360,marginTop:14}}>الخزينة أو البنك لصرف السلفة<select value={loanDisbursementAccount} onChange={e=>setLoanDisbursementAccount(e.target.value)}><option value="">اختر حساب الخزينة</option>{treasuryAccounts.map(account=><option key={account.id} value={account.id}>{account.code} — {account.name_ar} ({account.currency_code})</option>)}</select></label>
       <div className="data-table-wrap"><table><thead><tr><th>رقم السلفة</th><th>الموظف</th><th>الأصل</th><th>الرصيد</th><th>قيمة القسط</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>{loans.map(x=><tr key={x.id}><td>{x.reference}</td><td>{x.employee_name}</td><td>{money(x.principal)}</td><td>{money(x.outstanding_balance)}</td><td>{money(x.installment_amount)}</td><td>{{draft:"مسودة",pending:"بانتظار الاعتماد",active:"سارية",settled:"مسددة",suspended:"موقوفة"}[x.status] || x.status}</td><td>{(x.status==="draft"||x.status==="pending") ? <button type="button" className="subtle-button" disabled={busy||(x.status==="draft"&&!loanDisbursementAccount)} onClick={()=>void disburseLoan(x.id)}>{x.status==="pending"?"إعادة محاولة الصرف":"صرف السلفة"}</button> : x.disbursement_transaction ? "تم الصرف" : "—"}</td></tr>)}</tbody></table>{!loans.length&&<div className="table-empty">لا توجد سلف مسجلة.</div>}</div>
-    </>}
+    </>}}
     {tab==="rules"&&<>
       <div className="asset-report-note">{country === "SA" ? "النظام السعودي: لا توجد ضريبة دخل على راتب الموظف. تُستخدم هذه الشاشة لإعداد اشتراكات التأمينات الاجتماعية GOSI فقط. لا تعتمد نسبًا موحدة قبل تحديد فئة اشتراك كل موظف." : "النظام المصري: تُسجل شرائح ضريبة المرتبات السنوية والتأمينات الاجتماعية كلٌ حسب تاريخ سريانه. أدخل القيم المعتمدة من المستندات الرسمية؛ لا يستخدم المحرك قواعد ضريبية ناقصة."}</div>
       <form className="journal-form" onSubmit={submitRuleSet}>

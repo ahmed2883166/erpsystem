@@ -1531,7 +1531,7 @@ export const fixedAssetsApi = {
 
 export type HrEmployee = {
   id:number; company:number; code:string; full_name_ar:string; full_name_en:string;
-  national_id:string; insurance_number:string; email:string; phone:string; address:string;
+  national_id:string; insurance_number:string; is_insured:boolean; insurance_wage:string; employment_status:"permanent"|"comprehensive_reward"|"unpaid_leave"|"resigned"|"retired"; pension_date:string|null; email:string; phone:string; address:string;
   branch:number; branch_name:string; department:number|null; department_name:string|null;
   position:number|null; position_name:string|null; hire_date:string; termination_date:string|null;
   status:"active"|"leave"|"unpaid_leave"|"suspended"|"resigned"|"retired";

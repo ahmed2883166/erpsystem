@@ -65,6 +65,13 @@ class Employee(CompanyScopedModel):
         RESIGNED = "resigned", "مستقيل"
         RETIRED = "retired", "متقاعد"
 
+    class EmploymentStatus(models.TextChoices):
+        PERMANENT = "permanent", "مثبت"
+        COMPREHENSIVE_REWARD = "comprehensive_reward", "مكافأة شاملة"
+        UNPAID_LEAVE = "unpaid_leave", "إجازة بدون عمل"
+        RESIGNED = "resigned", "استقالة"
+        RETIRED = "retired", "معاش"
+
     class ContractType(models.TextChoices):
         PERMANENT = "permanent", "دائم"
         FIXED = "fixed", "محدد المدة"
@@ -78,6 +85,10 @@ class Employee(CompanyScopedModel):
     national_id_hash = models.CharField(max_length=64, blank=True, default="", editable=False, db_index=True)
     insurance_number = EncryptedCharField(max_length=512, blank=True)
     insurance_number_hash = models.CharField(max_length=64, blank=True, default="", editable=False, db_index=True)
+    is_insured = models.BooleanField(default=False, verbose_name="خاضع للتأمينات")
+    insurance_wage = models.DecimalField(max_digits=18, decimal_places=4, default=0, verbose_name="الأجر التأميني")
+    employment_status = models.CharField(max_length=24, choices=EmploymentStatus.choices, default=EmploymentStatus.PERMANENT)
+    pension_date = models.DateField(null=True, blank=True)
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=40, blank=True)
     address = models.TextField(blank=True)
@@ -149,6 +160,10 @@ class Employee(CompanyScopedModel):
             raise ValidationError({"currency": "عملة راتب الموظف يجب أن تطابق العملة الأساسية للشركة."})
         if self.basic_salary < 0:
             raise ValidationError({"basic_salary": "الراتب الأساسي لا يمكن أن يكون سالبًا."})
+        if self.insurance_wage < 0:
+            raise ValidationError({"insurance_wage": "الأجر التأميني لا يمكن أن يكون سالبًا."})
+        if self.employment_status == self.EmploymentStatus.RETIRED and not self.pension_date:
+            raise ValidationError({"pension_date": "أدخل تاريخ الإحالة للمعاش عند اختيار موقف معاش."})
         if self.termination_date and self.termination_date < self.hire_date:
             raise ValidationError({"termination_date": "تاريخ انتهاء الخدمة يسبق تاريخ التعيين."})
 

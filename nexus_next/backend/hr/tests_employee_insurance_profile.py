@@ -1,0 +1,76 @@
+from datetime import date
+from decimal import Decimal
+
+from django.test import TestCase
+
+from accounts.models import User
+from companies.models import Branch, Company, CompanyMembership, Currency
+from hr.models import Employee
+from hr.serializers import EmployeeSerializer
+
+
+class EmployeeInsuranceProfileTests(TestCase):
+    def setUp(self):
+        self.currency = Currency.objects.create(code="EGP", name_ar="جنيه مصري")
+        self.company = Company.objects.create(
+            code="HR-INSURANCE-PROFILE", name_ar="شركة اختبار التأمينات",
+            country="EG", activity="commercial", base_currency=self.currency,
+        )
+        self.branch = Branch.objects.create(
+            company=self.company, code="MAIN", name_ar="الرئيسي", is_head_office=True,
+        )
+
+    def payload(self, **overrides):
+        return {
+            "company": self.company.pk,
+            "code": "EMP-001",
+            "full_name_ar": "موظف اختبار",
+            "branch": self.branch.pk,
+            "hire_date": "2026-01-01",
+            "basic_salary": "10000",
+            "national_id": "29901011234567",
+            "insurance_number": "123456789",
+            "is_insured": True,
+            "insurance_wage": "8000",
+            "employment_status": "permanent",
+            **overrides,
+        }
+
+    def test_valid_employee_insurance_and_employment_fields_are_saved(self):
+        serializer = EmployeeSerializer(data=self.payload())
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        employee = serializer.save()
+        self.assertTrue(employee.is_insured)
+        self.assertEqual(employee.insurance_wage, Decimal("8000"))
+        self.assertEqual(employee.employment_status, Employee.EmploymentStatus.PERMANENT)
+
+    def test_national_id_must_contain_fourteen_digits(self):
+        serializer = EmployeeSerializer(data=self.payload(national_id="12345"))
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("national_id", serializer.errors)
+
+    def test_duplicate_national_id_is_rejected_within_company(self):
+        Employee.objects.create(
+            company=self.company, code="EMP-OLD", full_name_ar="موظف سابق",
+            branch=self.branch, hire_date=date(2026, 1, 1), basic_salary=Decimal("9000"),
+            currency=self.currency, national_id="29901011234567",
+        )
+        serializer = EmployeeSerializer(data=self.payload(code="EMP-NEW"))
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("national_id", serializer.errors)
+
+    def test_insured_employee_requires_positive_insurance_wage(self):
+        serializer = EmployeeSerializer(data=self.payload(insurance_wage="0"))
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("insurance_wage", serializer.errors)
+
+    def test_retirement_status_requires_pension_date(self):
+        serializer = EmployeeSerializer(data=self.payload(employment_status="retired", pension_date=None))
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("pension_date", serializer.errors)
+
+    def test_retirement_status_accepts_pension_date(self):
+        serializer = EmployeeSerializer(data=self.payload(
+            employment_status="retired", pension_date="2026-11-30",
+        ))
+        self.assertTrue(serializer.is_valid(), serializer.errors)

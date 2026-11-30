@@ -6,6 +6,8 @@ from rest_framework import serializers
 
 from companies.models import CompanyMembership
 
+from .security import sensitive_value_hash
+
 from .models import (
     AttendanceRecord, Department, Employee, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, LoanInstallment,
     JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
@@ -76,7 +78,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
         model = Employee
         fields = (
             "id", "company", "user", "code", "full_name_ar", "full_name_en", "national_id",
-            "insurance_number", "email", "phone", "address", "branch", "branch_name",
+            "insurance_number", "is_insured", "insurance_wage", "employment_status", "pension_date",
+            "email", "phone", "address", "branch", "branch_name",
             "department", "department_name", "position", "position_name", "manager",
             "contract_type", "hire_date", "contract_end_date", "termination_date",
             "status", "basic_salary", "currency", "currency_code", "payment_method",
@@ -106,6 +109,29 @@ class EmployeeSerializer(serializers.ModelSerializer):
             value = attrs.get(field, getattr(self.instance, field, None))
             if value and company and value.company_id != company.pk:
                 raise serializers.ValidationError({field: "القيمة المحددة لا تتبع الشركة."})
+
+        national_id = attrs.get("national_id", getattr(self.instance, "national_id", ""))
+        if national_id and (not national_id.isdigit() or len(national_id) != 14):
+            raise serializers.ValidationError({"national_id": "الرقم القومي المصري يجب أن يتكون من 14 رقمًا."})
+        if national_id and company:
+            duplicate = Employee.objects.filter(company=company, national_id_hash=sensitive_value_hash(national_id))
+            if self.instance:
+                duplicate = duplicate.exclude(pk=self.instance.pk)
+            if duplicate.exists():
+                raise serializers.ValidationError({"national_id": "الرقم القومي مسجل بالفعل لموظف آخر في نفس الشركة."})
+
+        insured = attrs.get("is_insured", getattr(self.instance, "is_insured", False))
+        insurance_wage = attrs.get("insurance_wage", getattr(self.instance, "insurance_wage", Decimal("0")))
+        if insurance_wage < 0:
+            raise serializers.ValidationError({"insurance_wage": "الأجر التأميني لا يمكن أن يكون سالبًا."})
+        if insured and insurance_wage <= 0:
+            raise serializers.ValidationError({"insurance_wage": "أدخل الأجر التأميني للموظف الخاضع للتأمينات."})
+        employment_status = attrs.get(
+            "employment_status", getattr(self.instance, "employment_status", Employee.EmploymentStatus.PERMANENT),
+        )
+        pension_date = attrs.get("pension_date", getattr(self.instance, "pension_date", None))
+        if employment_status == Employee.EmploymentStatus.RETIRED and not pension_date:
+            raise serializers.ValidationError({"pension_date": "أدخل تاريخ الإحالة للمعاش."})
         return attrs
 
 
