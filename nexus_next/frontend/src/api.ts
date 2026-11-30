@@ -45,6 +45,18 @@ export type AccountTemplateApplyResult = {
   role_assignments_created: string[]; role_conflicts: {role: string; existing_account_code: string; template_account_code: string}[];
   code_conflicts: {code: string; existing_name: string; template_name: string}[];
 };
+
+export type AccrualKind = "prepaid_expense" | "deferred_revenue" | "accrued_expense" | "accrued_revenue";
+export type AccrualInstallment = { id:number; period_start:string; period_end:string; amount:string; journal_entry:number|null; journal_number:string|null; posted_at:string|null };
+export type AccrualSchedule = {
+  id:number; company:number; branch:number; branch_name:string; fiscal_year:number; kind:AccrualKind;
+  description:string; start_date:string; end_date:string; total_amount:string;
+  debit_account:number; debit_account_code:string; debit_account_name:string;
+  credit_account:number; credit_account_code:string; credit_account_name:string;
+  cost_center:number|null; source_journal:number|null; status:"draft"|"approved"|"completed"|"cancelled";
+  created_by:number|null; approved_by:number|null; approved_at:string|null; installments:AccrualInstallment[];
+};
+
 export type JournalLine = { id: number; account: number; account_code: string; account_name: string; debit: string; credit: string; description: string; cost_center: number | null };
 export type TrialBalance = { company_id: number; debit_total: string; credit_total: string; difference: string; accounts: { account_id: number; code: string; name_ar: string; nature: string; opening_debit: string; opening_credit: string; opening_balance: string; debit_total: string; credit_total: string; net_balance: string; closing_balance: string }[]; opening_debit_total: string; opening_credit_total: string; closing_debit_credit_difference: string };
 export type SubledgerReconciliation = {
@@ -874,6 +886,14 @@ export const api = {
   updateSupplier: async (id: number, payload: unknown) => { await request<{ detail: string }>("/api/csrf/"); return request<Supplier>(`/api/purchases/suppliers/${id}/`, { method: "PATCH", body: JSON.stringify(payload) }); },
 };
 
+
+
+export const accrualApi = {
+  list: (companyId:number) => request<AccrualSchedule[]>(`/api/accounting/accrual-schedules/?company=${companyId}`),
+  create: async (payload:Record<string, unknown>) => { await request<{detail:string}>("/api/csrf/"); return request<AccrualSchedule>("/api/accounting/accrual-schedules/", {method:"POST", body:JSON.stringify(payload)}); },
+  approve: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<{detail:string}>(`/api/accounting/accrual-schedules/${id}/approve/`, {method:"POST", body:"{}"}); },
+  postInstallment: async (id:number, installment:number) => { await request<{detail:string}>("/api/csrf/"); return request<{detail:string;journal_entry:number}>(`/api/accounting/accrual-schedules/${id}/post/`, {method:"POST", body:JSON.stringify({installment})}); },
+};
 
 export type InventoryUnit = { id: number; company: number; code: string; name_ar: string; symbol: string; decimal_places: number; is_active: boolean };
 export type InventoryCategory = { id: number; company: number; code: string; name_ar: string; parent: number | null; is_active: boolean };
