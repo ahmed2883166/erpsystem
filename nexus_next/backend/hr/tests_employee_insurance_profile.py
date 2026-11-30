@@ -84,8 +84,23 @@ class EmployeeInsuranceProfileTests(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn("pension_date", serializer.errors)
 
-    def test_retirement_status_accepts_pension_date(self):
+    def test_retirement_status_accepts_pension_date_and_stops_future_payroll_status(self):
         serializer = EmployeeSerializer(data=self.payload(
             employment_status="retired", pension_date="2026-11-30",
         ))
         self.assertTrue(serializer.is_valid(), serializer.errors)
+        employee = serializer.save()
+        self.assertEqual(employee.status, Employee.Status.RETIRED)
+        self.assertEqual(employee.termination_date, date(2026, 11, 30))
+
+    def test_resignation_requires_end_date_and_stops_future_payroll_status(self):
+        missing_date = EmployeeSerializer(data=self.payload(employment_status="resigned"))
+        self.assertFalse(missing_date.is_valid())
+        self.assertIn("termination_date", missing_date.errors)
+        serializer = EmployeeSerializer(data=self.payload(
+            employment_status="resigned", termination_date="2026-11-30",
+        ))
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        employee = serializer.save()
+        self.assertEqual(employee.status, Employee.Status.RESIGNED)
+        self.assertEqual(employee.termination_date, date(2026, 11, 30))
