@@ -104,6 +104,21 @@ class AccrualScheduleApiTests(APITestCase):
         self.assertEqual(sum(amounts), Decimal("100.00"))
         self.assertEqual(result["status"], AccrualSchedule.Status.DRAFT)
 
+    def test_approval_is_blocked_when_a_schedule_fiscal_year_was_closed(self):
+        result = self.create_schedule()
+        closed = self.client.post(
+            f"/api/setup/fiscal-years/{self.year.pk}/close/", {}, format="json",
+        )
+        self.assertEqual(closed.status_code, 200, closed.data)
+
+        approval = self.client.post(
+            f"/api/accounting/accrual-schedules/{result['id']}/approve/", {}, format="json",
+        )
+        self.assertEqual(approval.status_code, 400, approval.data)
+        self.assertIn("مغلقة", str(approval.data))
+        schedule = AccrualSchedule.objects.get(pk=result["id"])
+        self.assertEqual(schedule.status, AccrualSchedule.Status.DRAFT)
+
     def test_approval_and_posting_create_one_balanced_journal_per_installment(self):
         result = self.create_schedule()
         approval = self.client.post(
