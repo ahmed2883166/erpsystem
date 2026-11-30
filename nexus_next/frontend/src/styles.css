@@ -1034,3 +1034,15 @@ body,.app-shell{background:#f3f6f5}
 .journal-form .checkbox-filter{display:flex;flex-direction:row;align-items:center;gap:9px}
 .journal-form .checkbox-filter input[type="checkbox"]{width:15px!important;height:15px;min-height:15px!important;flex:0 0 15px;margin:0;accent-color:#0f766e;cursor:pointer}
 input[type="date"]{direction:ltr;text-align:left;font-variant-numeric:tabular-nums}
+
+
+/* Odoo-inspired form rhythm for HR: labels beside fields, without copying its visual identity. */
+.hr-payroll-panel .journal-form{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}
+.hr-payroll-panel .journal-form>label:not(.checkbox-filter){display:grid;grid-template-columns:minmax(112px,.82fr) minmax(0,1.18fr);align-items:center;gap:10px}
+.hr-payroll-panel .journal-form>label:not(.checkbox-filter)>input,
+.hr-payroll-panel .journal-form>label:not(.checkbox-filter)>select,
+.hr-payroll-panel .journal-form>label:not(.checkbox-filter)>textarea{min-width:0}
+@media(max-width:760px){
+  .hr-payroll-panel .journal-form{grid-template-columns:1fr}
+  .hr-payroll-panel .journal-form>label:not(.checkbox-filter){grid-template-columns:minmax(104px,.72fr) minmax(0,1.28fr)}
+}
