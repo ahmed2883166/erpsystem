@@ -131,9 +131,13 @@ class EmployeeSerializer(serializers.ModelSerializer):
         )
         pension_date = attrs.get("pension_date", getattr(self.instance, "pension_date", None))
         termination_date = attrs.get("termination_date", getattr(self.instance, "termination_date", None))
-        if employment_status == Employee.EmploymentStatus.RETIRED and not pension_date:
+        if employment_status == Employee.EmploymentStatus.RETIRED and not pension_date and (
+            not self.instance or "employment_status" in attrs
+        ):
             raise serializers.ValidationError({"pension_date": "أدخل تاريخ الإحالة للمعاش."})
-        if employment_status == Employee.EmploymentStatus.RESIGNED and not termination_date:
+        if employment_status == Employee.EmploymentStatus.RESIGNED and not termination_date and (
+            not self.instance or "employment_status" in attrs
+        ):
             raise serializers.ValidationError({"termination_date": "أدخل تاريخ انتهاء الخدمة عند اختيار الاستقالة."})
         hire_date = attrs.get("hire_date", getattr(self.instance, "hire_date", None))
         if termination_date and hire_date and termination_date < hire_date:
