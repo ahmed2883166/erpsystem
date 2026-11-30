@@ -487,7 +487,7 @@ function Show-NewClientMenu {
         Write-Host ""
         Write-Host "1) Check embedded Python and bundled libraries"
         Write-Host "2) Check PostgreSQL 16 service and tools (read-only)"
-        Write-Host "3) Initialize a new client (creates a NEW database; asks for your PostgreSQL password)"
+        Write-Host "3) Initialize / resume first-time setup (never deletes an existing database or role)"
         Write-Host "4) Configure private LAN access (optional)"
         Write-Host "5) Open LAN Control Center"
         Write-Host "6) Configure encrypted backup location"
@@ -585,7 +585,7 @@ try {
         Write-Host "ADMRAIL OWNER TOOLKIT" -ForegroundColor Cyan
         Write-Host "Application: $script:AppRoot"
         Write-Host ""
-        Write-Host "1) New Client - first-time installation"
+        Write-Host "1) New Client - first-time installation or safe resume"
         Write-Host "2) Existing Client - maintenance and support"
         Write-Host "0) Exit"
         $choice = Read-Host "Your choice"
