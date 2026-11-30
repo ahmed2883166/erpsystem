@@ -180,6 +180,44 @@ class AccrualScheduleApiTests(APITestCase):
                 )
                 self.assertEqual(result.status_code, 201, result.data)
 
+    def test_reversed_source_journal_blocks_remaining_accrual_posting(self):
+        source = self.posted_source_journal("SRC-REVERSED", self.prepaid, self.bank)
+        payload = self.payload()
+        payload["source_journal"] = source.pk
+        result = self.create_schedule(payload)
+        approval = self.client.post(
+            f"/api/accounting/accrual-schedules/{result['id']}/approve/", {}, format="json",
+        )
+        self.assertEqual(approval.status_code, 200, approval.data)
+
+        reversal = JournalEntry.objects.create(
+            company=self.company, branch=self.branch, fiscal_year=self.year,
+            entry_number="SRC-REVERSED-REV", entry_date="2026-01-02",
+            description="عكس القيد المرجعي", reversal_of=source, created_by=self.user,
+        )
+        JournalLine.objects.create(
+            entry=reversal, account=self.bank, debit=Decimal("100.00"), credit=0,
+            description="عكس البنك",
+        )
+        JournalLine.objects.create(
+            entry=reversal, account=self.prepaid, debit=0, credit=Decimal("100.00"),
+            description="عكس المصروف المقدم",
+        )
+        post_journal(reversal.pk, actor=self.user)
+        source.refresh_from_db()
+        self.assertEqual(source.status, JournalEntry.Status.REVERSED)
+
+        response = self.client.post(
+            f"/api/accounting/accrual-schedules/{result['id']}/post/",
+            {"installment": result["installments"][0]["id"]}, format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(
+            AccrualSchedule.objects.get(pk=result["id"]).installments.filter(
+                journal_entry__isnull=False
+            ).exists()
+        )
+
     def test_unrelated_source_journal_is_rejected(self):
         source = self.posted_source_journal("SRC-INVALID", self.bank, self.revenue)
         payload = self.payload()
