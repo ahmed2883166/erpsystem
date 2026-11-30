@@ -412,7 +412,7 @@ try {
         Write-Host "ADMRAIL OWNER TOOLKIT - Owner-only maintenance" -ForegroundColor Cyan
         Write-Host "Application: $script:AppRoot"
         Write-Host ""
-        Write-Host "1) Diagnostics (does not require backend\.env)"
+        Write-Host "1) Diagnostics (system checks + database preflight when configured)"
         Write-Host "2) Create encrypted backup"
         Write-Host "3) Restore backup to a NEW database"
         Write-Host "4) Apply Django migrations (backup + explicit confirmation)"
