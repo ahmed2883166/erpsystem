@@ -127,11 +127,11 @@ function Update-Db {
         & $Python manage.py migrate --noinput
         if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." }
         & $Python manage.py seed_reference_data
-        if ($LASTEXITCODE -ne 0) { throw "Operation completed successfully." }
+        if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the error details above." }
         & $Python manage.py check
         if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." }
     } finally { Pop-Location }
-    Write-Host "Please review the operation details." -ForegroundColor Green
+    Write-Host "Operation completed successfully." -ForegroundColor Green
 }
 function Show-DbStatus {
     $c = Read-Config
@@ -141,9 +141,9 @@ function Show-DbStatus {
 function Create-Db {
     Assert-AppStopped
     $c = Read-Config; $name = (Read-Host "Database name").Trim()
-    if ($name -notmatch '^[A-Za-z][A-Za-z0-9_]{2,62}$') { throw "Please review the operation details." }
+    if ($name -notmatch '^[A-Za-z][A-Za-z0-9_]{2,62}$') { throw "Operation failed. Review the error details above." }
     $exists = Invoke-Psql "SELECT 1 FROM pg_database WHERE datname = '$($name.Replace("'","''"))';"
-    if ($exists) { throw "Database operation" }
+    if ($exists) { throw "Database operation failed or the selection is invalid." }
     $null = Invoke-Psql ("CREATE DATABASE " + (Quote-Name $name) + " OWNER " + (Quote-Name $c.POSTGRES_USER) + " ENCODING 'UTF8' TEMPLATE template0;")
     Write-Host "Operation completed successfully." -ForegroundColor Green
     $go = Read-Host "Do you want to continue? Type YES"
@@ -154,7 +154,7 @@ function Create-Db {
             Push-Location $Backend
             try { & $Python manage.py migrate --noinput; if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." }; & $Python manage.py seed_reference_data; if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." } } finally { Pop-Location }
         } catch { Save-ConfigValue "POSTGRES_DB" $c.POSTGRES_DB; throw "Database operation" }
-        Write-Host "Database operation" -ForegroundColor Green
+        Write-Host "--------------------------------------------" -ForegroundColor Green
     }
 }
 function Get-DatabaseNames {
@@ -165,7 +165,7 @@ function Show-DatabaseList {
     $config = Read-Config
     $names = @(Get-DatabaseNames)
     Write-Host ""
-    Write-Host "Please review the operation details." -ForegroundColor Cyan
+    Write-Host "Database operation details:" -ForegroundColor Cyan
     if ($names.Count -eq 0) { Write-Host "No matching items were found."; return }
     foreach ($name in $names) {
         $marker = if ($name -eq $config.POSTGRES_DB) { "Database operation" } else { "" }
@@ -178,35 +178,35 @@ function Connect-ExistingDatabase {
     Assert-AppStopped
     $config = Read-Config
     $names = @(Get-DatabaseNames)
-    if ($names.Count -eq 0) { throw "No matching items were found." }
+    if ($names.Count -eq 0) { throw "No databases were discovered on the current PostgreSQL server." }
     $rows = @()
     foreach ($dbName in $names) {
         $safe = $dbName.Replace("'","''")
         $json = Invoke-Psql "SELECT json_build_object('name',datname,'owner',pg_get_userbyid(datdba),'encoding',pg_encoding_to_char(encoding),'size',pg_size_pretty(pg_database_size(datname)))::text FROM pg_database WHERE datname='$safe';"
         if ($json) { $rows += ($json | ConvertFrom-Json) }
     }
-    Write-Host "Please review the operation details." -ForegroundColor Cyan
+    Write-Host "Discovered PostgreSQL databases:" -ForegroundColor Cyan
     for ($i = 0; $i -lt $rows.Count; $i++) {
         $r = $rows[$i]
-        $active = if ($r.name -eq $config.POSTGRES_DB) { "Please review the operation details." } else { "" }
-        Write-Host ("Please review the operation details." -f ($i + 1),$r.name,$r.owner,$r.encoding,$r.size,$active)
+        $active = if ($r.name -eq $config.POSTGRES_DB) { " [ACTIVE]" } else { "" }
+        Write-Host ("[{0}] {1} | Owner: {2} | Encoding: {3} | Size: {4}{5}" -f ($i + 1),$r.name,$r.owner,$r.encoding,$r.size,$active)
     }
-    Write-Host "Please review the operation details."
-    $pick = (Read-Host "Database number (Enter to cancel)").Trim()
+    Write-Host "[M] Enter a database name manually"
+    $pick = (Read-Host "Select a database number or M (Enter to cancel)").Trim()
     if (-not $pick) { return }
     if ($pick -match "^[Mm]$") {
-        $target = (Read-Host "Database name").Trim()
+        $target = (Read-Host "Existing database name").Trim()
     } elseif ($pick -match "^\d+$" -and [int]$pick -ge 1 -and [int]$pick -le $rows.Count) {
         $target = [string]$rows[[int]$pick - 1].name
-    } else { throw "Database operation" }
-    if ($target -notmatch "^[A-Za-z0-9_][A-Za-z0-9_$-]{0,62}$") { throw "Database name" }
+    } else { throw "Invalid database selection." }
+    if ($target -notmatch "^[A-Za-z0-9_][A-Za-z0-9_$-]{0,62}$") { throw "Database name is invalid." }
     $safeTarget = $target.Replace("'","''")
     $exists = Invoke-Psql "SELECT 1 FROM pg_database WHERE datname='$safeTarget' AND datallowconn;"
-    if (-not $exists) { throw "Database operation" }
-    if ($target -eq $config.POSTGRES_DB) { Write-Host "Database operation" -ForegroundColor Green; return }
+    if (-not $exists) { throw "Database [$target] does not exist or does not allow connections." }
+    if ($target -eq $config.POSTGRES_DB) { Write-Host "This is already the active database." -ForegroundColor Green; return }
     $schemaText = Invoke-Psql "SELECT json_build_object('has_migrations',to_regclass('public.django_migrations') IS NOT NULL,'table_count',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'))::text;" $target
     $schema = $schemaText | ConvertFrom-Json
-    if (-not $schema.has_migrations -and [int]$schema.table_count -gt 0) { throw "Operation completed successfully." }
+    if (-not $schema.has_migrations -and [int]$schema.table_count -gt 0) { throw "The selected database contains tables but no Django migration history. It was not modified." }
     $backup = Save-VerifiedBackup $target
     try {
         Save-ConfigValue "POSTGRES_DB" $target
@@ -215,27 +215,27 @@ function Connect-ExistingDatabase {
             $plan = & $Python manage.py migrate --plan 2>&1
             $code = $LASTEXITCODE
             $plan | ForEach-Object { Write-Host $_ }
-            if ($code -ne 0) { throw "Operation failed. Review the details above." }
+            if ($code -ne 0) { throw "Could not inspect the Django migration plan." }
             & $Python manage.py check
-            if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." }
+            if ($LASTEXITCODE -ne 0) { throw "Django system check failed against the selected database." }
         } finally { Pop-Location }
-        Write-Host "Encrypted backup" -ForegroundColor Green
-        if ((Read-Host "Please review the operation details.") -cne "APPLY") {
+        Write-Host "Encrypted backup saved and verified: $backup" -ForegroundColor Green
+        if ((Read-Host "Type APPLY to apply the migration plan and connect Admrail") -cne "APPLY") {
             Save-ConfigValue "POSTGRES_DB" $config.POSTGRES_DB
-            Write-Host "Cancelled. Existing data was preserved." -ForegroundColor Cyan
+            Write-Host "Cancelled. Admrail was reconnected to the previous database and no migrations were applied." -ForegroundColor Cyan
             return
         }
         Push-Location $Backend
         try {
             & $Python manage.py migrate --noinput
-            if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." }
+            if ($LASTEXITCODE -ne 0) { throw "Migration execution failed. The encrypted backup was retained." }
             & $Python manage.py check
-            if ($LASTEXITCODE -ne 0) { throw "Operation failed. Review the details above." }
+            if ($LASTEXITCODE -ne 0) { throw "Final Django system check failed after migration." }
         } finally { Pop-Location }
-        Write-Host "Operation completed successfully." -ForegroundColor Green
+        Write-Host "Admrail is now connected to database [$target]. No database was deleted." -ForegroundColor Green
     } catch {
         Save-ConfigValue "POSTGRES_DB" $config.POSTGRES_DB
-        throw "Encrypted backup"
+        throw "Connection was rolled back to [$($config.POSTGRES_DB)]. Backup: $backup. Details: $($_.Exception.Message)"
     }
 }
 function Install-FreshDatabase {
@@ -282,10 +282,10 @@ function Install-FreshDatabase {
         throw "Database operation"
     }
 
-    Write-Host "Please review the operation details." -ForegroundColor Green
+    Write-Host "Select the requested item from the list above." -ForegroundColor Green
     Write-Host "Encrypted backup" -ForegroundColor Green
     Write-Host "Database operation" -ForegroundColor Yellow
-    if ((Read-Host "Database operation") -cne "YES") {
+    if ((Read-Host "Type YES to delete the old database after verifying the new one") -cne "YES") {
         Write-Host "Cancelled. Existing data was preserved." -ForegroundColor Cyan
         return
     }
@@ -399,7 +399,7 @@ function Get-LoginRoles {
     return @($raw -split "\r?\n" | Where-Object { $_ })
 }
 function Show-LoginRoles {
-    $sql = "Please review the operation details."
+    $sql = "SELECT rolname || ' | ' || CASE WHEN rolsuper OR rolreplication OR rolbypassrls OR rolcreatedb OR rolcreaterole THEN 'ELEVATED' ELSE 'STANDARD' END || ' | ' || CASE WHEN rolcanlogin THEN 'LOGIN ENABLED' ELSE 'LOGIN DISABLED' END FROM pg_roles WHERE rolname !~ '^pg_' ORDER BY rolname;"
     $raw = Invoke-Psql $sql
     Write-Host "Role management operation" -ForegroundColor Cyan
     if (-not $raw) { Write-Host "No matching items were found."; return }
@@ -494,13 +494,13 @@ function Remove-LoginRole {
 function Manage-LoginRoles {
     while ($true) {
         Clear-Host
-        Write-Host "Please review the operation details." -ForegroundColor Cyan
-        Write-Host "Please review the operation details."
-        Write-Host "Please review the operation details."
-        Write-Host "Password"
-        Write-Host "Please review the operation details."
-        Write-Host "Please review the operation details."
-        $choice = Read-Host "Please review the operation details."
+        Write-Host "PostgreSQL Role Management" -ForegroundColor Cyan
+        Write-Host "1) List roles"
+        Write-Host "2) Create role"
+        Write-Host "3) Alter role (password / enable / disable login)"
+        Write-Host "4) Drop unused role"
+        Write-Host "0) Back"
+        $choice = Read-Host "Your choice"
         try {
             switch ($choice) {
                 "1" { Show-LoginRoles }
@@ -508,10 +508,10 @@ function Manage-LoginRoles {
                 "3" { Update-LoginRole }
                 "4" { Remove-LoginRole }
                 "0" { return }
-                default { Write-Host "Please review the operation details." }
+                default { Write-Host "Invalid selection." }
             }
-        } catch { Write-Host ("Operation failed. Review the details above." + $_.Exception.Message) -ForegroundColor Red }
-        if ($choice -ne "0") { [void](Read-Host "Please review the operation details.") }
+        } catch { Write-Host ("Operation failed: " + $_.Exception.Message) -ForegroundColor Red }
+        if ($choice -ne "0") { [void](Read-Host "Press Enter to continue") }
     }
 }
 try {
@@ -522,23 +522,23 @@ try {
     while ($true) {
         Clear-Host
         Write-Host "============================================" -ForegroundColor Cyan
-        Write-Host "Database operation" -ForegroundColor Cyan
+        Write-Host "Admrail ERP v2 - PostgreSQL Database Manager" -ForegroundColor Cyan
         Write-Host "============================================" -ForegroundColor Cyan
-        Write-Host "Database operation"
-        Write-Host "Database operation"
-        Write-Host "Database operation"
-        Write-Host "Database name"
-        Write-Host "Database operation"
-        Write-Host "Password"
-        Write-Host "Password"
-        Write-Host "Database operation"
-        Write-Host "Database operation"
-        Write-Host "Database operation"
-        Write-Host "Please review the operation details."
-        Write-Host "Database operation"
-        Write-Host "Please review the operation details."
-        Write-Host "Password" -ForegroundColor Yellow
-        $choice = Read-Host "Select the requested item"
+        Write-Host "1 - Check connection and database status"
+        Write-Host "2 - Update current database (preserve data)"
+        Write-Host "3 - Create a new database"
+        Write-Host "4 - Rename a database"
+        Write-Host "5 - Delete inactive old database after encrypted backup"
+        Write-Host "6 - Change Admrail PostgreSQL user password"
+        Write-Host "7 - Change Admrail application user password"
+        Write-Host "8 - Restore backup to a separate database"
+        Write-Host "9 - List databases and show active database"
+        Write-Host "10 - Initialize new database; optionally delete old database after success"
+        Write-Host "11 - Manage PostgreSQL roles"
+        Write-Host "12 - Discover and connect an existing database"
+        Write-Host "0 - Exit"
+        Write-Host "Note: a forgotten postgres password requires Windows administrator recovery. This tool does not bypass PostgreSQL security." -ForegroundColor Yellow
+        $choice = Read-Host "Select operation"
         try {
             switch ($choice) {
                 "1" { Show-DbStatus }
