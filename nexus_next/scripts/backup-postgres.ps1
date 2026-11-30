@@ -65,7 +65,7 @@ try {
         throw ("Backup destination is not configured or backups are disabled. " + $ConfigError)
     }
     $BackupRoot = [string]($ConfigOutput | Select-Object -Last 1)
-    if ([string]::IsNullOrWhiteSpace($BackupRoot)) { throw "Backup destination is empty. Configure it in Owner Toolkit option 7." }
+    if ([string]::IsNullOrWhiteSpace($BackupRoot)) { throw "Backup destination is empty. Configure it from the Owner Toolkit backup-location option." }
     $BackupRoot = [System.IO.Path]::GetFullPath($BackupRoot.Trim())
 } finally { Pop-Location }
 
