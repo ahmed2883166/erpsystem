@@ -26,6 +26,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $files = @(
             "nexus_next/Admrail-Owner-Toolkit/Admrail-Owner-Toolkit.ps1",
+            "nexus_next/Admrail-Owner-Toolkit/Invoke-Guided-Setup.ps1",
             "nexus_next/Admrail-Owner-Toolkit/Owner-Setup-Tasks.ps1",
             "nexus_next/scripts/Admrail-Database-Manager.ps1",
             "nexus_next/scripts/backup-postgres.ps1"
