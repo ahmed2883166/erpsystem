@@ -510,9 +510,11 @@ function Invoke-AdminPsql([string]$Sql,[string]$Database = "postgres") {
     $pg = Get-PostgresTools
     if (-not $pg.ContainsKey("psql.exe")) { throw "PostgreSQL psql.exe was not found." }
     $config = Read-AppConfig
+    $hostName = if ($config.POSTGRES_HOST) { $config.POSTGRES_HOST } else { "127.0.0.1" }
+    $port = if ($config.POSTGRES_PORT) { $config.POSTGRES_PORT } else { "5432" }
     $env:PGPASSWORD = $script:AdminPassword
     try {
-        $output = & $pg["psql.exe"] -X -q -v ON_ERROR_STOP=1 -h $config.POSTGRES_HOST -p $config.POSTGRES_PORT -U postgres -d $Database -Atc $Sql 2>&1
+        $output = & $pg["psql.exe"] -X -q -v ON_ERROR_STOP=1 -h $hostName -p $port -U postgres -d $Database -Atc $Sql 2>&1
         $exitCode = $LASTEXITCODE
         if ($exitCode -ne 0) { throw ("PostgreSQL administrator command failed: " + (($output | Out-String).Trim())) }
         return (($output | Out-String).Trim())
@@ -524,6 +526,8 @@ function Invoke-AdminSqlFile([string]$Sql) {
     $pg = Get-PostgresTools
     if (-not $pg.ContainsKey("psql.exe")) { throw "PostgreSQL psql.exe was not found." }
     $config = Read-AppConfig
+    $hostName = if ($config.POSTGRES_HOST) { $config.POSTGRES_HOST } else { "127.0.0.1" }
+    $port = if ($config.POSTGRES_PORT) { $config.POSTGRES_PORT } else { "5432" }
     $sqlFile = Join-Path $env:TEMP ("admrail-guided-" + [guid]::NewGuid().ToString("N") + ".sql")
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     try {
@@ -531,7 +535,7 @@ function Invoke-AdminSqlFile([string]$Sql) {
         & (Join-Path $env:SystemRoot "System32\icacls.exe") $sqlFile /inheritance:r /grant:r "$($identity):F" "SYSTEM:F" | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "Could not secure the temporary PostgreSQL command file." }
         $env:PGPASSWORD = $script:AdminPassword
-        $output = & $pg["psql.exe"] -X -q -v ON_ERROR_STOP=1 -h $config.POSTGRES_HOST -p $config.POSTGRES_PORT -U postgres -d postgres -f $sqlFile 2>&1
+        $output = & $pg["psql.exe"] -X -q -v ON_ERROR_STOP=1 -h $hostName -p $port -U postgres -d postgres -f $sqlFile 2>&1
         $exitCode = $LASTEXITCODE
         if ($exitCode -ne 0) { throw ("PostgreSQL administrator operation failed: " + (($output | Out-String).Trim())) }
     } finally {
@@ -692,6 +696,9 @@ function Invoke-GuidedSetupRepair {
             if (-not $state.role_exists -and $state.database_exists) {
                 throw "The configured application role is missing while its database still exists. No role or database was changed; use the database manager to inspect ownership first."
             }
+            if ($state.database_exists -and $state.database_owner -and $state.database_owner -ne $config.POSTGRES_USER) {
+                throw "The existing database is owned by [$($state.database_owner)], not [$($config.POSTGRES_USER)]. No credentials or database ownership were changed; inspect it with the database manager first."
+            }
             $oldPassword = $config.POSTGRES_PASSWORD
             $newPassword = New-GuidedApplicationPassword
             $escapedPassword = $newPassword.Replace("'","''")
@@ -790,16 +797,18 @@ function Invoke-GuidedSetupRepair {
     if (-not (Test-Path -LiteralPath (Join-Path $frontend "package-lock.json") -PathType Leaf)) {
         throw "frontend\package-lock.json is missing. Backend setup completed, but frontend installation was not attempted."
     }
-    $npm = Get-Command "npm.cmd" -ErrorAction SilentlyContinue
-    if (-not $npm) {
-        $npmPath = Join-Path $env:ProgramFiles "nodejs\npm.cmd"
-        if (Test-Path -LiteralPath $npmPath -PathType Leaf) { $npm = Get-Item -LiteralPath $npmPath }
+    $npmPath = $null
+    $npmCommand = Get-Command "npm.cmd" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($npmCommand) { $npmPath = $npmCommand.Source }
+    if (-not $npmPath) {
+        $candidateNpm = Join-Path $env:ProgramFiles "nodejs\npm.cmd"
+        if (Test-Path -LiteralPath $candidateNpm -PathType Leaf) { $npmPath = $candidateNpm }
     }
-    if (-not $npm) { throw "npm.cmd was not found. Install Node.js 22, then rerun this option; database setup is already complete." }
+    if (-not $npmPath) { throw "npm.cmd was not found. Install Node.js 22, then rerun this option; database setup is already complete." }
     Push-Location $frontend
     try {
         Write-Host "Installing the locked frontend dependencies with npm.cmd ci..." -ForegroundColor Cyan
-        & $npm.Source ci
+        & $npmPath ci
         if ($LASTEXITCODE -ne 0) { throw "Frontend dependency installation failed. Backend/database setup remains intact." }
     } finally { Pop-Location }
 
