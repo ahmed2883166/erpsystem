@@ -43,7 +43,7 @@ function Find-Psql {
     if ($env:ProgramFiles) { $roots += (Join-Path $env:ProgramFiles "PostgreSQL") }
     if ($env:ProgramW6432 -and $env:ProgramW6432 -ne $env:ProgramFiles) { $roots += (Join-Path $env:ProgramW6432 "PostgreSQL") }
     foreach ($root in $roots) {
-        foreach ($version in @("16","17","18","15","14")) {
+        foreach ($version in @("16")) {
             $candidate = Join-Path $root ($version + "\bin\psql.exe")
             if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
         }
@@ -128,7 +128,7 @@ try {
 
     $python = Join-Path $Backend ".venv\Scripts\python.exe"
     if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { $python = Join-Path $AppRoot "runtime\python.exe" }
-    if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw "Python 3.12 is missing. Run Owner Toolkit option 6, then choose Python setup." }
+    if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw "Python 3.12 is missing. Use the complete portable package with embedded Python runtime." }
     $pythonVersion = (& $python -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')").Trim()
     if ($LASTEXITCODE -ne 0 -or $pythonVersion -ne "3.12") { throw "Python 3.12 is required. Run Owner Toolkit option 6, then choose Python setup." }
 
