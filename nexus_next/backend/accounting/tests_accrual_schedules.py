@@ -8,7 +8,7 @@ from django.core.management import call_command
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
-from accounting.models import AccrualSchedule, ChartOfAccount, JournalEntry, JournalLine
+from accounting.models import AccrualSchedule, ChartOfAccount, CostCenter, JournalEntry, JournalLine
 from accounting.services import post_journal
 from companies.models import Branch, Company, CompanyMembership, Currency, FiscalPeriod, FiscalYear
 
@@ -178,6 +178,19 @@ class AccrualScheduleApiTests(APITestCase):
         self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(AccrualSchedule.objects.exists())
 
+
+    def test_inactive_cost_center_is_rejected_for_new_accrual_schedule(self):
+        center = CostCenter.objects.create(
+            company=self.company, code="INACTIVE", name_ar="مركز تكلفة موقوف",
+            is_active=False,
+        )
+        payload = self.payload()
+        payload["cost_center"] = center.pk
+        response = self.client.post(
+            "/api/accounting/accrual-schedules/", payload, format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(AccrualSchedule.objects.exists())
 
     def test_closed_fiscal_period_blocks_schedule_creation(self):
         FiscalPeriod.objects.create(
