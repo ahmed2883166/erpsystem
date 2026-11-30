@@ -96,7 +96,7 @@ export default function AccrualsPanel({companyId}:{companyId:number|null}) {
       </select></label>
       <label>الفرع<select required value={branch} onChange={e=>{setBranch(e.target.value);setSourceJournal("");}}><option value="">اختر الفرع</option>{branches.map(b=><option key={b.id} value={b.id}>{b.code} - {b.name_ar}</option>)}</select></label>
       <label>السنة المالية<select required value={year} onChange={e=>setYear(e.target.value)}><option value="">اختر سنة مفتوحة</option>{years.map(y=><option key={y.id} value={y.id}>{y.name}</option>)}</select></label>
-      <label>تاريخ البداية<input required type="date" value={startDate} onChange={e=>setStartDate(e.target.value)} /></label>
+      <label>تاريخ البداية<input required type="date" value={startDate} onChange={e=>{const value=e.target.value;setStartDate(value);const matching=years.find(y=>y.start_date<=value && y.end_date>=value);if(matching)setYear(String(matching.id));}} /></label>
       <label>تاريخ النهاية<input required type="date" min={startDate} value={endDate} onChange={e=>setEndDate(e.target.value)} /></label>
       <label>إجمالي المبلغ<input required type="number" min="0.0001" step="0.0001" value={amount} onChange={e=>setAmount(e.target.value)} /></label>
       <label className="form-wide">البيان<input required maxLength={300} value={description} onChange={e=>setDescription(e.target.value)} placeholder="مثال: إيجار مدفوع مقدمًا" /></label>
@@ -112,7 +112,7 @@ export default function AccrualsPanel({companyId}:{companyId:number|null}) {
     </table></div>
     {items.map(item=><section className="activity-panel" key={item.id}><div className="activity-title"><div><h3>{item.description}</h3><p>الاستحقاقات المجدولة — {kindLabels[item.kind]}</p></div></div>
       <div className="data-table-wrap"><table><thead><tr><th>الفترة</th><th>المبلغ</th><th>رقم القيد</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
-        {item.installments.map(inst=><tr key={inst.id}><td>{inst.period_start} — {inst.period_end}</td><td>{Number(inst.amount).toLocaleString("ar-EG",{maximumFractionDigits:4})}</td><td>{inst.journal_number || "—"}</td><td>{inst.journal_entry?"مرحّل":item.status==="approved"?"مستحق":"بانتظار الاعتماد"}</td><td>{inst.journal_entry || item.status!=="approved"?"—":<button className="subtle-button" disabled={busy} onClick={()=>void post(item,inst.id)}>ترحيل الاستحقاق</button>}</td></tr>)}
+        {item.installments.map(inst=><tr key={inst.id}><td>{inst.period_start} — {inst.period_end}<div className="table-secondary-text">السنة المالية: {inst.fiscal_year_name}</div></td><td>{Number(inst.amount).toLocaleString("ar-EG",{maximumFractionDigits:4})}</td><td>{inst.journal_number || "—"}</td><td>{inst.journal_entry?"مرحّل":item.status==="approved"?"مستحق":"بانتظار الاعتماد"}</td><td>{inst.journal_entry || item.status!=="approved"?"—":<button className="subtle-button" disabled={busy} onClick={()=>void post(item,inst.id)}>ترحيل الاستحقاق</button>}</td></tr>)}
       </tbody></table></div></section>)}
   </section>;
 }
