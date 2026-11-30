@@ -472,6 +472,8 @@ def post_purchase_invoice(invoice_id, user):
     ).get(pk=invoice_id)
     if invoice.status != PurchaseInvoice.Status.DRAFT:
         raise ValidationError("فاتورة المورد مرحلة بالفعل.")
+    if not invoice.supplier.is_active:
+        raise ValidationError("المورد موقوف؛ لا يمكن ترحيل فاتورة مشتريات جديدة.")
     from approvals.models import FinancialApprovalRequest
     from approvals.services import require_financial_approval
     try:
