@@ -960,3 +960,71 @@ class PayrollTaxPostingTests(TestCase):
             posting.payment_treasury_transaction.document_number,
             document.document_number,
         )
+
+
+class HRSensitiveRecordAccessTests(TestCase):
+    def setUp(self):
+        self.currency = Currency.objects.get_or_create(
+            code="EGP", defaults={"name_ar": "جنيه مصري"},
+        )[0]
+        self.company = Company.objects.create(
+            code="HR-SCOPE-SECURITY", name_ar="شركة اختبار صلاحيات الموارد البشرية",
+            country="EG", activity="commercial", base_currency=self.currency,
+        )
+        self.branch = Branch.objects.create(
+            company=self.company, code="HQ", name_ar="المركز الرئيسي", is_head_office=True,
+        )
+        self.employee = Employee.objects.create(
+            company=self.company, code="HR-SEC-001", full_name_ar="موظف سري",
+            branch=self.branch, hire_date=date(2026, 1, 1),
+            basic_salary=Decimal("10000"), currency=self.currency,
+        )
+        self.component = PayrollComponent.objects.create(
+            company=self.company, code="HR-SEC-BONUS", name_ar="حافز سري",
+            kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
+            default_value=Decimal("500"),
+        )
+        EmployeeComponent.objects.create(
+            employee=self.employee, component=self.component,
+            effective_from=date(2026, 1, 1), value=Decimal("500"),
+        )
+        self.loan = EmployeeLoan.objects.create(
+            employee=self.employee, reference="HR-SEC-LOAN",
+            issue_date=date(2026, 1, 1), principal=Decimal("1000"),
+            installment_count=1, installment_amount=Decimal("1000"),
+            outstanding_balance=Decimal("1000"), status=EmployeeLoan.Status.ACTIVE,
+        )
+        LoanInstallment.objects.create(
+            loan=self.loan, due_date=date(2026, 2, 1), amount=Decimal("1000"),
+        )
+        self.viewer = User.objects.create_user(
+            username="hr_scope_viewer", password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=self.viewer, company=self.company, role="viewer", all_branches=True,
+        )
+        self.accountant = User.objects.create_user(
+            username="hr_scope_accountant", password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=self.accountant, company=self.company, role="accountant", all_branches=True,
+        )
+        self.client = APIClient()
+
+    def test_viewer_cannot_read_employee_pay_components_or_loan_installments(self):
+        self.client.force_authenticate(user=self.viewer)
+        components = self.client.get("/api/hr/employee-components/")
+        installments = self.client.get("/api/hr/loan-installments/")
+        self.assertEqual(components.status_code, 200, components.data)
+        self.assertEqual(installments.status_code, 200, installments.data)
+        self.assertEqual(len(components.data), 0)
+        self.assertEqual(len(installments.data), 0)
+
+    def test_accountant_with_company_branch_access_can_read_hr_records(self):
+        self.client.force_authenticate(user=self.accountant)
+        components = self.client.get("/api/hr/employee-components/")
+        installments = self.client.get("/api/hr/loan-installments/")
+        self.assertEqual(components.status_code, 200, components.data)
+        self.assertEqual(installments.status_code, 200, installments.data)
+        self.assertEqual(len(components.data), 1)
+        self.assertEqual(len(installments.data), 1)
