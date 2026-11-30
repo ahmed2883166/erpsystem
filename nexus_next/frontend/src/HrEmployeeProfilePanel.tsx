@@ -174,7 +174,7 @@ export default function HrEmployeeProfilePanel({
       <form className="form-grid" onSubmit={submitEvent}>
         <label>نوع الحركة<select value={eventDraft.event_type} onChange={(e) => setEventDraft({ ...eventDraft, event_type: e.target.value as HrEmploymentEvent["event_type"] })}>{Object.entries(eventLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label>تاريخ السريان<input required type="date" value={eventDraft.effective_date} onChange={(e) => setEventDraft({ ...eventDraft, effective_date: e.target.value })}/></label>
-        <label>الحالة الجديدة (إن وجدت)<input maxLength={16} value={eventDraft.new_status} onChange={(e) => setEventDraft({ ...eventDraft, new_status: e.target.value })}/></label>
+        <label>الحالة الجديدة (إن وجدت)<select value={eventDraft.new_status} onChange={(e) => setEventDraft({ ...eventDraft, new_status: e.target.value })}><option value="">بدون تغيير</option><option value="active">نشط</option><option value="leave">إجازة</option><option value="unpaid_leave">إجازة بدون راتب</option><option value="suspended">موقوف</option><option value="resigned">مستقيل</option><option value="retired">متقاعد</option></select></label>
         <label className="form-wide">سبب الحركة<input required value={eventDraft.reason} onChange={(e) => setEventDraft({ ...eventDraft, reason: e.target.value })}/></label>
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy}>تسجيل الحركة الوظيفية</button></div>
       </form>
