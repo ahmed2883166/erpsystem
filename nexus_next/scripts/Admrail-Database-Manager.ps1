@@ -521,7 +521,7 @@ function Manage-LoginRoles {
 try {
     $services = @(Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "Running" })
     if ($services.Count -eq 0) { throw "No running PostgreSQL Windows service was found." }
-    if (-not (Test-Path $Python)) { throw "Application Python runtime was not found. Run Owner Toolkit option 7." }
+    if (-not (Test-Path $Python)) { throw "Application Python runtime was not found. Run Owner Toolkit option 6, then choose Python setup." }
     Read-AdminPassword
     while ($true) {
         Clear-Host
