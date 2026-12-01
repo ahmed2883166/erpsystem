@@ -11,7 +11,7 @@ import HrRecruitmentPanel from "./HrRecruitmentPanel";
 import HrEndOfServicePanel from "./HrEndOfServicePanel";
 import HrInsuranceBenefitsPanel from "./HrInsuranceBenefitsPanel";
 import HrPayrollReportsPanel from "./HrPayrollReportsPanel";
-import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory, type HrDisciplinaryAction, type HrBusinessTrip, type HrLeaveBalance, type CompanyMembership } from "./api";
+import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory, type HrDisciplinaryAction, type HrBusinessTrip, type HrLeaveBalance, type CompanyMembership, type HrEmployeePayslip } from "./api";
 
 const statusLabels: Record<string, string> = {
   active: "نشط", leave: "إجازة", unpaid_leave: "إجازة بدون راتب",
@@ -28,11 +28,12 @@ const cycleLabels: Record<string, string> = {
 
 // الشاشة الجامعة للموارد البشرية والمرتبات وإدارة تبويبات الموظفين والحضور والدورات.
 export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: { companyId: number | null; baseCurrencyId?: number; country?: "EG" | "SA" }) {
-  const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "discipline" | "businessTrips" | "leaves" | "loans" | "rules" | "payroll" | "endOfService" | "insuranceBenefits" | "payrollReports">("employees");
+  const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "discipline" | "businessTrips" | "leaves" | "loans" | "rules" | "payroll" | "endOfService" | "insuranceBenefits" | "payrollReports" | "payslips">("employees");
   const [membershipRole, setMembershipRole] = useState<CompanyMembership["role"] | null>(null);
   const [employees, setEmployees] = useState<HrEmployee[]>([]);
   const [employeeAccounts, setEmployeeAccounts] = useState<CompanyMembership[]>([]);
   const [cycles, setCycles] = useState<HrPayrollCycle[]>([]);
+  const [myPayslips, setMyPayslips] = useState<HrEmployeePayslip[]>([]);
   const [ruleSets, setRuleSets] = useState<HrPayrollRuleSet[]>([]);
   const [components, setComponents] = useState<HrPayrollComponent[]>([]);
   const [attendance, setAttendance] = useState<HrAttendance[]>([]);
@@ -125,7 +126,7 @@ const load = async () => {
       const canReadEmployee = ["admin", "accountant", "hr_manager", "hr_officer", "payroll_officer", "attendance_officer", "hr_auditor", "employee"].includes(role);
       const canReadFinance = role === "admin" || role === "accountant";
       const canLinkEmployeeAccounts = ["admin", "hr_manager"].includes(role);
-      const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, leaveBalanceRows, loanRows, ruleRows, accountRows, treasuryRows, disciplineRows, businessTripRows, membershipRows] = await Promise.all([
+      const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, leaveBalanceRows, loanRows, ruleRows, accountRows, treasuryRows, disciplineRows, businessTripRows, membershipRows, payslipRows] = await Promise.all([
         canReadEmployee ? hrApi.employees(companyId) : Promise.resolve([]),
         canManagePayroll || canReadAudit ? hrApi.payrollCycles(companyId) : Promise.resolve([]),
         canManageHr || canManagePayroll || canManageAttendance || canReadAudit ? api.branches(companyId) : Promise.resolve([]),
@@ -142,8 +143,9 @@ const load = async () => {
         canManageHr || canReadAudit ? hrApi.disciplinaryActions(companyId) : Promise.resolve([]),
         canManageHr || canManagePayroll || canReadAudit ? hrApi.businessTrips(companyId) : Promise.resolve([]),
         canLinkEmployeeAccounts ? api.memberships(companyId) : Promise.resolve([]),
+        role === "employee" ? hrApi.myPayslips(companyId) : Promise.resolve([]),
       ]);
-      setEmployees(employeeRows); setEmployeeAccounts(membershipRows.filter(x=>x.role==="employee"&&x.is_active)); setCycles(cycleRows); setComponents(componentRows); setAttendance(attendanceRows); setRuleSets(ruleRows);
+      setEmployees(employeeRows); setEmployeeAccounts(membershipRows.filter(x=>x.role==="employee"&&x.is_active)); setCycles(cycleRows); setMyPayslips(payslipRows); setComponents(componentRows); setAttendance(attendanceRows); setRuleSets(ruleRows);
       setEmployeeComponents(assignmentRows); setLeaveRequests(leaveRows); setLeaveBalances(leaveBalanceRows); setLoans(loanRows); setDisciplinaryActions(disciplineRows); setBusinessTrips(businessTripRows); setAccounts(accountRows); setTreasuryAccounts(treasuryRows.filter(x=>x.is_active));
       setLoanDisbursementAccount(String(treasuryRows.find(x=>x.is_active)?.id || "")); setTripTreasuryAccountId(old=>old||String(treasuryRows.find(x=>x.is_active)?.id||"")); setTripReceivableAccountId(old=>old||String(accountRows.find(x=>x.is_active&&!x.is_group&&x.allow_posting&&x.nature==="asset")?.id||"")); setTripExpenseAccountId(old=>old||String(accountRows.find(x=>x.is_active&&!x.is_group&&x.allow_posting&&x.nature==="expense")?.id||"")); setTripPayableAccountId(old=>old||String(accountRows.find(x=>x.is_active&&!x.is_group&&x.allow_posting&&x.nature==="liability")?.id||""));
       setBranches(branchRows.filter(x=>x.is_active && x.company===companyId));
@@ -153,7 +155,7 @@ const load = async () => {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات الموارد البشرية."); }
     finally { setBusy(false); }
   };
-  useEffect(()=>{ setEmployees([]);setEmployeeAccounts([]);setCycles([]);setBusinessTrips([]);setResults([]);setPayReport(null);setSalaryHistoryRows([]);setMembershipRole(null);setError("");setNotice(""); if(companyId) void load(); },[companyId]);
+  useEffect(()=>{ setEmployees([]);setEmployeeAccounts([]);setMyPayslips([]);setCycles([]);setBusinessTrips([]);setResults([]);setPayReport(null);setSalaryHistoryRows([]);setMembershipRole(null);setError("");setNotice(""); if(companyId) void load(); },[companyId]);
   useEffect(()=>{
     if(!salaryDraft.employee){setSalaryHistoryRows([]);return;}
     let active=true;
@@ -419,7 +421,7 @@ const exportEmployeePayReport = () => {
       hr_officer: ["employees", "profile", "recruitment", "leaves", "discipline"],
       payroll_officer: ["employees", "profile", "components", "assignments", "loans", "rules", "payroll", "insuranceBenefits", "payrollReports"],
       attendance_officer: ["employees", "profile", "attendance", "leaves"],
-      hr_auditor: all, employee: ["employees", "profile", "leaves"],
+      hr_auditor: all, employee: ["employees", "profile", "leaves", "payslips"],
       viewer: [], warehouse_clerk: [],
     };
     return membershipRole ? roleTabs[membershipRole] || [] : [];
@@ -439,6 +441,7 @@ const exportEmployeePayReport = () => {
       {allowedTabs.includes("attendance") && (<button type="button" className={tab==="attendance"?"primary-button":"subtle-button"} onClick={()=>setTab("attendance")}><AdmIcon name="calendar" size={16} /> الحضور</button>)}
       {allowedTabs.includes("assignments") && (<button type="button" className={tab==="assignments"?"primary-button":"subtle-button"} onClick={()=>setTab("assignments")}><AdmIcon name="users" size={16} /> عناصر الموظفين</button>)}
       {allowedTabs.includes("leaves") && (<button type="button" className={tab==="leaves"?"primary-button":"subtle-button"} onClick={()=>setTab("leaves")}><AdmIcon name="calendar" size={16} /> الإجازات</button>)}
+      {allowedTabs.includes("payslips") && (<button type="button" className={tab==="payslips"?"primary-button":"subtle-button"} onClick={()=>setTab("payslips")}><AdmIcon name="reports" size={16} /> مفردات الراتب</button>)}
       {allowedTabs.includes("discipline") && (<button type="button" className={tab==="discipline"?"primary-button":"subtle-button"} onClick={()=>setTab("discipline")}><AdmIcon name="reports" size={16} /> الجزاءات والتحقيقات</button>)}
       {allowedTabs.includes("businessTrips") && (<button type="button" className={tab==="businessTrips"?"primary-button":"subtle-button"} onClick={()=>setTab("businessTrips")}><AdmIcon name="reports" size={16} /> مأموريات العمل</button>)}
       {allowedTabs.includes("loans") && (<button type="button" className={tab==="loans"?"primary-button":"subtle-button"} onClick={()=>setTab("loans")}><AdmIcon name="treasury" size={16} /> السلف</button>)}
@@ -749,6 +752,22 @@ const exportEmployeePayReport = () => {
       </>}
     </>}
     {tab==="profile" && <HrEmployeeProfilePanel employees={employees} baseCurrencyId={baseCurrencyId}/>}
+    {tab==="payslips" && <section className="work-panel">
+      <div className="section-heading"><div><h3>مفردات راتبي</h3><p>تظهر هنا دورات المرتبات المنشورة المرتبطة بحسابك فقط.</p></div></div>
+      {myPayslips.length ? myPayslips.map((slip)=><article className="report-drilldown" key={slip.id} style={{marginBottom:16}}>
+        <div className="section-heading"><div><h4>{slip.period_start} — {slip.period_end}</h4><p>تاريخ الصرف المحدد: {slip.payment_date} · الحالة: {statusLabels[slip.cycle_status] || slip.cycle_status}</p></div></div>
+        <div className="metrics-grid report-metrics">
+          <article className="metric-card"><span>الراتب الأساسي</span><strong>{money(slip.basic_salary_snapshot)}</strong></article>
+          <article className="metric-card"><span>إجمالي الاستحقاقات</span><strong>{money(slip.displayed_earnings_total)}</strong></article>
+          <article className="metric-card"><span>إجمالي الاستقطاعات</span><strong>{money(slip.displayed_deductions_total)}</strong></article>
+          <article className="metric-card"><span>صافي المستحق</span><strong>{money(slip.net_pay)}</strong></article>
+        </div>
+        <div className="table-wrap"><table><thead><tr><th>البند</th><th>النوع</th><th>القيمة</th></tr></thead><tbody>
+          {slip.lines.filter(line=>!line.display_only).map((line,index)=><tr key={line.code+index}><td>{line.name}</td><td>{line.kind==="earning"?"استحقاق":line.kind==="deduction"?"استقطاع":line.kind}</td><td>{money(line.amount)}</td></tr>)}
+        </tbody></table></div>
+      </article>) : <div className="table-empty">لا توجد مفردات راتب منشورة لحسابك حتى الآن.</div>}
+    </section>}
+
     {tab==="endOfService" && <HrEndOfServicePanel companyId={companyId} employees={employees} accounts={accounts} treasuryAccounts={treasuryAccounts}/>}
     {tab==="insuranceBenefits" && <HrInsuranceBenefitsPanel companyId={companyId} employees={employees}/>}
     {tab==="payrollReports" && <HrPayrollReportsPanel companyId={companyId} country={country}/>}
