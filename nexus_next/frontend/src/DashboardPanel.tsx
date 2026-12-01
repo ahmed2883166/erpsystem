@@ -205,17 +205,14 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
       </div>
 
       <div className="dashboard-section-heading dashboard-aging-heading"><div><span>04 / إدارة السيولة والذمم</span><h3>متابعة العملاء والموردين</h3><p>أعمار الأرصدة المستحقة حتى تاريخ التقرير</p></div></div>
-      <div className="finance-aging-grid">
-        <div className="dashboard-aging-card">
-          <div className="dashboard-aging-head"><i className="receivable">↗</i><div><h3>مديونية العملاء</h3><p>إجمالي المبالغ المطلوب تحصيلها</p></div><button onClick={()=>onNavigate("sales-workflow")}>التفاصيل ←</button></div>
-          <strong className="dashboard-aging-total">{money(customers?.totals.total_due,currency)}</strong>
-          <div className="dashboard-aging-buckets"><span>غير مستحق <b>{money(customers?.totals.not_due,currency)}</b></span><span>1–30 يوم <b>{money(customers?.totals["1_30"],currency)}</b></span><span>31–60 يوم <b>{money(customers?.totals["31_60"],currency)}</b></span><span>61–90 يوم <b>{money(customers?.totals["61_90"],currency)}</b></span><span>أكثر من 90 <b>{money(customers?.totals.over_90,currency)}</b></span></div>
-        </div>
-        <div className="dashboard-aging-card">
-          <div className="dashboard-aging-head"><i className="payable">↙</i><div><h3>مستحقات الموردين</h3><p>إجمالي المبالغ المطلوب سدادها</p></div><button onClick={()=>onNavigate("purchasing")}>التفاصيل ←</button></div>
-          <strong className="dashboard-aging-total">{money(suppliers?.totals.total_due,currency)}</strong>
-          <div className="dashboard-aging-buckets"><span>غير مستحق <b>{money(suppliers?.totals.not_due,currency)}</b></span><span>1–30 يوم <b>{money(suppliers?.totals["1_30"],currency)}</b></span><span>31–60 يوم <b>{money(suppliers?.totals["31_60"],currency)}</b></span><span>61–90 يوم <b>{money(suppliers?.totals["61_90"],currency)}</b></span><span>أكثر من 90 <b>{money(suppliers?.totals.over_90,currency)}</b></span></div>
-        </div>
+      <div className="data-table-wrap dashboard-aging-table-wrap">
+        <table className="dashboard-aging-table">
+          <thead><tr><th>البيان</th><th>غير مستحق</th><th>1–30 يوم</th><th>31–60 يوم</th><th>61–90 يوم</th><th>أكثر من 90 يوم</th><th>الإجمالي</th><th>التفاصيل</th></tr></thead>
+          <tbody>
+            <tr><td>مديونية العملاء</td><td>{money(customers?.totals.not_due,currency)}</td><td>{money(customers?.totals["1_30"],currency)}</td><td>{money(customers?.totals["31_60"],currency)}</td><td>{money(customers?.totals["61_90"],currency)}</td><td>{money(customers?.totals.over_90,currency)}</td><td className="dashboard-kpi-table-value">{money(customers?.totals.total_due,currency)}</td><td><button className="subtle-button dashboard-kpi-table-action" onClick={()=>onNavigate("sales-workflow")}>التفاصيل ←</button></td></tr>
+            <tr><td>مستحقات الموردين</td><td>{money(suppliers?.totals.not_due,currency)}</td><td>{money(suppliers?.totals["1_30"],currency)}</td><td>{money(suppliers?.totals["31_60"],currency)}</td><td>{money(suppliers?.totals["61_90"],currency)}</td><td>{money(suppliers?.totals.over_90,currency)}</td><td className="dashboard-kpi-table-value">{money(suppliers?.totals.total_due,currency)}</td><td><button className="subtle-button dashboard-kpi-table-action" onClick={()=>onNavigate("purchasing")}>التفاصيل ←</button></td></tr>
+          </tbody>
+        </table>
       </div>
       <div className="dashboard-quick-actions"><span>انتقال سريع</span><button onClick={()=>onNavigate("reports")}>القوائم المالية</button><button onClick={()=>onNavigate("sales-workflow")}>المبيعات والتحصيل</button><button onClick={()=>onNavigate("purchasing")}>المشتريات والموردون</button><button onClick={()=>onNavigate("treasury")}>الخزينة والبنوك</button><button onClick={()=>onNavigate("inventory")}>المخزون</button></div>
     </>}
