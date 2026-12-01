@@ -189,7 +189,15 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         if not daily_divisor.is_finite() or daily_divisor <= 0:
             raise ValidationError("مقسم الراتب اليومي يجب أن يكون أكبر من صفر.")
         effective_basic_salary = salary_for_date(employee, cycle.period_end)
-        basic_amount = money(effective_basic_salary * payable_days / daily_divisor)
+        unpaid_leave_employee = (
+            employee.status == Employee.Status.UNPAID_LEAVE
+            or employee.employment_status == Employee.EmploymentStatus.UNPAID_LEAVE
+        )
+        basic_amount = (
+            Decimal("0.00")
+            if unpaid_leave_employee
+            else money(effective_basic_salary * payable_days / daily_divisor)
+        )
         earnings = basic_amount
         overtime_hours = attendance.aggregate(total=Sum("overtime_hours"))["total"] or Decimal("0")
         friday_days = Decimal(attendance.filter(friday_worked=True).count())
@@ -210,6 +218,12 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         statutory_assignments = []
         for assignment in assignments:
             component = assignment.component
+            if (
+                unpaid_leave_employee
+                and component.kind == component.Kind.EARNING
+                and not component.pay_during_unpaid_leave
+            ):
+                continue
             if component.method == component.Method.PROGRESSIVE_TAX and cycle.company.country == "SA":
                 raise ValidationError("لا توجد ضريبة دخل على رواتب الموظفين في السعودية؛ أوقف عنصر ضريبة الشرائح واستخدم قواعد GOSI فقط.")
             if component.method in (
