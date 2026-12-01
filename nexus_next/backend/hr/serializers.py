@@ -852,15 +852,36 @@ class PayrollRuleSetSerializer(serializers.ModelSerializer):
 
 class PayrollCycleSerializer(serializers.ModelSerializer):
     results_count = serializers.IntegerField(source="results.count", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
+    calculated_by_name = serializers.CharField(source="calculated_by.username", read_only=True, allow_null=True)
+    reviewed_by_name = serializers.CharField(source="reviewed_by.username", read_only=True, allow_null=True)
+    approved_by_name = serializers.CharField(source="approved_by.username", read_only=True, allow_null=True)
+    posted_by_name = serializers.CharField(source="posted_by.username", read_only=True, allow_null=True)
+    payment_prepared_by_name = serializers.CharField(source="payment_prepared_by.username", read_only=True, allow_null=True)
+    paid_by_name = serializers.CharField(source="paid_by.username", read_only=True, allow_null=True)
 
     class Meta:
         model = PayrollCycle
         fields = (
             "id", "company", "period_start", "period_end", "payment_date", "status",
-            "rule_set", "created_by", "approved_by", "approved_at", "journal_entry",
+            "rule_set", "created_by", "created_by_name",
+            "calculated_by", "calculated_by_name", "calculated_at",
+            "reviewed_by", "reviewed_by_name", "reviewed_at",
+            "approved_by", "approved_by_name", "approved_at",
+            "posted_by", "posted_by_name", "posted_at",
+            "payment_prepared_by", "payment_prepared_by_name", "payment_prepared_at",
+            "paid_by", "paid_by_name", "paid_at", "journal_entry",
             "results_count", "created_at", "updated_at",
         )
-        read_only_fields = ("status", "created_by", "approved_by", "approved_at", "journal_entry")
+        read_only_fields = (
+            "status", "created_by", "created_by_name",
+            "calculated_by", "calculated_by_name", "calculated_at",
+            "reviewed_by", "reviewed_by_name", "reviewed_at",
+            "approved_by", "approved_by_name", "approved_at",
+            "posted_by", "posted_by_name", "posted_at",
+            "payment_prepared_by", "payment_prepared_by_name", "payment_prepared_at",
+            "paid_by", "paid_by_name", "paid_at", "journal_entry",
+        )
 
     def validate(self, attrs):
         """التحقق من صحة البيانات والعلاقات المرتبطة قبل حفظ السجل."""
