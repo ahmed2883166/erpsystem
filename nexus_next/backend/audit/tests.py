@@ -62,7 +62,7 @@ class AuditTrailMiddlewareTests(TestCase):
     def test_document_audit_captures_before_and_after_values(self):
         def update_branch(_request):
             Branch.objects.filter(pk=self.branch.pk).update(code="02")
-            return JsonResponse({"id": self.branch.pk}, status=200)
+            return JsonResponse({"id": 999999}, status=200)
 
         middleware = AuditTrailMiddleware(update_branch)
         request = self.factory.patch(
@@ -76,6 +76,7 @@ class AuditTrailMiddlewareTests(TestCase):
         self.assertEqual(event.metadata["before"]["code"], "01")
         self.assertEqual(event.metadata["after"]["code"], "02")
         self.assertEqual(event.metadata["document_type"], "companies.branch")
+        self.assertEqual(event.object_id, str(self.branch.pk))
         self.assertEqual(event.actor_username_snapshot, "audit-user")
 
     def test_document_snapshot_includes_sales_line_price_and_discount_values(self):
