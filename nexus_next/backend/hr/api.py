@@ -293,9 +293,25 @@ class RecruitmentCandidateViewSet(RecruitmentScopedViewSet):
 
     def perform_destroy(self, instance):
         self.check_recruitment_write(instance.request.company_id, admin_only=True)
-        if hasattr(instance, "offer"):
-            raise ValidationError("لا يمكن حذف مرشح صدر له عرض وظيفي؛ غيّر حالته إلى منسحب أو مرفوض.")
+        if hasattr(instance, "offer") or instance.employee_id:
+            raise ValidationError("لا يمكن حذف مرشح مرتبط بعرض أو بملف موظف.")
         instance.delete()
+
+    @decorators.action(detail=True, methods=("post",))
+    def advance(self, request, pk=None):
+        candidate = self.get_object()
+        self.check_recruitment_write(candidate.request.company_id)
+        target = request.data.get("stage")
+        allowed = {
+            RecruitmentCandidate.Stage.APPLIED: (RecruitmentCandidate.Stage.SCREENING, RecruitmentCandidate.Stage.REJECTED, RecruitmentCandidate.Stage.WITHDRAWN),
+            RecruitmentCandidate.Stage.SCREENING: (RecruitmentCandidate.Stage.INTERVIEW, RecruitmentCandidate.Stage.REJECTED, RecruitmentCandidate.Stage.WITHDRAWN),
+            RecruitmentCandidate.Stage.INTERVIEW: (RecruitmentCandidate.Stage.REJECTED, RecruitmentCandidate.Stage.WITHDRAWN),
+        }
+        if target not in allowed.get(candidate.stage, ()):
+            raise ValidationError("الانتقال المطلوب غير مسموح؛ التعيين يتم من العرض المقبول فقط.")
+        candidate.stage = target
+        candidate.save(update_fields=("stage", "updated_at"))
+        return response.Response(self.get_serializer(candidate).data)
 
 
 class RecruitmentInterviewViewSet(RecruitmentScopedViewSet):
@@ -329,8 +345,8 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
     def perform_create(self, serializer):
         candidate = serializer.validated_data["candidate"]
         self.check_recruitment_write(candidate.request.company_id, admin_only=True)
-        if candidate.stage not in (RecruitmentCandidate.Stage.INTERVIEW, RecruitmentCandidate.Stage.OFFER):
-            raise ValidationError("يجب اجتياز مرحلة الفرز أو المقابلة قبل إصدار العرض.")
+        if candidate.stage != RecruitmentCandidate.Stage.INTERVIEW:
+            raise ValidationError("يجب أن يكون المرشح في مرحلة المقابلة قبل إصدار العرض.")
         offer = serializer.save()
         candidate.stage = RecruitmentCandidate.Stage.OFFER
         candidate.save(update_fields=("stage", "updated_at"))
@@ -338,9 +354,109 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
     def perform_update(self, serializer):
         candidate = serializer.instance.candidate
         self.check_recruitment_write(candidate.request.company_id, admin_only=True)
-        if serializer.instance.status in (RecruitmentOffer.Status.ACCEPTED, RecruitmentOffer.Status.DECLINED):
-            raise ValidationError("لا يمكن تعديل عرض تم الرد عليه.")
+        if serializer.instance.status != RecruitmentOffer.Status.DRAFT:
+            raise ValidationError("لا يمكن تعديل عرض تم إرساله أو الرد عليه.")
         serializer.save()
+
+    @decorators.action(detail=True, methods=("post",))
+    def send(self, request, pk=None):
+        offer = self.get_object()
+        self.check_recruitment_write(offer.candidate.request.company_id, admin_only=True)
+        if offer.status != RecruitmentOffer.Status.DRAFT:
+            raise ValidationError("لا يمكن إرسال إلا عرض في حالة المسودة.")
+        offer.status = RecruitmentOffer.Status.SENT
+        offer.save(update_fields=("status",))
+        return response.Response(self.get_serializer(offer).data)
+
+    @decorators.action(detail=True, methods=("post",))
+    def accept(self, request, pk=None):
+        offer = self.get_object()
+        self.check_recruitment_write(offer.candidate.request.company_id, admin_only=True)
+        if offer.status != RecruitmentOffer.Status.SENT:
+            raise ValidationError("لا يمكن قبول إلا عرض تم إرساله.")
+        offer.status = RecruitmentOffer.Status.ACCEPTED
+        offer.accepted_at = timezone.now()
+        offer.save(update_fields=("status", "accepted_at"))
+        return response.Response(self.get_serializer(offer).data)
+
+    @decorators.action(detail=True, methods=("post",))
+    def decline(self, request, pk=None):
+        offer = self.get_object()
+        self.check_recruitment_write(offer.candidate.request.company_id, admin_only=True)
+        if offer.status != RecruitmentOffer.Status.SENT:
+            raise ValidationError("لا يمكن رفض إلا عرض تم إرساله.")
+        offer.status = RecruitmentOffer.Status.DECLINED
+        offer.save(update_fields=("status",))
+        offer.candidate.stage = RecruitmentCandidate.Stage.REJECTED
+        offer.candidate.save(update_fields=("stage", "updated_at"))
+        return response.Response(self.get_serializer(offer).data)
+
+    @decorators.action(detail=True, methods=("post",))
+    def hire(self, request, pk=None):
+        offer = self.get_object()
+        candidate = offer.candidate
+        recruitment = candidate.request
+        self.check_recruitment_write(recruitment.company_id, admin_only=True)
+        if offer.status != RecruitmentOffer.Status.ACCEPTED:
+            raise ValidationError("يجب قبول العرض أولًا قبل إنشاء ملف الموظف.")
+        if candidate.employee_id or candidate.stage == RecruitmentCandidate.Stage.HIRED:
+            raise ValidationError("تم تحويل هذا المرشح إلى موظف بالفعل.")
+        position = recruitment.position
+        active_count = Employee.objects.filter(
+            company_id=recruitment.company_id, position_id=position.pk, status=Employee.Status.ACTIVE,
+        ).count()
+        if active_count >= position.approved_headcount:
+            raise ValidationError("لا توجد طاقة وظيفية شاغرة لهذا المسمى؛ راجع العدد المعتمد.")
+        hired_count = RecruitmentCandidate.objects.filter(
+            request=recruitment, stage=RecruitmentCandidate.Stage.HIRED,
+        ).count()
+        if hired_count >= recruitment.headcount:
+            raise ValidationError("تم استكمال العدد المطلوب في طلب التوظيف.")
+        with transaction.atomic():
+            employee = Employee.objects.create(
+                company=recruitment.company,
+                code=f"REC-{recruitment.company_id}-{candidate.pk}",
+                full_name_ar=candidate.full_name,
+                email=candidate.email,
+                phone=candidate.phone,
+                branch=recruitment.branch,
+                department=recruitment.department or position.department,
+                position=position,
+                contract_type=offer.contract_type,
+                hire_date=offer.proposed_start_date,
+                status=Employee.Status.ACTIVE,
+                basic_salary=offer.salary,
+                currency=offer.currency,
+                created_by=request.user,
+            )
+            EmployeeContract.objects.create(
+                employee=employee,
+                reference=f"REC-OFFER-{offer.pk}",
+                contract_type=offer.contract_type,
+                start_date=offer.proposed_start_date,
+                end_date=offer.expires_on,
+                basic_salary_snapshot=offer.salary,
+                currency=offer.currency,
+                status=EmployeeContract.Status.ACTIVE,
+                created_by=request.user,
+                notes=f"تم إنشاؤه من عرض التوظيف رقم {offer.pk}.",
+            )
+            EmployeeEmploymentEvent.objects.create(
+                employee=employee,
+                event_type=EmployeeEmploymentEvent.EventType.HIRED,
+                effective_date=offer.proposed_start_date,
+                new_branch=recruitment.branch,
+                new_department=employee.department,
+                new_position=position,
+                new_status=Employee.Status.ACTIVE,
+                reason=f"تعيين بعد قبول العرض الوظيفي رقم {offer.pk}.",
+                created_by=request.user,
+            )
+            candidate.employee = employee
+            candidate.stage = RecruitmentCandidate.Stage.HIRED
+            candidate.save(update_fields=("employee", "stage", "updated_at"))
+        return response.Response({"offer": self.get_serializer(offer).data, "employee_id": employee.pk}, status=status.HTTP_201_CREATED)
+
 
 class DepartmentViewSet(CompanyScopedViewSet):
     queryset = Department.objects.select_related("company", "branch").all()
