@@ -382,6 +382,71 @@ class AuditEventApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
 
 
+    def test_document_history_returns_only_exact_document_type_and_company(self):
+        AuditEvent.objects.create(
+            actor=self.user, company=self.company, branch=self.branch,
+            action="create", resource="sales-documents/invoices",
+            object_id="41", http_method="POST", status_code=201, succeeded=True,
+            metadata={"document_type": "sales.salesinvoice", "after": {"invoice_number": "INV-41"}},
+        )
+        AuditEvent.objects.create(
+            actor=self.user, company=self.company, branch=self.branch,
+            action="update", resource="treasury/transactions",
+            object_id="41", http_method="PATCH", status_code=200, succeeded=True,
+            metadata={"document_type": "treasury.treasurytransaction"},
+        )
+        AuditEvent.objects.create(
+            actor=self.user, company=self.other_company, branch=self.other_branch,
+            action="update", resource="sales-documents/invoices",
+            object_id="41", http_method="PATCH", status_code=200, succeeded=True,
+            metadata={"document_type": "sales.salesinvoice"},
+        )
+        response = self.client.get(
+            "/api/audit/document-history/",
+            {"company": self.company.pk, "object_id": "41", "document_type": "sales.salesinvoice"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["metadata"]["after"]["invoice_number"], "INV-41")
+
+    def test_document_history_requires_auditor_membership(self):
+        response = self.client.get(
+            "/api/audit/document-history/",
+            {"company": self.other_company.pk, "object_id": "41", "document_type": "sales.salesinvoice"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+
+    def test_operational_member_can_read_history_for_documents_in_their_company(self):
+        operator = get_user_model().objects.create_user(
+            username="audit-purchasing-operator", password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=operator, company=self.company,
+            role=CompanyMembership.Role.PURCHASING_OFFICER, all_branches=True,
+        )
+        AuditEvent.objects.create(
+            actor=operator, company=self.company, branch=self.branch,
+            action="create", resource="purchasing/orders", object_id="52",
+            http_method="POST", status_code=201, succeeded=True,
+            metadata={"document_type": "purchasing.purchaseorder"},
+        )
+        self.client.force_authenticate(operator)
+        response = self.client.get(
+            "/api/audit/document-history/",
+            {"company": self.company.pk, "object_id": "52", "document_type": "purchasing.purchaseorder"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+
+    def test_hr_document_history_is_not_visible_to_non_hr_members(self):
+        response = self.client.get(
+            "/api/audit/document-history/",
+            {"company": self.company.pk, "object_id": "7", "document_type": "hr.employee"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+
 class AuthenticationAndAdminAuditSignalTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(
@@ -478,71 +543,6 @@ class AuthenticationAndAdminAuditSignalTests(TestCase):
                 self.assertTrue(event.succeeded)
                 self.assertEqual(event.metadata["event"], "admin_change")
 
-
-
-    def test_document_history_returns_only_exact_document_type_and_company(self):
-        AuditEvent.objects.create(
-            actor=self.user, company=self.company, branch=self.branch,
-            action="create", resource="sales-documents/invoices",
-            object_id="41", http_method="POST", status_code=201, succeeded=True,
-            metadata={"document_type": "sales.salesinvoice", "after": {"invoice_number": "INV-41"}},
-        )
-        AuditEvent.objects.create(
-            actor=self.user, company=self.company, branch=self.branch,
-            action="update", resource="treasury/transactions",
-            object_id="41", http_method="PATCH", status_code=200, succeeded=True,
-            metadata={"document_type": "treasury.treasurytransaction"},
-        )
-        AuditEvent.objects.create(
-            actor=self.user, company=self.other_company, branch=self.other_branch,
-            action="update", resource="sales-documents/invoices",
-            object_id="41", http_method="PATCH", status_code=200, succeeded=True,
-            metadata={"document_type": "sales.salesinvoice"},
-        )
-        response = self.client.get(
-            "/api/audit/document-history/",
-            {"company": self.company.pk, "object_id": "41", "document_type": "sales.salesinvoice"},
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["count"], 1)
-        self.assertEqual(response.data["results"][0]["metadata"]["after"]["invoice_number"], "INV-41")
-
-    def test_document_history_requires_auditor_membership(self):
-        response = self.client.get(
-            "/api/audit/document-history/",
-            {"company": self.other_company.pk, "object_id": "41", "document_type": "sales.salesinvoice"},
-        )
-        self.assertEqual(response.status_code, 403)
-
-
-    def test_operational_member_can_read_history_for_documents_in_their_company(self):
-        operator = get_user_model().objects.create_user(
-            username="audit-purchasing-operator", password="test-password",
-        )
-        CompanyMembership.objects.create(
-            user=operator, company=self.company,
-            role=CompanyMembership.Role.PURCHASING_OFFICER, all_branches=True,
-        )
-        AuditEvent.objects.create(
-            actor=operator, company=self.company, branch=self.branch,
-            action="create", resource="purchasing/orders", object_id="52",
-            http_method="POST", status_code=201, succeeded=True,
-            metadata={"document_type": "purchasing.purchaseorder"},
-        )
-        self.client.force_authenticate(operator)
-        response = self.client.get(
-            "/api/audit/document-history/",
-            {"company": self.company.pk, "object_id": "52", "document_type": "purchasing.purchaseorder"},
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["count"], 1)
-
-    def test_hr_document_history_is_not_visible_to_non_hr_members(self):
-        response = self.client.get(
-            "/api/audit/document-history/",
-            {"company": self.company.pk, "object_id": "7", "document_type": "hr.employee"},
-        )
-        self.assertEqual(response.status_code, 403)
 
 
 class SessionCookieSecuritySettingsTests(TestCase):
