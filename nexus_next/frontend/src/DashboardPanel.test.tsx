@@ -68,6 +68,9 @@ describe("DashboardPanel", () => {
 
     expect(await screen.findByText("النقدية والبنوك")).toBeInTheDocument();
     expect(screen.getByText("قراءة سريعة للأداء")).toBeInTheDocument();
+    expect(screen.getByText("28/11/2026")).toBeInTheDocument();
+    expect(screen.getAllByText("يوم / شهر / سنة")).toHaveLength(2);
+    expect(screen.getByRole("img", { name: /الإيرادات: 100%/ })).toBeInTheDocument();
     expect(screen.getByText("ملخص الميزانية")).toBeInTheDocument();
     expect(screen.getByText("قيمة المخزون الحالية")).toBeInTheDocument();
     expect(screen.getByText("متطابق مع حساب المخزون")).toBeInTheDocument();
