@@ -70,7 +70,7 @@ def main():
             status=JournalEntry.Status.POSTED) for number in range(first, last)]
         JournalEntry.objects.bulk_create(entries, batch_size=args.batch_size)
         lines = []
-        for number, entry in zip(range(first, last), entries):
+        for number, entry in zip(range(first, last), entries, strict=True):
             amount = 100 + (number % 17)
             lines.extend((
                 JournalLine(entry=entry, account=cash, description="Synthetic debit", debit=amount, credit=0),

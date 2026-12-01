@@ -1649,7 +1649,7 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
                 "payment_date": result.cycle.payment_date,
                 "cycle_status": result.cycle.status,
             }
-            for row, result in zip(serialized, rows)
+            for row, result in zip(serialized, rows, strict=True)
         ])
 
     @decorators.action(detail=True, methods=("get",))

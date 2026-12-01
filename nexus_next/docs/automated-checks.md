@@ -46,4 +46,16 @@ Keep FIELD_HASH_KEY unchanged after data has been stored. Changing it breaks exa
 
 Set REDIS_URL in backend/.env to a local Redis-compatible service (for example, redis://127.0.0.1:6379/0) when running multiple application processes. The application then uses Django's RedisCache backend. If REDIS_URL is blank, the shared PostgreSQL DatabaseCache remains enabled; it is slower but works without a separate cache service. MFA failure counters are database-backed and do not depend on Redis.
 
-The concurrent-user CI benchmark uses a Redis service, 64 Waitress threads, and a 64-connection PostgreSQL pool to measure a 100-user stress profile. Production pool size should be tuned to the PostgreSQL server's available connections and RAM; do not copy the CI values blindly.
+The concurrent-user CI benchmark uses a Redis service, 32 Waitress threads, and a 32-connection PostgreSQL pool to measure a 100-user stress profile. Production pool size should be tuned to the PostgreSQL server's available connections and RAM; do not copy the CI values blindly.
+
+
+For a production server, start with ADMRAIL_WEB_THREADS=32 and POSTGRES_POOL_MAX_SIZE=32. The production launcher accepts 8–64 workers and requires the pool size to match the worker count. Increase above 32 only after measuring the target PostgreSQL server; more workers can increase contention rather than improve throughput. If REDIS_URL is configured, the launcher verifies Redis connectivity before applying migrations or starting Waitress.
+
+
+## Payroll rule-set approval
+
+PayrollRuleSet stores country-specific rates and tax brackets in its company-owned JSON configuration. These values are not automatically synchronized with tax authorities. Before the first payroll run and whenever a new effective-date version is created, a payroll accountant must verify the applicable tax brackets, deductions, social-insurance/GOSI rates and wage ceilings for that country and period. Do not treat the presence of validated JSON as legal approval; the actual company database values still require accountant sign-off.
+
+## Encryption-key rotation
+
+For field encryption, put the new Fernet key first in FIELD_ENCRYPTION_KEYS and retain previous keys after it so old ciphertext remains readable. New writes use the first key. Do not remove an old key until all data encrypted with it has been re-encrypted and verified. FIELD_HASH_KEY is separate and must remain unchanged because changing it breaks searches against existing hashed national identifiers.

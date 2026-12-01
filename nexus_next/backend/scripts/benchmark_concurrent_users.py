@@ -10,6 +10,7 @@ import socket
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 import sys
@@ -56,7 +57,21 @@ def deactivate_benchmark_users(usernames):
         pass
 
 
-BASE = os.getenv("BENCHMARK_BASE_URL", "http://127.0.0.1:8000")
+def _validated_base_url(value):
+    parsed = urllib.parse.urlsplit(value)
+    if (
+        parsed.scheme not in {"http", "https"}
+        or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise SystemExit("BENCHMARK_BASE_URL must be a loopback HTTP(S) URL without credentials/query/fragment.")
+    return value.rstrip("/")
+
+
+BASE = _validated_base_url(os.getenv("BENCHMARK_BASE_URL", "http://127.0.0.1:8000"))
 PASSWORD = secrets.token_urlsafe(32)
 ITERATIONS = int(os.getenv("BENCHMARK_ITERATIONS", "5"))
 if ITERATIONS < 1:
@@ -69,11 +84,21 @@ def client():
 
 
 def call_once(opener, url, method="GET", payload=None, headers=None):
+    parsed = urllib.parse.urlsplit(url)
+    base = urllib.parse.urlsplit(BASE)
+    if (
+        parsed.scheme != base.scheme
+        or parsed.hostname != base.hostname
+        or parsed.port != base.port
+        or parsed.username
+        or parsed.password
+    ):
+        raise ValueError("Benchmark requests must stay on the validated loopback origin.")
     data = json.dumps(payload).encode() if payload is not None else None
     req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
     started = time.perf_counter()
     try:
-        with opener.open(req, timeout=30) as response:
+        with opener.open(req, timeout=30) as response:  # noqa: S310 - call_once restricts requests to the validated loopback origin.
             return response.status, time.perf_counter() - started, response.read(), None
     except urllib.error.HTTPError as exc:
         return exc.code, time.perf_counter() - started, exc.read(), None

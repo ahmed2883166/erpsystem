@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import connection, transaction
 from django.db.models import Count, Sum
 from django.utils import timezone
+from psycopg import sql
 
 from companies.models import FiscalYear
 from companies.access import acquire_fiscal_year_lock, ensure_fiscal_period_open
@@ -37,25 +38,52 @@ def _accumulate_journal_period_balances(entry: JournalEntry) -> None:
         line_count=Count("pk"),
     )
     period_start = entry.entry_date.replace(day=1)
-    table = connection.ops.quote_name(AccountPeriodBalance._meta.db_table)
-    debit_target = f"{table}.debit_total" if connection.vendor == "postgresql" else "debit_total"
-    credit_target = f"{table}.credit_total" if connection.vendor == "postgresql" else "credit_total"
-    count_target = f"{table}.line_count" if connection.vendor == "postgresql" else "line_count"
+    if connection.vendor == "postgresql":
+        table_identifier = sql.Identifier(AccountPeriodBalance._meta.db_table)
+        debit_target = sql.SQL(".").join((table_identifier, sql.Identifier("debit_total")))
+        credit_target = sql.SQL(".").join((table_identifier, sql.Identifier("credit_total")))
+        count_target = sql.SQL(".").join((table_identifier, sql.Identifier("line_count")))
+        statement = sql.SQL(
+            """
+            INSERT INTO {table}
+                (company_id, branch_id, account_id, period_start, source_type,
+                 debit_total, credit_total, line_count, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+            ON CONFLICT (company_id, branch_id, account_id, period_start, source_type)
+            DO UPDATE SET
+                debit_total = {debit_target} + EXCLUDED.debit_total,
+                credit_total = {credit_target} + EXCLUDED.credit_total,
+                line_count = {count_target} + EXCLUDED.line_count,
+                updated_at = CURRENT_TIMESTAMP
+            """
+        ).format(
+            table=table_identifier,
+            debit_target=debit_target,
+            credit_target=credit_target,
+            count_target=count_target,
+        )
+    else:
+        # SQLite fallback: the only interpolated identifier is model metadata,
+        # quoted by the active Django backend; all data values stay parameterized.
+        table = connection.ops.quote_name(AccountPeriodBalance._meta.db_table)
+        statement = (  # noqa: S608 - only the model-owned, backend-quoted table identifier is interpolated.
+            f"""
+            INSERT INTO {table}
+                (company_id, branch_id, account_id, period_start, source_type,
+                 debit_total, credit_total, line_count, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+            ON CONFLICT (company_id, branch_id, account_id, period_start, source_type)
+            DO UPDATE SET
+                debit_total = debit_total + EXCLUDED.debit_total,
+                credit_total = credit_total + EXCLUDED.credit_total,
+                line_count = line_count + EXCLUDED.line_count,
+                updated_at = CURRENT_TIMESTAMP
+            """
+        )
     with connection.cursor() as cursor:
         for row in grouped.iterator(chunk_size=500):
             cursor.execute(
-                f"""
-                INSERT INTO {table}
-                    (company_id, branch_id, account_id, period_start, source_type,
-                     debit_total, credit_total, line_count, updated_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
-                ON CONFLICT (company_id, branch_id, account_id, period_start, source_type)
-                DO UPDATE SET
-                    debit_total = {debit_target} + EXCLUDED.debit_total,
-                    credit_total = {credit_target} + EXCLUDED.credit_total,
-                    line_count = {count_target} + EXCLUDED.line_count,
-                    updated_at = CURRENT_TIMESTAMP
-                """,
+                statement,
                 [
                     entry.company_id, entry.branch_id, row["account_id"], period_start,
                     entry.source_type, row["debit_total"], row["credit_total"], row["line_count"],

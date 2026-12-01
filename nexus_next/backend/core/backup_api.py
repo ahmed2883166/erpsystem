@@ -171,7 +171,7 @@ class BackupConfigurationView(APIView):
             with _backup_execution_lock():
                 # The executable is resolved from the Windows SystemRoot; neither it nor the fixed script path comes from request data.
                 powershell = _powershell_executable()
-                result = subprocess.run(
+                result = subprocess.run(  # noqa: S603 - executable and fixed repository script path are trusted; request data is never passed to argv.
                     [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
                     cwd=str(settings.BASE_DIR.parent),
                     capture_output=True,

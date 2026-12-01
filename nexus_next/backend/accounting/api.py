@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import base64
 import hashlib
 import json
+import time
 from io import BytesIO
 from calendar import monthrange
 from datetime import date, timedelta
@@ -1175,6 +1176,43 @@ def _invalidate_journal_summary(company_id):
     cache.set(f"journal-summary-version:{company_id}", uuid4().hex, timeout=86400)
 
 
+def _get_or_compute_journal_summary(cache_key, queryset):
+    """Use a short distributed lock to prevent same-scope summary cache stampedes."""
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    lock_key = f"{cache_key}:building"
+    if cache.add(lock_key, True, timeout=10):
+        try:
+            cached = cache.get(cache_key)
+            if cached is None:
+                cached = queryset.order_by().aggregate(
+                    total=Count("id"),
+                    drafts=Count("id", filter=Q(status=JournalEntry.Status.DRAFT)),
+                    posted=Count("id", filter=Q(status=JournalEntry.Status.POSTED)),
+                )
+                cache.set(cache_key, cached, timeout=5)
+            return cached
+        finally:
+            cache.delete(lock_key)
+
+    # Other workers are building this same company/branch summary. Wait briefly
+    # for the shared result rather than issuing another million-row aggregate.
+    for _ in range(20):
+        time.sleep(0.02)
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+    # Fail open for availability if the builder disappeared or exceeded the wait.
+    return queryset.order_by().aggregate(
+        total=Count("id"),
+        drafts=Count("id", filter=Q(status=JournalEntry.Status.DRAFT)),
+        posted=Count("id", filter=Q(status=JournalEntry.Status.POSTED)),
+    )
+
+
 class JournalEntryViewSet(AccountingViewSet):
     pagination_class = JournalEntryPagination
     serializer_class = JournalEntrySerializer
@@ -1219,17 +1257,14 @@ class JournalEntryViewSet(AccountingViewSet):
                 json.dumps(access_scope, separators=(",", ":")).encode("utf-8")
             ).hexdigest()[:20]
             cache_key = f"journal-summary:{scope_fingerprint}:{company_id}:{version}:{fingerprint}"
-            cached = cache.get(cache_key)
-            if cached is not None:
-                return response.Response(cached)
-
-        totals = queryset.order_by().aggregate(
-            total=Count("id"),
-            drafts=Count("id", filter=Q(status=JournalEntry.Status.DRAFT)),
-            posted=Count("id", filter=Q(status=JournalEntry.Status.POSTED)),
-        )
         if cache_key:
-            cache.set(cache_key, totals, timeout=5)
+            totals = _get_or_compute_journal_summary(cache_key, queryset)
+        else:
+            totals = queryset.order_by().aggregate(
+                total=Count("id"),
+                drafts=Count("id", filter=Q(status=JournalEntry.Status.DRAFT)),
+                posted=Count("id", filter=Q(status=JournalEntry.Status.POSTED)),
+            )
         return response.Response(totals)
 
     def perform_create(self, serializer):

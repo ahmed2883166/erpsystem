@@ -126,6 +126,21 @@ if (-not (Test-Path $Python)) {
 & $Python -m pip install -r (Join-Path $Backend "requirements.txt")
 if ($LASTEXITCODE -ne 0) { throw "فشل تثبيت متطلبات Backend." }
 
+# If Redis is configured, fail before migrations/startup when the local cache service is unavailable.
+if ($ProductionEnv["REDIS_URL"]) {
+  $PreviousRedisUrl = $env:REDIS_URL
+  $env:REDIS_URL = $ProductionEnv["REDIS_URL"]
+  try {
+    $RedisProbe = "import os, redis; redis.Redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3, socket_timeout=3).ping(); print('Redis connection verified.')"
+    & $Python -c $RedisProbe
+    if ($LASTEXITCODE -ne 0) {
+      throw "REDIS_URL is configured but Redis is unreachable. Start the Redis service or clear REDIS_URL to use PostgreSQL DatabaseCache."
+    }
+  } finally {
+    if ($PreviousRedisUrl) { $env:REDIS_URL = $PreviousRedisUrl } else { Remove-Item Env:REDIS_URL -ErrorAction SilentlyContinue }
+  }
+}
+
 Push-Location $Frontend
 try {
   if (-not (Test-Path "package-lock.json")) {
