@@ -38,10 +38,13 @@ class Department(CompanyScopedModel):
 
 
 class JobPosition(CompanyScopedModel):
-    """يمثل المسمى أو الوظيفة الوظيفية داخل الشركة."""
+    """يمثل المسمى الوظيفي ووصفه وطاقته المعتمدة داخل الشركة."""
     code = models.CharField(max_length=30)
     name_ar = models.CharField(max_length=160)
     department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT)
+    job_level = models.CharField(max_length=80, blank=True, verbose_name="الدرجة / المستوى الوظيفي")
+    description = models.TextField(blank=True, verbose_name="الوصف الوظيفي")
+    approved_headcount = models.PositiveIntegerField(default=0, verbose_name="العدد المعتمد")
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -52,6 +55,124 @@ class JobPosition(CompanyScopedModel):
         super().clean()
         if self.department_id and self.department.company_id != self.company_id:
             raise ValidationError({"department": "الإدارة يجب أن تتبع نفس الشركة."})
+
+
+class RecruitmentRequest(CompanyScopedModel):
+    """طلب احتياج وظيفي معتمد قبل بدء استقبال المرشحين."""
+    class Status(models.TextChoices):
+        DRAFT = "draft", "مسودة"
+        PENDING = "pending", "بانتظار الاعتماد"
+        APPROVED = "approved", "معتمد"
+        REJECTED = "rejected", "مرفوض"
+        CLOSED = "closed", "مغلق"
+
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="hr_recruitment_requests")
+    department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT)
+    position = models.ForeignKey(JobPosition, on_delete=models.PROTECT, related_name="recruitment_requests")
+    headcount = models.PositiveIntegerField(default=1)
+    justification = models.TextField()
+    target_date = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="hr_recruitment_requests_created")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="hr_recruitment_requests_approved")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        indexes = [models.Index(fields=("company", "status", "branch"), name="hr_recruit_scope_idx")]
+
+    def clean(self):
+        super().clean()
+        if self.branch_id and self.branch.company_id != self.company_id:
+            raise ValidationError({"branch": "الفرع يجب أن يتبع نفس الشركة."})
+        if self.position_id and self.position.company_id != self.company_id:
+            raise ValidationError({"position": "المسمى الوظيفي يجب أن يتبع نفس الشركة."})
+        if self.department_id and self.department.company_id != self.company_id:
+            raise ValidationError({"department": "الإدارة يجب أن تتبع نفس الشركة."})
+        if self.position_id and self.department_id and self.position.department_id not in (None, self.department_id):
+            raise ValidationError({"department": "الإدارة لا تطابق الإدارة المحددة للمسمى الوظيفي."})
+        if self.headcount < 1:
+            raise ValidationError({"headcount": "عدد الوظائف المطلوبة يجب أن يكون واحدًا على الأقل."})
+        if self.status == self.Status.APPROVED and not self.approved_by_id:
+            raise ValidationError({"approved_by": "يجب تسجيل معتمد الطلب."})
+
+
+class RecruitmentCandidate(models.Model):
+    """مرشح مرتبط بطلب توظيف ومتابعة مرحلته حتى العرض الوظيفي."""
+    class Stage(models.TextChoices):
+        APPLIED = "applied", "تقديم"
+        SCREENING = "screening", "فرز أولي"
+        INTERVIEW = "interview", "مقابلة"
+        OFFER = "offer", "عرض وظيفي"
+        HIRED = "hired", "تم التعيين"
+        REJECTED = "rejected", "مرفوض"
+        WITHDRAWN = "withdrawn", "انسحب"
+
+    request = models.ForeignKey(RecruitmentRequest, on_delete=models.PROTECT, related_name="candidates")
+    full_name = models.CharField(max_length=180)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    source = models.CharField(max_length=80, blank=True)
+    cv_reference = models.CharField(max_length=500, blank=True)
+    stage = models.CharField(max_length=12, choices=Stage.choices, default=Stage.APPLIED)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        indexes = [models.Index(fields=("request", "stage"), name="hr_candidate_stage_idx")]
+
+
+class RecruitmentInterview(models.Model):
+    """موعد ونتيجة مقابلة مرشح."""
+    class Result(models.TextChoices):
+        SCHEDULED = "scheduled", "مجدولة"
+        PASSED = "passed", "اجتاز"
+        FAILED = "failed", "لم يجتز"
+        ON_HOLD = "on_hold", "معلق"
+
+    candidate = models.ForeignKey(RecruitmentCandidate, on_delete=models.PROTECT, related_name="interviews")
+    scheduled_at = models.DateTimeField()
+    interviewer = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+    result = models.CharField(max_length=12, choices=Result.choices, default=Result.SCHEDULED)
+    feedback = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-scheduled_at",)
+
+
+class RecruitmentOffer(models.Model):
+    """عرض وظيفي مالي وتعاقدي محفوظ قبل تحويل المرشح إلى موظف."""
+    class Status(models.TextChoices):
+        DRAFT = "draft", "مسودة"
+        SENT = "sent", "مرسل"
+        ACCEPTED = "accepted", "مقبول"
+        DECLINED = "declined", "مرفوض"
+        EXPIRED = "expired", "منتهي"
+
+    candidate = models.OneToOneField(RecruitmentCandidate, on_delete=models.PROTECT, related_name="offer")
+    salary = models.DecimalField(max_digits=18, decimal_places=4)
+    currency = models.ForeignKey("companies.Currency", on_delete=models.PROTECT)
+    contract_type = models.CharField(max_length=16, choices=Employee.ContractType.choices)
+    proposed_start_date = models.DateField()
+    expires_on = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def clean(self):
+        super().clean()
+        if self.salary < 0:
+            raise ValidationError({"salary": "الراتب المعروض لا يمكن أن يكون سالبًا."})
+        if self.expires_on and self.expires_on < self.proposed_start_date:
+            raise ValidationError({"expires_on": "انتهاء العرض يسبق تاريخ بدء العمل المقترح."})
+        if self.candidate_id and self.currency_id and self.currency_id != self.candidate.request.company.base_currency_id:
+            raise ValidationError({"currency": "عملة العرض يجب أن تطابق العملة الأساسية للشركة."})
 
 
 class Employee(CompanyScopedModel):
