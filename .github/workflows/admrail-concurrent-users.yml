@@ -29,6 +29,8 @@ on:
       - "nexus_next/backend/inventory/api.py"
       - "nexus_next/backend/inventory/tests*.py"
       - ".github/workflows/admrail-concurrent-users.yml"
+  schedule:
+    - cron: "0 2 * * 1"
   pull_request:
     branches:
       - main
