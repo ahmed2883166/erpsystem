@@ -86,7 +86,8 @@ export default function HrPayrollReportsPanel({companyId,country}:{companyId:num
         {Object.entries(report.totals_by_currency).map(([currency,total])=><article className="metric-card" key={currency}>
           <div className="metric-top">إجمالي {currency}</div>
           <strong className="metric-value">{reportType==="reconciliation"?money(total.debit):money(total.amount)}</strong>
-          {reportType==="reconciliation"&&<small>الدائن: {money(total.credit)} · الفرق: {money(total.difference)}</small>}\n          {reportType==="tax"&&<small>الوعاء الضريبي المسجل: {money(total.taxable_base)}</small>}
+          {reportType==="reconciliation"&&<small>الدائن: {money(total.credit)} · الفرق: {money(total.difference)}</small>}
+          {reportType==="tax"&&<small>الوعاء الضريبي المسجل: {money(total.taxable_base)}</small>}
           {reportType==="insurance"&&<small>وعاء التأمينات: {money(total.insurance_base)} · الموظف: {money(total.employee_share)} · الشركة: {money(total.employer_share)}</small>}
           {(reportType==="payroll"||reportType==="cost")&&<small>استقطاعات الموظفين: {money(total.employee_share)} · حصة الشركة: {money(total.employer_share)}</small>}
         </article>)}
