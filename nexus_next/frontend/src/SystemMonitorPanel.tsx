@@ -3,6 +3,7 @@
  * تعرض القياسات المتاحة من الخادم مع توضيح حدود البيانات التي يوفرها.
  */
 import { lazy, Suspense, useEffect, useState } from "react";
+import AdmIcon from "./AdmIcon";
 
 const AuditPanel = lazy(() => import("./AuditPanel"));
 type Metrics = {
@@ -35,9 +36,9 @@ const load = async () => {
 useEffect(() => { if (tab === "performance") void load(); }, [tab]);
   return <section className="work-panel system-monitor">
     <div className="work-panel-head"><div><h2>مركز مراقبة النظام</h2><p>مراقبة زمن الاستجابة واستهلاك الجهاز واتصالات PostgreSQL مع سجل التدقيق المنفصل</p></div>
-      {tab === "performance" && <button className="subtle-button" type="button" onClick={() => void load()} disabled={busy}>تحديث</button>}
+      {tab === "performance" && <button className="subtle-button" type="button" onClick={() => void load()} disabled={busy}><AdmIcon name="refresh" size={16} /> تحديث</button>}
     </div>
-    <div className="monitor-tabs"><button className={tab === "performance" ? "active" : ""} onClick={() => setTab("performance")}>مراقبة الأداء</button><button className={tab === "audit" ? "active" : ""} onClick={() => setTab("audit")}>سجل المراجعة والتدقيق</button></div>
+    <div className="monitor-tabs"><button className={tab === "performance" ? "active" : ""} onClick={() => setTab("performance")}><AdmIcon name="monitor" size={16} /> مراقبة الأداء</button><button className={tab === "audit" ? "active" : ""} onClick={() => setTab("audit")}><AdmIcon name="reports" size={16} /> سجل المراجعة والتدقيق</button></div>
     {tab === "audit" ? <Suspense fallback={<div className="table-empty">جارٍ تحميل سجل المراجعة…</div>}><AuditPanel companyId={companyId} /></Suspense> : <>
       {error && <div className="error-banner">{error}</div>}
       {metrics && <>
