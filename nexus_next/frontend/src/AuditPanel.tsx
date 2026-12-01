@@ -90,6 +90,20 @@ const dateTime = (value: string) => new Date(value).toLocaleString("ar-EG", {
     hour: "2-digit", minute: "2-digit", second: "2-digit",
   });
 
+  // إظهار اسم الإجراء الفعلي من مسار العملية بدل الاكتفاء بكلمة "إجراء".
+  const actionLabel = (event: AuditEvent) => {
+    if (event.action !== "action") return actionNames[event.action] || event.action;
+    const endpoint = event.resource.split("/").filter(Boolean).at(-1) || "";
+    const labels: Record<string, string> = {
+      post: "ترحيل", approve: "اعتماد", reject: "رفض", reverse: "عكس",
+      confirm: "تأكيد", cancel: "إلغاء", submit: "إرسال للمراجعة",
+      review: "مراجعة", receive: "استلام", dispatch: "شحن",
+      deliver: "تسليم", pay: "سداد", settle: "تسوية", close: "إقفال",
+      reopen: "إعادة فتح", accept: "قبول", decline: "رفض",
+    };
+    return labels[endpoint] || "إجراء";
+  };
+
   // تحويل اسم نوع السجل البرمجي إلى تسمية مفهومة في واجهة المستخدم.
 const resourceLabel = (resource: string) => {
     const approval = resource.match(/^approvals\/requests\/(\d+)\/(approve|reject)$/);
@@ -132,7 +146,7 @@ const resourceLabel = (resource: string) => {
           <tbody>
             {items.map(item => <tr key={item.id}>
               <td className="audit-time">{dateTime(item.created_at)}</td><td>{item.actor}</td>
-              <td>{actionNames[item.action] || item.action}</td>
+              <td>{actionLabel(item)}</td>
               <td title={item.resource}>{resourceLabel(item.resource)}</td><td>{item.object_id || "—"}</td>
               <td>{item.branch || "كل الشركة"}</td>
               <td><span className={item.succeeded ? "status-pill posted" : "status-pill reversed"}>{item.succeeded ? "نجاح " + item.status_code : "مرفوض " + item.status_code}</span></td>
@@ -155,7 +169,7 @@ const resourceLabel = (resource: string) => {
           <thead><tr><th>التاريخ والوقت</th><th>الموظف</th><th>الإجراء</th><th>المسار</th><th>النتيجة</th><th>قبل التغيير وبعده</th></tr></thead>
           <tbody>{historyItems.map(event => <tr key={event.id}>
             <td className="audit-time">{dateTime(event.created_at)}</td><td>{event.actor}</td>
-            <td>{actionNames[event.action] || event.action}</td><td>{resourceLabel(event.resource)}</td>
+            <td>{actionLabel(event)}</td><td>{resourceLabel(event.resource)}</td>
             <td><span className={event.succeeded ? "status-pill posted" : "status-pill reversed"}>{event.succeeded ? "نجاح" : "مرفوض"} · {event.status_code}</span></td>
             <td><details><summary>عرض</summary><pre dir="ltr">{JSON.stringify({ before: event.metadata?.before ?? {}, after: event.metadata?.after ?? {} }, null, 2)}</pre></details></td>
           </tr>)}
