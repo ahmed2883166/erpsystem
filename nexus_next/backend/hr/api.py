@@ -241,18 +241,20 @@ class RecruitmentRequestViewSet(CompanyScopedViewSet):
         self.check_company_write(item.company_id, roles=("admin",))
         if item.status != RecruitmentRequest.Status.PENDING:
             raise ValidationError("لا يمكن اعتماد إلا طلب قيد المراجعة.")
-        active_count = Employee.objects.filter(
-            company_id=item.company_id, position_id=item.position_id, status=Employee.Status.ACTIVE,
-        ).count()
-        reserved_count = sum(RecruitmentRequest.objects.filter(
-            position_id=item.position_id, status=RecruitmentRequest.Status.APPROVED,
-        ).exclude(pk=item.pk).values_list("headcount", flat=True))
-        if active_count + reserved_count + item.headcount > item.position.approved_headcount:
-            raise ValidationError("العدد المطلوب يتجاوز الطاقة الوظيفية المتاحة والمعتمدة لهذا المسمى.")
-        item.status = RecruitmentRequest.Status.APPROVED
-        item.approved_by = request.user
-        item.approved_at = timezone.now()
-        item.save(update_fields=("status", "approved_by", "approved_at", "updated_at"))
+        with transaction.atomic():
+            position = JobPosition.objects.select_for_update().get(pk=item.position_id)
+            active_count = Employee.objects.filter(
+                company_id=item.company_id, position_id=position.pk, status=Employee.Status.ACTIVE,
+            ).count()
+            reserved_count = sum(RecruitmentRequest.objects.filter(
+                position_id=position.pk, status=RecruitmentRequest.Status.APPROVED,
+            ).exclude(pk=item.pk).values_list("headcount", flat=True))
+            if active_count + reserved_count + item.headcount > position.approved_headcount:
+                raise ValidationError("العدد المطلوب يتجاوز الطاقة الوظيفية المتاحة والمعتمدة لهذا المسمى.")
+            item.status = RecruitmentRequest.Status.APPROVED
+            item.approved_by = request.user
+            item.approved_at = timezone.now()
+            item.save(update_fields=("status", "approved_by", "approved_at", "updated_at"))
         return response.Response(self.get_serializer(item).data)
 
     @decorators.action(detail=True, methods=("post",))
@@ -432,21 +434,21 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
             raise ValidationError("يجب قبول العرض أولًا قبل إنشاء ملف الموظف.")
         if candidate.employee_id or candidate.stage == RecruitmentCandidate.Stage.HIRED:
             raise ValidationError("تم تحويل هذا المرشح إلى موظف بالفعل.")
-        position = recruitment.position
-        active_count = Employee.objects.filter(
-            company_id=recruitment.company_id, position_id=position.pk, status=Employee.Status.ACTIVE,
-        ).count()
-        other_reserved = sum(RecruitmentRequest.objects.filter(
-            position_id=position.pk, status=RecruitmentRequest.Status.APPROVED,
-        ).exclude(pk=recruitment.pk).values_list("headcount", flat=True))
-        if active_count + other_reserved >= position.approved_headcount:
-            raise ValidationError("لا توجد طاقة وظيفية متاحة بعد احتساب الطلبات المعتمدة الأخرى؛ راجع العدد المعتمد.")
-        hired_count = RecruitmentCandidate.objects.filter(
-            request=recruitment, stage=RecruitmentCandidate.Stage.HIRED,
-        ).count()
-        if hired_count >= recruitment.headcount:
-            raise ValidationError("تم استكمال العدد المطلوب في طلب التوظيف.")
         with transaction.atomic():
+            position = JobPosition.objects.select_for_update().get(pk=recruitment.position_id)
+            active_count = Employee.objects.filter(
+                company_id=recruitment.company_id, position_id=position.pk, status=Employee.Status.ACTIVE,
+            ).count()
+            other_reserved = sum(RecruitmentRequest.objects.filter(
+                position_id=position.pk, status=RecruitmentRequest.Status.APPROVED,
+            ).exclude(pk=recruitment.pk).values_list("headcount", flat=True))
+            if active_count + other_reserved >= position.approved_headcount:
+                raise ValidationError("لا توجد طاقة وظيفية متاحة بعد احتساب الطلبات المعتمدة الأخرى؛ راجع العدد المعتمد.")
+            hired_count = RecruitmentCandidate.objects.filter(
+                request=recruitment, stage=RecruitmentCandidate.Stage.HIRED,
+            ).count()
+            if hired_count >= recruitment.headcount:
+                raise ValidationError("تم استكمال العدد المطلوب في طلب التوظيف.")
             employee = Employee.objects.create(
                 company=recruitment.company,
                 code=f"REC-{recruitment.company_id}-{candidate.pk}",
