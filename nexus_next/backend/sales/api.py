@@ -193,7 +193,9 @@ class SalesOrderViewSet(SalesBaseViewSet):
         if not order.customer.is_active or not order.warehouse.is_active:
             raise ValidationError("العميل أو المخزن موقوف.")
         order.status = SalesOrder.Status.CONFIRMED
-        order.save(update_fields=("status", "updated_at"))
+        order.confirmed_by = request.user
+        order.confirmed_at = timezone.now()
+        order.save(update_fields=("status", "confirmed_by", "confirmed_at", "updated_at"))
         return Response(self.get_serializer(order).data, status=status.HTTP_200_OK)
 
 
@@ -366,9 +368,10 @@ class SalesQuotationViewSet(SalesBaseViewSet):
             quotation.save(update_fields=("status", "updated_at"))
             raise ValidationError("انتهت صلاحية عرض السعر.")
         quotation.status = SalesQuotation.Status.SENT
+        quotation.sent_by = request.user
         quotation.sent_at = timezone.now()
         quotation.print_template_snapshot = _document_template_snapshot(quotation.company, SalesDocumentTemplate.DocumentType.QUOTATION)
-        quotation.save(update_fields=("status", "sent_at", "print_template_snapshot", "updated_at"))
+        quotation.save(update_fields=("status", "sent_by", "sent_at", "print_template_snapshot", "updated_at"))
         return Response(self.get_serializer(quotation).data)
 
     @action(detail=True, methods=("post",))
@@ -382,8 +385,9 @@ class SalesQuotationViewSet(SalesBaseViewSet):
             quotation.save(update_fields=("status", "updated_at"))
             raise ValidationError("انتهت صلاحية عرض السعر.")
         quotation.status = SalesQuotation.Status.ACCEPTED
+        quotation.accepted_by = request.user
         quotation.accepted_at = timezone.now()
-        quotation.save(update_fields=("status", "accepted_at", "updated_at"))
+        quotation.save(update_fields=("status", "accepted_by", "accepted_at", "updated_at"))
         return Response(self.get_serializer(quotation).data)
 
     @action(detail=True, methods=("post",))
@@ -393,7 +397,8 @@ class SalesQuotationViewSet(SalesBaseViewSet):
         if quotation.status != SalesQuotation.Status.SENT:
             raise ValidationError("لا يمكن رفض عرض سعر غير مرسل.")
         quotation.status = SalesQuotation.Status.REJECTED
-        quotation.save(update_fields=("status", "updated_at"))
+        quotation.rejected_by = request.user
+        quotation.save(update_fields=("status", "rejected_by", "updated_at"))
         return Response(self.get_serializer(quotation).data)
 
     @action(detail=True, methods=("post",), url_path="convert-to-delivery")
