@@ -236,10 +236,16 @@ class CompanyMembership(models.Model):
         ACCOUNTANT = "accountant", "محاسب"
         VIEWER = "viewer", "مشاهد"
         WAREHOUSE_CLERK = "warehouse_clerk", "أمين مخزن"
+        HR_MANAGER = "hr_manager", "مدير الموارد البشرية"
+        HR_OFFICER = "hr_officer", "شؤون العاملين"
+        PAYROLL_OFFICER = "payroll_officer", "مسؤول الرواتب"
+        ATTENDANCE_OFFICER = "attendance_officer", "مسؤول الحضور والانصراف"
+        HR_AUDITOR = "hr_auditor", "مراجع الموارد البشرية"
+        EMPLOYEE = "employee", "موظف"
 
     user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="company_memberships")
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="memberships")
-    role = models.CharField(max_length=16, choices=Role.choices, default=Role.VIEWER)
+    role = models.CharField(max_length=24, choices=Role.choices, default=Role.VIEWER)
     all_branches = models.BooleanField(default=False)
     branches = models.ManyToManyField(Branch, blank=True, related_name="user_memberships")
     is_active = models.BooleanField(default=True)
