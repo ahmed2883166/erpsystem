@@ -1698,9 +1698,24 @@ export const hrApi = {
   createEndOfServiceSettlement: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrEndOfServiceSettlement>("/api/hr/end-of-service-settlements/", {method:"POST",body:JSON.stringify(payload)}); },
   endOfServiceAction: async (id:number,action:"submit"|"approve"|"reject") => { await request<{detail:string}>("/api/csrf/"); return request<HrEndOfServiceSettlement>(`/api/hr/end-of-service-settlements/${id}/${action}/`, {method:"POST",body:"{}"}); },
   payEndOfServiceSettlement: async (id:number,payload:{treasury_account:number;expense_account:number;payable_account:number;transaction_date?:string}) => { await request<{detail:string}>("/api/csrf/"); return request<HrEndOfServiceSettlement & {approval_pending?:boolean;detail?:string}>(`/api/hr/end-of-service-settlements/${id}/pay/`, {method:"POST",body:JSON.stringify({treasury_account_id:payload.treasury_account,expense_account_id:payload.expense_account,payable_account_id:payload.payable_account,transaction_date:payload.transaction_date})}); },
+  insuranceEvents: (companyId:number) => request<HrInsuranceEvent[]>(`/api/hr/insurance-events/?company=${companyId}&ordering=-effective_date`),
+  createInsuranceEvent: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrInsuranceEvent>("/api/hr/insurance-events/", {method:"POST",body:JSON.stringify(payload)}); },
+  employeeBenefits: (companyId:number) => request<HrEmployeeBenefit[]>(`/api/hr/employee-benefits/?company=${companyId}&ordering=-effective_from`),
+  createEmployeeBenefit: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrEmployeeBenefit>("/api/hr/employee-benefits/", {method:"POST",body:JSON.stringify(payload)}); },
+  updateEmployeeBenefit: async (id:number,payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrEmployeeBenefit>(`/api/hr/employee-benefits/${id}/`, {method:"PATCH",body:JSON.stringify(payload)}); },
 };
 
 export type HrEndOfServiceRule = {id:number;company:number;name:string;effective_from:string;effective_to:string|null;monthly_multiplier:string;max_service_months:number;is_active:boolean};
+export type HrInsuranceEvent = {
+  id:number;employee:number;employee_name:string;action:"enrolled"|"wage_changed"|"suspended"|"reactivated"|"withdrawn";
+  effective_date:string;insurance_wage_snapshot:string;reference:string;notes:string;created_by:number|null;created_at:string;
+};
+export type HrEmployeeBenefit = {
+  id:number;employee:number;employee_name:string;benefit_type:"health"|"life"|"transport"|"meals"|"housing"|"other";
+  name:string;provider:string;policy_reference:string;effective_from:string;effective_to:string|null;
+  monthly_company_cost:string;monthly_employee_share:string;status:"active"|"suspended"|"ended";
+  notes:string;currency_code:string;created_by:number|null;created_at:string;updated_at:string;
+};
 export type HrEndOfServiceSettlement = {
   id:number;employee:number;employee_name:string;rule_set:number;rule_name:string;service_start_date:string;service_end_date:string;
   service_months:number;eligible_months:number;basic_salary_snapshot:string;monthly_multiplier_snapshot:string;
