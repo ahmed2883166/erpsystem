@@ -1714,7 +1714,7 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
         date_from = parse_date(request.query_params.get("date_from", ""))
         date_to = parse_date(request.query_params.get("date_to", ""))
         report_type = request.query_params.get("report_type", "payroll")
-        allowed_types = {"payroll", "tax", "insurance", "loans", "cost"}
+        allowed_types = {"payroll", "tax", "insurance", "loans", "cost", "reconciliation"}
         if not company_raw.isdigit():
             raise ValidationError({"company": "حدد الشركة المطلوبة."})
         company_id = int(company_raw)
@@ -1730,7 +1730,7 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
             status__in=(PayrollCycle.Status.POSTED, PayrollCycle.Status.PAYMENT_PENDING, PayrollCycle.Status.PAID),
             period_start__lte=date_to,
             period_end__gte=date_from,
-        ).select_related("company")
+        ).select_related("company__base_currency").prefetch_related("postings__journal_entry__lines", "postings__payment_journal_entry__lines")
         branch_raw = request.query_params.get("branch")
         if branch_raw:
             if not branch_raw.isdigit() or not can_access_branch(request.user, int(branch_raw), company_id):
@@ -1742,6 +1742,37 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
         ).prefetch_related("lines__component").order_by(
             "employee__code", "cycle__period_start"
         )
+        if report_type == "reconciliation":
+            rows = []
+            totals_by_currency = {}
+            for cycle in cycles:
+                for posting in cycle.postings.all():
+                    entries = (("استحقاق المرتبات", posting.journal_entry), ("صرف المرتبات", posting.payment_journal_entry))
+                    for label, entry in entries:
+                        if entry is None:
+                            continue
+                        lines = list(entry.lines.all())
+                        debit = sum((line.debit for line in lines), Decimal("0"))
+                        credit = sum((line.credit for line in lines), Decimal("0"))
+                        difference = debit - credit
+                        currency = cycle.company.base_currency.code
+                        total = totals_by_currency.setdefault(currency, {"debit": Decimal("0"), "credit": Decimal("0"), "difference": Decimal("0")})
+                        total["debit"] += debit
+                        total["credit"] += credit
+                        total["difference"] += difference
+                        rows.append({
+                            "cycle_id": cycle.pk, "period_start": cycle.period_start, "period_end": cycle.period_end,
+                            "branch": posting.branch.name_ar, "currency": currency, "journal_type": label,
+                            "entry_id": entry.pk, "entry_number": entry.entry_number, "entry_date": entry.entry_date,
+                            "entry_status": entry.status, "debit": debit, "credit": credit, "difference": difference,
+                            "balanced": entry.status == "posted" and difference == 0,
+                        })
+            return response.Response({
+                "company": company_id, "report_type": report_type, "date_from": date_from, "date_to": date_to,
+                "branch": int(branch_raw) if branch_raw else None,
+                "currency_note": "المطابقة تعرض بعملة الشركة الأساسية؛ كل قيد يظهر مستقلًا حسب الفرع.",
+                "row_count": len(rows), "totals_by_currency": totals_by_currency, "rows": rows,
+            })
         rows = []
         totals_by_currency = {}
         for result in results:
@@ -1815,7 +1846,8 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
                 if report_type == "tax":
                     currency_totals["taxable_base"] += Decimal(str(snapshot.get("taxable_base") or "0"))
                 elif report_type == "insurance":
-                    currency_totals["insurance_base"] += Decimal(str(snapshot.get("insurance_base") or "0"))
+                    if method == PayrollComponent.Method.EMPLOYEE_INSURANCE:
+                        currency_totals["insurance_base"] += Decimal(str(snapshot.get("insurance_base") or "0"))
                     currency_totals["employer_share" if is_employer else "employee_share"] += amount
 
         return response.Response({
