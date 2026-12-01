@@ -662,15 +662,18 @@ class SalesWorkflowTests(APITestCase):
             "lines": [{"invoice_line": invoice.data["invoice_lines"][0]["id"], "quantity": "1"}],
         }, format="json")
         self.assertEqual(sales_return.status_code, 201, sales_return.data)
+        self.assertEqual(sales_return.data["created_by_name"], self.user.username)
         posted_return = self.client.post(
             f"/api/sales-documents/returns/{sales_return.data['id']}/post/", {}, format="json"
         )
         self.assertEqual(posted_return.status_code, 200, posted_return.data)
+        self.assertEqual(posted_return.data["posted_by_name"], self.user.username)
         reversed_return = self.client.post(
             f"/api/sales-documents/returns/{sales_return.data['id']}/reverse/",
             {"entry_date": "2026-03-14"}, format="json",
         )
         self.assertEqual(reversed_return.status_code, 200, reversed_return.data)
+        self.assertEqual(reversed_return.data["reversed_by_name"], self.user.username)
 
         def vat_report(start, end):
             response = self.client.get(
