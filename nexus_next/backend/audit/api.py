@@ -253,7 +253,12 @@ class DocumentAuditHistoryView(APIView):
                 CompanyMembership.Role.HR_AUDITOR,
             )
             if document_type.startswith("hr.") and membership.role not in (
-                CompanyMembership.Role.ADMIN, *hr_roles,
+                CompanyMembership.Role.ADMIN,
+                CompanyMembership.Role.HR_MANAGER,
+                CompanyMembership.Role.HR_AUDITOR,
+                CompanyMembership.Role.HR_OFFICER,
+                CompanyMembership.Role.PAYROLL_OFFICER,
+                CompanyMembership.Role.ATTENDANCE_OFFICER,
             ):
                 raise PermissionDenied("سجل مستندات الموارد البشرية متاح لمسؤولي الموارد البشرية المخولين فقط.")
             if not document_type.startswith("hr.") and membership.role in (
