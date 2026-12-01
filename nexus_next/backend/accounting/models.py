@@ -271,6 +271,11 @@ class JournalEntry(models.Model):
                 include=("status",),
                 name="je_company_branch_order_idx",
             ),
+            models.Index(
+                fields=("company", "branch", "-entry_date", "-id"),
+                include=("status",),
+                name="je_company_branch_cursor_idx",
+            ),
         ]
         verbose_name = "قيد يومية"
         verbose_name_plural = "قيود اليومية"

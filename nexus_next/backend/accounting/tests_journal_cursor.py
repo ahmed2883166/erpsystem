@@ -1,0 +1,136 @@
+from datetime import date
+from urllib.parse import urlsplit
+
+from django.core.cache import cache
+from django.db import connection
+from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
+from rest_framework.test import APIClient
+
+from accounts.models import User
+from companies.models import Branch, Company, CompanyMembership, Currency, FiscalYear
+from accounting.api import _invalidate_journal_summary
+from accounting.models import JournalEntry
+
+
+class JournalEntryKeysetPaginationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        currency = Currency.objects.create(
+            code="KSP",
+            name_ar="عملة اختبار",
+            name_en="Test Currency",
+            symbol="KSP",
+            decimal_places=2,
+        )
+        cls.company = Company.objects.create(
+            code="KSP-CO",
+            name_ar="شركة اختبار الترقيم",
+            name_en="Cursor Test Company",
+            country="EG",
+            activity="commercial",
+            base_currency=currency,
+        )
+        cls.branch = Branch.objects.create(
+            company=cls.company,
+            code="HQ",
+            name_ar="الرئيسي",
+            name_en="Head Office",
+            is_head_office=True,
+        )
+        cls.fiscal_year = FiscalYear.objects.create(
+            company=cls.company,
+            name="2026",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+        )
+        cls.user = User.objects.create_user(
+            username="journal-keyset-user",
+            password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=cls.user,
+            company=cls.company,
+            role="accountant",
+            all_branches=True,
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+        cache.clear()
+
+    def create_entry(self, number):
+        return JournalEntry.objects.create(
+            company=self.company,
+            branch=self.branch,
+            fiscal_year=self.fiscal_year,
+            entry_number=f"CURSOR-{number:03d}",
+            entry_date=date(2026, 1, 1),
+            description=f"قيد اختبار {number}",
+        )
+
+    @staticmethod
+    def request_url(absolute_url):
+        parsed = urlsplit(absolute_url)
+        return f"{parsed.path}?{parsed.query}" if parsed.query else parsed.path
+
+    def test_journal_list_uses_composite_keyset_without_count_or_duplicates(self):
+        for number in range(101):
+            self.create_entry(number)
+
+        with CaptureQueriesContext(connection) as captured:
+            first = self.client.get(
+                "/api/accounting/journal-entries/",
+                {"company": self.company.pk, "page_size": 100},
+            )
+        self.assertEqual(first.status_code, 200, first.content)
+        self.assertNotIn("count", first.data)
+        self.assertEqual(len(first.data["results"]), 100)
+        self.assertIsNone(first.data["previous"])
+        self.assertIsNotNone(first.data["next"])
+        self.assertFalse(
+            any(
+                "COUNT(" in query["sql"].upper()
+                and "ACCOUNTING_JOURNALENTRY" in query["sql"].upper()
+                for query in captured.captured_queries
+            ),
+            "Journal list must not issue a total-row COUNT query.",
+        )
+
+        first_ids = [row["id"] for row in first.data["results"]]
+        second = self.client.get(self.request_url(first.data["next"]))
+        self.assertEqual(second.status_code, 200, second.content)
+        second_ids = [row["id"] for row in second.data["results"]]
+        self.assertEqual(len(second_ids), 1)
+        self.assertFalse(set(first_ids) & set(second_ids))
+        self.assertIsNone(second.data["next"])
+        self.assertIsNotNone(second.data["previous"])
+
+        previous = self.client.get(self.request_url(second.data["previous"]))
+        self.assertEqual(previous.status_code, 200, previous.content)
+        self.assertEqual([row["id"] for row in previous.data["results"]], first_ids)
+
+    def test_journal_summary_uses_shared_cache_and_invalidates_after_write(self):
+        self.create_entry(1)
+        url = f"/api/accounting/journal-entries/summary/?company={self.company.pk}"
+        first = self.client.get(url)
+        self.assertEqual(first.status_code, 200, first.content)
+        self.assertEqual(first.data["total"], 1)
+
+        with CaptureQueriesContext(connection) as captured:
+            cached = self.client.get(url)
+        self.assertEqual(cached.data, first.data)
+        self.assertFalse(
+            any(
+                "COUNT(" in query["sql"].upper()
+                and "ACCOUNTING_JOURNALENTRY" in query["sql"].upper()
+                for query in captured.captured_queries
+            ),
+            "Repeated journal summary should use the shared cache.",
+        )
+
+        self.create_entry(2)
+        _invalidate_journal_summary(self.company.pk)
+        refreshed = self.client.get(url)
+        self.assertEqual(refreshed.data["total"], 2)

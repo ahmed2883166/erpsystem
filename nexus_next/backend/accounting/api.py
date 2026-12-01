@@ -3,12 +3,17 @@
 """
 
 from contextlib import contextmanager
+import base64
+import hashlib
+import json
 from io import BytesIO
 from calendar import monthrange
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
+from uuid import uuid4
 import os
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import DatabaseError, connection, transaction
 from django.http import HttpResponse
@@ -17,9 +22,9 @@ from django.db.models import Count, Q, Sum, F, ExpressionWrapper, DecimalField
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import decorators, response, status, viewsets
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.views import APIView
-from rest_framework.pagination import PageNumberPagination
+from rest_framework.pagination import BasePagination
 
 from companies.access import accessible_branches, accessible_companies, can_access_branch, can_access_company, ensure_fiscal_period_open, has_company_role, is_platform_owner
 from companies.models import Branch, Company, FiscalYear
@@ -1066,6 +1071,7 @@ class TaxCodeViewSet(AccountingViewSet):
                 if new_end is None or (instance.effective_to and new_end > instance.effective_to):
                     raise ValidationError("يمكن إغلاق فترة الكود أو تقصيرها فقط؛ لا يمكن إعادة فتحها أو تمديدها.")
         super().perform_update(serializer)
+        _invalidate_journal_summary(serializer.instance.company_id)
 
     def perform_destroy(self, instance):
         """تنفيذ الحذف المسموح به مع حماية السجلات المرتبطة والمراحل المالية."""
@@ -1077,11 +1083,96 @@ class TaxCodeViewSet(AccountingViewSet):
         instance.delete()
 
 
-class JournalEntryPagination(PageNumberPagination):
-    """تقسيم سجل القيود إلى صفحات صغيرة لحماية الذاكرة وزمن الاستجابة."""
-    page_size = 50
-    page_size_query_param = "page_size"
+class JournalEntryPagination(BasePagination):
+    """Keyset pagination over (entry_date, id), without COUNT or OFFSET queries."""
+
+    page_size = 100
     max_page_size = 100
+    cursor_query_param = "cursor"
+
+    def paginate_queryset(self, queryset, request, view=None):
+        self.request = request
+        try:
+            requested_size = int(request.query_params.get("page_size", self.page_size))
+        except (TypeError, ValueError):
+            requested_size = self.page_size
+        limit = min(max(requested_size, 1), self.max_page_size)
+        token = request.query_params.get(self.cursor_query_param)
+        self.next_cursor = None
+        self.previous_cursor = None
+
+        if token:
+            cursor_date, cursor_id, direction = self._decode_cursor(token)
+            if direction == "next":
+                queryset = queryset.filter(
+                    Q(entry_date__lt=cursor_date)
+                    | Q(entry_date=cursor_date, pk__lt=cursor_id)
+                ).order_by("-entry_date", "-pk")
+                rows = list(queryset[: limit + 1])
+                has_more = len(rows) > limit
+                self.page = rows[:limit]
+                if self.page:
+                    self.next_cursor = self._encode_cursor(self.page[-1], "next") if has_more else None
+                    self.previous_cursor = self._encode_cursor(self.page[0], "previous")
+            else:
+                queryset = queryset.filter(
+                    Q(entry_date__gt=cursor_date)
+                    | Q(entry_date=cursor_date, pk__gt=cursor_id)
+                ).order_by("entry_date", "pk")
+                rows = list(queryset[: limit + 1])
+                has_more = len(rows) > limit
+                self.page = list(reversed(rows[:limit]))
+                if self.page:
+                    self.next_cursor = self._encode_cursor(self.page[-1], "next")
+                    self.previous_cursor = self._encode_cursor(self.page[0], "previous") if has_more else None
+        else:
+            rows = list(queryset.order_by("-entry_date", "-pk")[: limit + 1])
+            has_more = len(rows) > limit
+            self.page = rows[:limit]
+            if self.page and has_more:
+                self.next_cursor = self._encode_cursor(self.page[-1], "next")
+            self.previous_cursor = None
+        return self.page
+
+    @staticmethod
+    def _encode_cursor(entry, direction):
+        payload = json.dumps(
+            {"date": entry.entry_date.isoformat(), "id": entry.pk, "direction": direction},
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+    @staticmethod
+    def _decode_cursor(token):
+        try:
+            raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+            payload = json.loads(raw.decode("utf-8"))
+            cursor_date = date.fromisoformat(payload["date"])
+            cursor_id = int(payload["id"])
+            direction = payload["direction"]
+            if cursor_id < 1 or direction not in ("next", "previous"):
+                raise ValueError("Invalid cursor values.")
+            return cursor_date, cursor_id, direction
+        except (KeyError, TypeError, ValueError, UnicodeDecodeError) as exc:
+            raise NotFound("مؤشر صفحة القيود غير صالح.") from exc
+
+    def _build_link(self, cursor):
+        if not cursor:
+            return None
+        params = self.request.query_params.copy()
+        params[self.cursor_query_param] = cursor
+        return self.request.build_absolute_uri(f"{self.request.path}?{params.urlencode()}")
+
+    def get_paginated_response(self, data):
+        return response.Response({
+            "next": self._build_link(self.next_cursor),
+            "previous": self._build_link(self.previous_cursor),
+            "results": data,
+        })
+
+
+def _invalidate_journal_summary(company_id):
+    cache.set(f"journal-summary-version:{company_id}", uuid4().hex, timeout=86400)
 
 
 class JournalEntryViewSet(AccountingViewSet):
@@ -1092,7 +1183,8 @@ class JournalEntryViewSet(AccountingViewSet):
     ).prefetch_related("lines__account", "lines__cost_center").all()
     filterset_fields = ("company", "branch", "fiscal_year", "status", "source_type")
     search_fields = ("entry_number", "description")
-    ordering_fields = ("entry_date", "entry_number", "created_at")
+    ordering_fields = ("entry_date", "id")
+    ordering = ("-entry_date", "-id")
 
     def get_queryset(self):
         """تجهيز مجموعة السجلات مع حسم نطاق الصلاحيات إلى قوائم معرفات صغيرة قبل استعلام القيود."""
@@ -1113,13 +1205,27 @@ class JournalEntryViewSet(AccountingViewSet):
 
     @decorators.action(detail=False, methods=("get",), url_path="summary")
     def summary(self, request):
-        """إرجاع إجماليات القيود دون تحميل تفاصيلها أو سطورها إلى الواجهة."""
+        """إرجاع إجماليات القيود مع تخزين مشترك قصير العمر لتخفيف التجميعات المتكررة."""
         queryset = self.filter_queryset(self.get_queryset())
+        company_id = request.query_params.get("company")
+        cache_key = None
+        if company_id and company_id.isdigit():
+            version = cache.get(f"journal-summary-version:{company_id}", "0")
+            fingerprint = hashlib.sha256(
+                request.query_params.urlencode().encode("utf-8")
+            ).hexdigest()
+            cache_key = f"journal-summary:{request.user.pk}:{company_id}:{version}:{fingerprint}"
+            cached = cache.get(cache_key)
+            if cached is not None:
+                return response.Response(cached)
+
         totals = queryset.order_by().aggregate(
             total=Count("id"),
             drafts=Count("id", filter=Q(status=JournalEntry.Status.DRAFT)),
             posted=Count("id", filter=Q(status=JournalEntry.Status.POSTED)),
         )
+        if cache_key:
+            cache.set(cache_key, totals, timeout=5)
         return response.Response(totals)
 
     def perform_create(self, serializer):
@@ -1135,6 +1241,7 @@ class JournalEntryViewSet(AccountingViewSet):
         ):
             raise PermissionDenied("إنشاء القيود الافتتاحية والختامية متاح لمدير الشركة فقط.")
         super().perform_create(serializer)
+        _invalidate_journal_summary(company_id)
 
     def perform_update(self, serializer):
         """حفظ التعديلات مع إعادة التحقق من ثبات الشركة والفرع وصلاحيات الكتابة."""
@@ -1156,7 +1263,9 @@ class JournalEntryViewSet(AccountingViewSet):
         if instance.status != JournalEntry.Status.DRAFT:
             raise ValidationError("لا يمكن حذف قيد مرحّل أو معكوس.")
         _ensure_period_open(instance.fiscal_year, instance.entry_date, instance.branch_id)
+        company_id = instance.company_id
         super().perform_destroy(instance)
+        _invalidate_journal_summary(company_id)
 
     @decorators.action(detail=True, methods=("post",))
     def post(self, request, pk=None):
@@ -1165,6 +1274,7 @@ class JournalEntryViewSet(AccountingViewSet):
         self._require_write_role(entry.company_id)
         try:
             entry = post_journal(entry.pk, actor=request.user)
+            _invalidate_journal_summary(entry.company_id)
         except DjangoValidationError as exc:
             detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
             raise ValidationError(detail) from exc
@@ -1266,6 +1376,7 @@ class JournalEntryViewSet(AccountingViewSet):
         ])
         try:
             reversal = post_journal(reversal.pk, actor=request.user)
+            _invalidate_journal_summary(original.company_id)
         except DjangoValidationError as exc:
             detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
             raise ValidationError(detail) from exc

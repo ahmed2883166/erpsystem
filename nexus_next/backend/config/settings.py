@@ -76,6 +76,30 @@ DATABASES = {"default": {
     },
 }}
 
+# Cache مشترك عبر PostgreSQL حتى تعمل تقارير الملخص بأمان مع أكثر من عملية تطبيق.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "admrail_cache",
+        "TIMEOUT": 300,
+        "OPTIONS": {"MAX_ENTRIES": 10000, "CULL_FREQUENCY": 3},
+    }
+}
+
+# إعداد تنبيه التحقق اليومي من أرصدة الفترات؛ البريد اختياري ويعمل عبر خادم SMTP محلي أو شبكي.
+ROLLUP_ALERT_EMAILS = env.list("ROLLUP_ALERT_EMAILS", default=[])
+EMAIL_HOST = env.str("EMAIL_HOST", default="")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env.str("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env.str("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="admrail@localhost")
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend"
+    if EMAIL_HOST else "django.core.mail.backends.console.EmailBackend"
+)
+
 # Axes يراقب محاولات الدخول الفاشلة ويقفل الحساب وفق الحدود المحددة أدناه.
 AUTHENTICATION_BACKENDS = [
     "axes.backends.AxesStandaloneBackend",

@@ -33,6 +33,12 @@ const ExpenseAnalysisPanel = lazy(() => import("./ExpenseAnalysisPanel"));
 const HrPayrollPanel = lazy(() => import("./HrPayrollPanel"));
 const panelFallback = <section className="work-panel"><div className="table-empty">جارٍ تحميل الشاشة…</div></section>;
 
+const cursorFromPageLink = (link: string | null) => {
+  if (!link) return null;
+  try { return new URL(link, window.location.origin).searchParams.get("cursor"); }
+  catch { return null; }
+};
+
 // استخدام التاريخ المحلي بدل UTC حتى لا يتغير اليوم عند التشغيل في مناطق زمنية مختلفة.
 const localISODate = () => {
   const now = new Date();
@@ -688,6 +694,9 @@ export default function App() {
   const [journals, setJournals] = useState<Journal[]>([]);
   const [journalSummary, setJournalSummary] = useState({ total: 0, drafts: 0, posted: 0 });
   const [journalPage, setJournalPage] = useState(1);
+  const [journalCursor, setJournalCursor] = useState<string | null>(null);
+  const [journalNextCursor, setJournalNextCursor] = useState<string | null>(null);
+  const [journalPreviousCursor, setJournalPreviousCursor] = useState<string | null>(null);
   const [journalCount, setJournalCount] = useState(0);
   const [journalLoading, setJournalLoading] = useState(false);
   const [trialBalance, setTrialBalance] = useState<TrialBalance | null>(null);
@@ -805,6 +814,9 @@ export default function App() {
       return;
     }
     setJournalPage(1);
+    setJournalCursor(null);
+    setJournalNextCursor(null);
+    setJournalPreviousCursor(null);
     setSearch("");
     let cancelled = false;
     setLoading(true);
@@ -819,16 +831,23 @@ export default function App() {
   }, [companyId, membershipRole]);
 
   useEffect(() => {
-    if (!companyId || !membershipRole || isOperationalOnlyRole(membershipRole) || isHrOnlyRole(membershipRole)) { setJournals([]); setJournalCount(0); return; }
+    if (!companyId || !membershipRole || isOperationalOnlyRole(membershipRole) || isHrOnlyRole(membershipRole)) {
+      setJournals([]); setJournalCount(0); setJournalNextCursor(null); setJournalPreviousCursor(null); return;
+    }
     let cancelled = false;
     setJournalLoading(true);
-    api.journals(companyId, journalPage, search).then((page) => {
-      if (!cancelled) { setJournals(page.results); setJournalCount(page.count); }
+    api.journals(companyId, journalCursor, search).then((page) => {
+      if (!cancelled) {
+        setJournals(page.results);
+        setJournalCount(page.results.length);
+        setJournalNextCursor(cursorFromPageLink(page.next));
+        setJournalPreviousCursor(cursorFromPageLink(page.previous));
+      }
     }).catch((reason: Error) => {
       if (!cancelled) setJournalError(reason.message);
     }).finally(() => { if (!cancelled) setJournalLoading(false); });
     return () => { cancelled = true; };
-  }, [companyId, journalPage, search, membershipRole]);
+  }, [companyId, journalCursor, search, membershipRole]);
 
   useEffect(() => {
     if (!companyId) { setBranches([]); setFiscalYears([]); return; }
@@ -884,8 +903,8 @@ const saveDraft = async () => {
     setSaving(true);
     try {
       await api.createJournal({ company: companyId, branch: Number(draft.branch), fiscal_year: Number(draft.fiscal_year), entry_number: draft.entry_number, entry_date: draft.entry_date, description: draft.description, source_type: draft.source_type, lines: journalLines.map((line) => ({ account: Number(line.account), debit: line.debit || "0", credit: line.credit || "0", description: line.description || draft.description, cost_center: line.cost_center ? Number(line.cost_center) : null })) });
-      const [page, summary] = await Promise.all([api.journals(targetCompanyId, 1, search), api.journalSummary(targetCompanyId)]);
-      setJournals(page.results); setJournalCount(page.count); setJournalSummary(summary); setJournalPage(1);
+      const [page, summary] = await Promise.all([api.journals(targetCompanyId, null, search), api.journalSummary(targetCompanyId)]);
+      setJournals(page.results); setJournalCount(page.results.length); setJournalNextCursor(cursorFromPageLink(page.next)); setJournalPreviousCursor(cursorFromPageLink(page.previous)); setJournalSummary(summary); setJournalPage(1);
       setJournalModal(false); setReviewingJournal(false);
       setDraft((old) => ({ ...old, entry_number: "", description: "", source_type: "manual" }));
       setJournalLines([{ account: "", debit: "", credit: "", description: "", cost_center: "" }, { account: "", debit: "", credit: "", description: "", cost_center: "" }]);
@@ -896,7 +915,7 @@ const saveDraft = async () => {
 const postDraft = async (entry: Journal) => {
     if (!window.confirm("تأكيد ترحيل القيد " + entry.entry_number + "؟ لن يمكن تعديله بعد الترحيل.")) return;
     setJournalError(""); setPostingId(entry.id);
-    try { await api.postJournal(entry.id); setSelectedJournal(null); if (companyId) { const page = await api.journals(companyId, journalPage, search); setJournals(page.results); setJournalCount(page.count); setJournalSummary(await api.journalSummary(companyId)); } }
+    try { await api.postJournal(entry.id); setSelectedJournal(null); if (companyId) { const page = await api.journals(companyId, journalCursor, search); setJournals(page.results); setJournalCount(page.results.length); setJournalNextCursor(cursorFromPageLink(page.next)); setJournalPreviousCursor(cursorFromPageLink(page.previous)); setJournalSummary(await api.journalSummary(companyId)); } }
     catch (reason) { setJournalError(reason instanceof Error ? reason.message : "تعذر ترحيل القيد."); }
     finally { setPostingId(null); }
   };
@@ -906,7 +925,7 @@ const postDraft = async (entry: Journal) => {
     setJournalError(""); setReversingId(entry.id);
     try {
       await api.reverseJournal(entry.id);
-      if (companyId) { const page = await api.journals(companyId, journalPage, search); setJournals(page.results); setJournalCount(page.count); setJournalSummary(await api.journalSummary(companyId)); }
+      if (companyId) { const page = await api.journals(companyId, journalCursor, search); setJournals(page.results); setJournalCount(page.results.length); setJournalNextCursor(cursorFromPageLink(page.next)); setJournalPreviousCursor(cursorFromPageLink(page.previous)); setJournalSummary(await api.journalSummary(companyId)); }
       if (selectedJournal?.id === entry.id) setSelectedJournal(null);
     } catch (reason) {
       setJournalError(reason instanceof Error ? reason.message : "تعذر عكس القيد.");
@@ -976,7 +995,7 @@ const postDraft = async (entry: Journal) => {
         <nav className="navigation">
           {["الرئيسية", "المحاسبة", "المبيعات", "المشتريات", "المخزون", "المالية", "الموارد البشرية", "التقارير", "الإدارة"].filter((group) => visibleNavigation.some((item) => item.group === group)).map((group) => <div className="nav-group" key={group}><p>{group}</p>
             {visibleNavigation.filter((item) => item.group === group).map((item) => <button key={item.id} className={`nav-item ${active === item.id ? "nav-active" : ""}`} title={item.label} aria-label={item.label}
-              onClick={() => { setActive(item.id); setSearch(""); setSidebarOpen(false); }}><span className="nav-icon"><AdmIcon name={item.icon as AdmIconName} size={18} /></span><span>{item.label}</span>{active === item.id && <i />}</button>)}
+              onClick={() => { setActive(item.id); setSearch(""); setJournalPage(1); setJournalCursor(null); setSidebarOpen(false); }}><span className="nav-icon"><AdmIcon name={item.icon as AdmIconName} size={18} /></span><span>{item.label}</span>{active === item.id && <i />}</button>)}
           </div>)}
         </nav>
         <div className="sidebar-bottom"><a className="admin-link" href="/admin/" target="_blank" rel="noreferrer">فتح لوحة إدارة النظام ↗</a>
@@ -1039,11 +1058,11 @@ const postDraft = async (entry: Journal) => {
           {active === "accounts" && <Suspense fallback={panelFallback}><AccountsPanel companyId={companyId} companyName={selectedCompany?.name_ar || "الشركة"} activity={selectedCompany?.activity} activityAssignments={selectedCompany?.activity_assignments} accounts={accounts} onRefresh={async () => { if (!companyId) return; const rows = await api.accounts(companyId); setAccounts(rows); }} /></Suspense>}
 
           {active === "journals" && <section className="work-panel journal-register-panel"><div className="work-panel-head"><div><h2>قيود اليومية</h2><p>سجل القيود وحالات الترحيل للشركة المحددة</p></div><button className="primary-button" onClick={() => { setReviewingJournal(false); setDraft(old => ({ ...old, source_type: "manual" })); setJournalLines([{ account: "", debit: "", credit: "", description: "", cost_center: "" }, { account: "", debit: "", credit: "", description: "", cost_center: "" }]); setJournalModal(true); setJournalError(""); }}>＋ قيد جديد</button></div>
-            {journalError && <div className="error-banner">{journalError}</div>}<div className="table-toolbar"><input id="global-search" value={search} onChange={(event) => { setSearch(event.target.value); setJournalPage(1); }} placeholder="ابحث برقم القيد أو البيان…" /><span className="module-count">{journalLoading ? "جارٍ التحميل…" : `${journalCount.toLocaleString("ar-EG")} نتيجة`}</span></div>
+            {journalError && <div className="error-banner">{journalError}</div>}<div className="table-toolbar"><input id="global-search" value={search} onChange={(event) => { setSearch(event.target.value); setJournalPage(1); setJournalCursor(null); }} placeholder="ابحث برقم القيد أو البيان…" /><span className="module-count">{journalLoading ? "جارٍ التحميل…" : `${journalCount.toLocaleString("ar-EG")} قيد في الصفحة`}</span></div>
             <div className="data-table-wrap"><table><thead><tr><th>رقم القيد</th><th>التاريخ</th><th>البيان</th><th>الفرع</th><th>أنشأ القيد</th><th>رحّل القيد</th><th>وقت الترحيل</th><th>المصدر</th><th>الحالة</th><th>إجراء</th></tr></thead>
               <tbody>{filteredJournals.map((entry) => <tr key={entry.id}><td className="code-cell">{entry.entry_number}</td><td>{entry.entry_date}</td><td>{entry.description}</td><td>{entry.branch_code}</td><td>{entry.created_by_name || "غير مسجل في السجل القديم"}</td><td>{entry.posted_by_name || (entry.status === "draft" ? "لم يُرحّل بعد" : "غير مسجل في السجل القديم")}</td><td>{entry.posted_at ? new Date(entry.posted_at).toLocaleString("ar-EG") : "—"}</td><td>{sourceNames[entry.source_type] || entry.source_type}</td><td><span className={`status-pill ${entry.status}`}>{statusNames[entry.status] || entry.status}</span></td><td><DocumentAuditHistoryButton companyId={companyId} documentId={entry.id} documentType="accounting.journalentry" /> {entry.status === "draft" ? <button className="subtle-button" onClick={() => { setJournalError(""); setSelectedJournal(entry); }}>مراجعة</button> : entry.status === "posted" && entry.source_type === "manual" && !entry.reversal_of ? <button className="subtle-button" disabled={reversingId === entry.id} onClick={() => void reverseJournal(entry)}>{reversingId === entry.id ? "جارٍ العكس…" : "عكس القيد"}</button> : entry.status === "posted" ? <span className="table-secondary-text">التصحيح من الوحدة المصدر</span> : "—"}</td></tr>)}</tbody></table>
               {!journalLoading && !filteredJournals.length && <div className="table-empty">لا توجد قيود مطابقة للبحث.</div>}</div>
-            <div className="table-toolbar journal-pagination"><span className="module-count">صفحة {journalPage.toLocaleString("ar-EG")} من {Math.max(1, Math.ceil(journalCount / 100)).toLocaleString("ar-EG")}</span><div className="toolbar-actions"><button className="subtle-button" disabled={journalPage <= 1 || journalLoading} onClick={() => setJournalPage((page) => Math.max(1, page - 1))}>السابق</button><button className="subtle-button" disabled={journalPage >= Math.ceil(journalCount / 100) || journalLoading} onClick={() => setJournalPage((page) => page + 1)}>التالي</button></div></div></section>}
+            <div className="table-toolbar journal-pagination"><span className="module-count">صفحة {journalPage.toLocaleString("ar-EG")} — {journalCount.toLocaleString("ar-EG")} قيد</span><div className="toolbar-actions"><button className="subtle-button" disabled={!journalPreviousCursor || journalLoading} onClick={() => { setJournalCursor(journalPreviousCursor); setJournalPage((page) => Math.max(1, page - 1)); }}>السابق</button><button className="subtle-button" disabled={!journalNextCursor || journalLoading} onClick={() => { setJournalCursor(journalNextCursor); setJournalPage((page) => page + 1); }}>التالي</button></div></div></section>}
 
           {active === "reports" && <section className="work-panel"><div className="work-panel-head"><div><h2>ميزان المراجعة</h2><p>أرصدة الحسابات من القيود المرحلة فقط — للشركة المحددة</p></div><span className="coming-soon">{trialBalance?.accounts.length ?? 0} حساب</span></div>
             <div className="asset-report-filters">

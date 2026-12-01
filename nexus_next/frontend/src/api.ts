@@ -106,6 +106,7 @@ export const authApi = {
 };
 
 export type ApiPage<T> = { count: number; next: string | null; previous: string | null; results: T[] };
+export type ApiCursorPage<T> = { next: string | null; previous: string | null; results: T[] };
 export type JournalSummary = { total: number; drafts: number; posted: number };
 export type Journal = {
   id: number; company: number; branch: number; branch_code: string; fiscal_year: number;
@@ -842,11 +843,12 @@ export const api = {
     }
     return body as AccountImportPreview | AccountImportResult;
   },
-  // جلب قيود اليومية للشركة مرتبة حسب التاريخ.
-  journals: (companyId: number, page = 1, search = "") => {
-    const q = new URLSearchParams({ company: String(companyId), ordering: "-entry_date", page: String(page), page_size: "100" });
+  // جلب قيود اليومية بمؤشر مركب للتاريخ والمعرف دون طلب العدد الكلي.
+  journals: (companyId: number, cursor: string | null = null, search = "") => {
+    const q = new URLSearchParams({ company: String(companyId), page_size: "100" });
+    if (cursor) q.set("cursor", cursor);
     if (search.trim()) q.set("search", search.trim());
-    return request<ApiPage<Journal>>(`/api/accounting/journal-entries/?${q.toString()}`);
+    return request<ApiCursorPage<Journal>>(`/api/accounting/journal-entries/?${q.toString()}`);
   },
   journalSummary: (companyId: number) => request<JournalSummary>(`/api/accounting/journal-entries/summary/?company=${companyId}`),
   // جلب تفاصيل قيد يومية محدد بما فيها سطوره.
