@@ -112,10 +112,16 @@ class RecruitmentRequestSerializer(serializers.ModelSerializer):
 
 class RecruitmentCandidateSerializer(serializers.ModelSerializer):
     request_status = serializers.CharField(source="request.status", read_only=True)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance is not None:
+            self.fields["request"].read_only = True
+
     class Meta:
         model = RecruitmentCandidate
         fields = "__all__"
-        read_only_fields = ("request", "stage", "employee", "created_at", "updated_at")
+        read_only_fields = ("stage", "employee", "created_at", "updated_at")
 
     def validate_request(self, value):
         if value.status != RecruitmentRequest.Status.APPROVED:
@@ -124,10 +130,15 @@ class RecruitmentCandidateSerializer(serializers.ModelSerializer):
 
 
 class RecruitmentInterviewSerializer(serializers.ModelSerializer):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance is not None:
+            self.fields["candidate"].read_only = True
+
     class Meta:
         model = RecruitmentInterview
         fields = "__all__"
-        read_only_fields = ("candidate", "interviewer", "created_at")
+        read_only_fields = ("interviewer", "created_at")
 
     def validate_candidate(self, value):
         if value.request.status != RecruitmentRequest.Status.APPROVED:
@@ -136,10 +147,15 @@ class RecruitmentInterviewSerializer(serializers.ModelSerializer):
 
 
 class RecruitmentOfferSerializer(serializers.ModelSerializer):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance is not None:
+            self.fields["candidate"].read_only = True
+
     class Meta:
         model = RecruitmentOffer
         fields = "__all__"
-        read_only_fields = ("candidate", "status", "accepted_at", "created_at")
+        read_only_fields = ("status", "accepted_at", "created_at")
 
     def validate(self, attrs):
         candidate = attrs.get("candidate", getattr(self.instance, "candidate", None))
