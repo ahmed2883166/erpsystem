@@ -968,11 +968,17 @@ class EmployeeFamilyMemberSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         request = self.context.get("request")
         user = getattr(request, "user", None)
+        role = None
+        if user and user.is_authenticated:
+            role = CompanyMembership.objects.filter(
+                user=user, company_id=instance.employee.company_id, is_active=True,
+            ).values_list("role", flat=True).first()
         allowed = bool(
             user and user.is_authenticated and (
                 instance.employee.user_id == user.pk
                 or (instance.employee.manager_id and instance.employee.manager.user_id == user.pk)
                 or user.has_perm("hr.view_sensitive_employee_data")
+                or role in ("admin", "accountant", "hr_manager", "hr_officer", "hr_auditor")
             )
         )
         if not allowed and data.get("national_id"):
@@ -1034,6 +1040,42 @@ class EmployeeDisciplinaryActionSerializer(serializers.ModelSerializer):
 
 
 class EmployeeContractSerializer(serializers.ModelSerializer):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        company_id = getattr(getattr(self.instance, "employee", None), "company_id", None)
+        if company_id is None and request:
+            company_id = request.query_params.get("company")
+        if company_id is None and hasattr(self, "initial_data"):
+            employee_id = self.initial_data.get("employee")
+            if employee_id:
+                company_id = Employee.objects.filter(pk=employee_id).values_list("company_id", flat=True).first()
+        role = None
+        if user and user.is_authenticated and company_id:
+            role = CompanyMembership.objects.filter(
+                user=user, company_id=company_id, is_active=True,
+            ).values_list("role", flat=True).first()
+        self._can_view_contract_salary = bool(
+            user and user.is_authenticated and (
+                role in ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
+                or (getattr(getattr(self.instance, "employee", None), "user_id", None) == user.pk)
+            )
+        )
+        if not self._can_view_contract_salary and "basic_salary_snapshot" in self.fields:
+            self.fields["basic_salary_snapshot"].read_only = True
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        can_view_salary = self._can_view_contract_salary or bool(
+            user and user.is_authenticated and instance.employee.user_id == user.pk
+        )
+        if not can_view_salary:
+            data.pop("basic_salary_snapshot", None)
+        return data
+
     class Meta:
         model = EmployeeContract
         fields = "__all__"
