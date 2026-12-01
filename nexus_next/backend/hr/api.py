@@ -902,6 +902,8 @@ class EmployeeDisciplinaryActionViewSet(EmployeeScopedViewSet):
             raise ValidationError({"treasury_account": "حساب الخزينة غير موجود أو غير نشط ضمن الشركة."})
         if treasury_account.currency_code != employee.company.base_currency.code:
             raise ValidationError({"treasury_account": "حساب الخزينة يجب أن يكون بالعملة الأساسية للشركة."})
+        if treasury_account.account.nature != "asset":
+            raise ValidationError({"treasury_account": "حساب الخزينة يجب أن يكون مرتبطًا بحساب أصول."})
         if treasury_account.branch_id and treasury_account.branch_id != employee.branch_id:
             raise ValidationError({"treasury_account": "حساب الخزينة لا يتبع فرع الموظف."})
         from accounting.models import ChartOfAccount
