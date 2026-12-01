@@ -36,6 +36,10 @@ class Department(CompanyScopedModel):
         super().clean()
         if self.branch_id and self.branch.company_id != self.company_id:
             raise ValidationError({"branch": "الفرع يجب أن يتبع نفس الشركة."})
+        if self.parent_id and self.parent.company_id != self.company_id:
+            raise ValidationError({"parent": "الإدارة الأعلى يجب أن تتبع نفس الشركة."})
+        if self.parent_id == self.pk and self.pk:
+            raise ValidationError({"parent": "لا يمكن أن تكون الإدارة هي الإدارة الأعلى لنفسها."})
 
 
 class JobGrade(CompanyScopedModel):
