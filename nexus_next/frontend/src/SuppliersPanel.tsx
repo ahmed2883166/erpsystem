@@ -16,6 +16,7 @@ export default function SuppliersPanel({ companyId }: Props) {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -42,7 +43,10 @@ const refresh = async () => {
   const filtered = useMemo(() => rows.filter((supplier) =>
     [supplier.code, supplier.name_ar, supplier.name_en, supplier.tax_number, supplier.phone, supplier.mobile]
       .join(" ").toLocaleLowerCase("ar").includes(search.toLocaleLowerCase("ar"))
-  ), [rows, search]);
+      && (statusFilter === "all" || (statusFilter === "active" ? supplier.is_active : !supplier.is_active))
+  ), [rows, search, statusFilter]);
+  const activeCount = rows.filter((supplier) => supplier.is_active).length;
+  const inactiveCount = rows.length - activeCount;
 
   // التحقق من نموذج المورد ثم إنشاء السجل أو تحديثه عبر API.
 const submit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -109,20 +113,43 @@ const submit = async (event: React.FormEvent<HTMLFormElement>) => {
         <label className="customer-form-wide">العنوان<textarea rows={2} value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} /></label>
         <div className="customer-form-actions customer-form-wide"><button className="subtle-button" type="button" disabled={saving} onClick={() => { setShowForm(false); resetForm(); }}>إلغاء</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "جارٍ الحفظ…" : editingId ? "حفظ التعديلات" : "حفظ المورد"}</button></div>
       </form>}
-      {companyId && <div className="customer-toolbar">
-        <div className="customer-count">عدد الموردين <strong>{filtered.length.toLocaleString("ar-EG")}</strong></div>
-        <input aria-label="بحث في الموردين" placeholder="ابحث بالكود أو الاسم أو الرقم الضريبي…" value={search} onChange={(event) => setSearch(event.target.value)} />
-        <button className="subtle-button" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "تحديث…" : "تحديث القائمة"}</button>
-      </div>}
-      {companyId && <div className="data-table-wrap"><table>
-        <thead><tr><th>الكود</th><th>اسم المورد</th><th>النوع</th><th>الهاتف</th><th>الرقم الضريبي</th><th>حد الائتمان</th><th>السداد</th><th>الحالة</th><th>إجراءات</th></tr></thead>
-        <tbody>{filtered.map((supplier) => <tr key={supplier.id}>
-          <td className="code-cell">{supplier.code}</td><td>{supplier.name_ar}</td><td>{supplier.supplier_type === "company" ? "شركة" : "فرد"}</td>
-          <td>{supplier.mobile || supplier.phone || "—"}</td><td>{supplier.tax_number || "—"}</td><td>{money(supplier.credit_limit)}</td><td>{supplier.payment_terms_days} يوم</td>
-          <td><span className={supplier.is_active ? "customer-status-active" : "customer-status-inactive"}>{supplier.is_active ? "نشط" : "موقوف"}</span></td>
-          <td><div className="table-actions"><button className="subtle-button" type="button" disabled={saving} onClick={() => editSupplier(supplier)}>تعديل</button><button className="subtle-button" type="button" disabled={saving} onClick={() => void toggleSupplierActive(supplier)}>{supplier.is_active ? "إيقاف" : "تنشيط"}</button></div></td>
-        </tr>)}</tbody>
-      </table>{!loading && filtered.length === 0 && <div className="table-empty">لا توجد سجلات مطابقة. أضف أول مورد للشركة.</div>}</div>}
+      {companyId && <>
+        <div className="party-metrics">
+          <div className="party-metric"><span>إجمالي الموردين</span><strong>{rows.length.toLocaleString("ar-EG")}</strong><small>كل السجلات</small></div>
+          <div className="party-metric is-active"><span>موردون نشطون</span><strong>{activeCount.toLocaleString("ar-EG")}</strong><small>متاحون للتعامل</small></div>
+          <div className="party-metric is-muted"><span>موردون موقوفون</span><strong>{inactiveCount.toLocaleString("ar-EG")}</strong><small>مع الاحتفاظ بالتاريخ</small></div>
+        </div>
+        <div className="customer-toolbar party-toolbar">
+          <div className="customer-count">عرض <strong>{filtered.length.toLocaleString("ar-EG")}</strong> من {rows.length.toLocaleString("ar-EG")}</div>
+          <input aria-label="بحث في الموردين" placeholder="ابحث بالاسم أو الكود أو الهاتف أو الرقم الضريبي…" value={search} onChange={(event) => setSearch(event.target.value)} />
+          <select aria-label="تصفية حالة الموردين" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | "active" | "inactive")}>
+            <option value="all">كل الحالات</option><option value="active">النشطون</option><option value="inactive">الموقوفون</option>
+          </select>
+          <button className="subtle-button" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "تحديث…" : "تحديث"}</button>
+        </div>
+        {loading && <div className="party-loading">جارٍ تحميل سجل الموردين…</div>}
+        <div className="party-card-grid">
+          {filtered.map((supplier) => <article className="party-record-card" key={supplier.id}>
+            <div className="party-card-top">
+              <div className="party-avatar supplier-avatar">{supplier.name_ar.trim().charAt(0) || "م"}</div>
+              <div className="party-identity"><strong>{supplier.name_ar}</strong><span>{supplier.code} <i>•</i> {supplier.supplier_type === "company" ? "شركة" : "فرد"}</span></div>
+              <span className={supplier.is_active ? "customer-status-active" : "customer-status-inactive"}>{supplier.is_active ? "نشط" : "موقوف"}</span>
+            </div>
+            <div className="party-card-details">
+              <div><span>الهاتف</span><strong dir="ltr">{supplier.mobile || supplier.phone || "—"}</strong></div>
+              <div><span>الرقم الضريبي</span><strong>{supplier.tax_number || "—"}</strong></div>
+              <div><span>حد الائتمان</span><strong>{money(supplier.credit_limit)}</strong></div>
+              <div><span>مدة السداد</span><strong>{supplier.payment_terms_days} يوم</strong></div>
+            </div>
+            <div className="party-card-actions">
+              <span className="party-action-spacer"></span>
+              <button className="subtle-button" type="button" disabled={saving} onClick={() => editSupplier(supplier)}>تعديل</button>
+              <button className="subtle-button" type="button" disabled={saving} onClick={() => void toggleSupplierActive(supplier)}>{supplier.is_active ? "إيقاف" : "تنشيط"}</button>
+            </div>
+          </article>)}
+          {!loading && filtered.length === 0 && <div className="party-empty"><strong>لا توجد نتائج</strong><span>غيّر كلمات البحث أو فلتر الحالة، أو أضف مورداً جديداً.</span></div>}
+        </div>
+      </>}
     </section>
   );
 }
