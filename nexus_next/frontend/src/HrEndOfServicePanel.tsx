@@ -71,6 +71,23 @@ export default function HrEndOfServicePanel({
     if (saved) setRuleDraft(old => ({...old,name:"قاعدة نهاية الخدمة",effective_to:""}));
   }
 
+  async function paySettlement(id: number) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await hrApi.payEndOfServiceSettlement(id, {
+        treasury_account: Number(treasuryAccount), expense_account: Number(expenseAccount),
+      });
+      await load();
+      setNotice(result.approval_pending
+        ? (result.detail || "تم إعداد سند الصرف وينتظر الاعتماد المالي.")
+        : "تم صرف التسوية وترحيل سند الخزينة بنجاح.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر تنفيذ صرف التسوية.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submitSettlement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft.employee || !draft.rule_set) return;
@@ -119,7 +136,7 @@ export default function HrEndOfServicePanel({
       {settlements.map(s=><tr key={s.id}><td>{s.employee_name}</td><td>{s.service_months} شهر</td><td>{s.eligible_months}</td><td>{formatMoney(s.basic_salary_snapshot)}</td><td>{formatMoney(s.base_entitlement)}</td><td>{s.leave_balance_days_snapshot}</td><td>{formatMoney(s.leave_cash_snapshot)}</td><td>{formatMoney(s.outstanding_loans_snapshot)}</td><td>{formatMoney(s.additional_entitlements)}</td><td>{formatMoney(s.deductions)}</td><td><strong>{formatMoney(s.net_amount)} {s.currency_code}</strong></td><td>{statusLabels[s.status]}</td><td><div className="form-actions">
         {s.status==="draft"&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"submit"),"تم إرسال التسوية للاعتماد.")}>إرسال للاعتماد</button>}
         {s.status==="pending"&&<><button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"approve"),"تم اعتماد التسوية.")}>اعتماد</button><button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"reject"),"تم رفض التسوية.")}>رفض</button></>}
-        {s.status==="approved"&&<button type="button" className="primary-button" disabled={busy || !treasuryAccount || !expenseAccount} onClick={()=>void run(()=>hrApi.payEndOfServiceSettlement(s.id,{treasury_account:Number(treasuryAccount),expense_account:Number(expenseAccount)}),"تم صرف التسوية وترحيل سند الخزينة.")}>صرف</button>}
+        {s.status==="approved"&&<button type="button" className="primary-button" disabled={busy || !treasuryAccount || !expenseAccount} onClick={()=>void paySettlement(s.id)}>صرف</button>}
         {s.status==="paid"&&"تم الصرف"}
       </div></td></tr>)}
     </tbody></table>{!settlements.length&&<div className="table-empty">لا توجد تسويات حتى الآن.</div>}</div>
