@@ -331,7 +331,10 @@ class SupplierPayment(models.Model):
     journal_entry = models.OneToOneField("accounting.JournalEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="supplier_payment")
     created_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="created_supplier_payments")
     created_at = models.DateTimeField(auto_now_add=True)
+    posted_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="posted_supplier_payments")
     posted_at = models.DateTimeField(null=True, blank=True)
+    reversed_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="reversed_supplier_payments")
+    reversed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ("-payment_date", "-id")
