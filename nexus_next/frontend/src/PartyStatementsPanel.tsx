@@ -161,13 +161,27 @@ export default function PartyStatementsPanel({ companyId, currency }: Props) {
         <article className="metric-card"><div className="metric-top">رصيد آخر المدة</div><strong className="metric-value">{money(statement.closing_balance, currency)}</strong></article>
       </div>
       {controlRow && <section className="activity-panel subledger-control-panel">
-        <div className="activity-title"><div><h3>مطابقة إجمالي الأستاذ المساعد مع الحساب الرقابي</h3><p>مطابقة إجمالي أرصدة جميع {partyType === "customer" ? "العملاء" : "الموردين"} في النطاق المحدد، وليست مطابقة قيد لكل طرف على حدة.</p></div><span className={controlRow.status === "matched" ? "status-pill posted" : "status-pill draft"}>{controlRow.status === "matched" ? "متطابق" : controlRow.status === "difference" ? "يوجد فرق" : "يحتاج مراجعة"}</span></div>
+        <div className="activity-title"><div><h3>مطابقة إجمالي الأستاذ المساعد مع الحساب الرقابي</h3><p>مطابقة إجمالي الحساب الرقابي، مع تفصيل رصيد الأستاذ العام والفرق لكل عميل أو مورد حسب القيود المرتبطة بمستنداته المرحلة.</p></div><span className={controlRow.status === "matched" ? "status-pill posted" : "status-pill draft"}>{controlRow.status === "matched" ? "متطابق" : controlRow.status === "difference" ? "يوجد فرق" : "يحتاج مراجعة"}</span></div>
         <div className="metrics-grid report-metrics">
           <article className="metric-card"><div className="metric-top">إجمالي الأستاذ المساعد</div><strong className="metric-value">{money(controlRow.subledger_balance || "0", currency)}</strong></article>
           <article className="metric-card"><div className="metric-top">رصيد الحساب الرقابي بالأستاذ العام</div><strong className="metric-value">{money(controlRow.gl_balance || "0", currency)}</strong></article>
           <article className="metric-card"><div className="metric-top">فرق المطابقة</div><strong className="metric-value">{money(controlRow.difference || "0", currency)}</strong></article>
         </div>
         <p className="asset-report-note">{controlRow.detail}</p>
+        {!!controlRow.party_balances?.length && <div className="data-table-wrap">
+          <table>
+            <thead><tr><th>كود الطرف</th><th>اسم الطرف</th><th>رصيد الأستاذ المساعد</th><th>رصيد الأستاذ العام المرتبط</th><th>الفرق</th><th>القيود المرتبطة</th><th>الحالة</th></tr></thead>
+            <tbody>{controlRow.party_balances.map((party) => <tr key={party.party_id}>
+              <td className="code-cell">{party.code}</td><td>{party.name}</td>
+              <td>{money(party.balance, currency)}</td>
+              <td>{money(party.gl_balance || "0", currency)}</td>
+              <td>{money(party.difference || "0", currency)}</td>
+              <td>{party.source_journal_count ?? 0}</td>
+              <td><span className={party.status === "matched" ? "status-pill posted" : "status-pill draft"}>{party.status === "matched" ? "متطابق" : "يوجد فرق"}</span></td>
+            </tr>)}</tbody>
+          </table>
+          {(controlRow.party_count || 0) > (controlRow.party_balances?.length || 0) && <p className="asset-report-note">يتم عرض أعلى 100 طرف حسب قيمة الرصيد من إجمالي {controlRow.party_count} طرف.</p>}
+        </div>}
       </section>}
 
       <div className="work-panel-head"><div><h3>حركة الحساب</h3><p>{statement.date_from || dateFrom} إلى {statement.date_to || dateTo}</p></div></div>
