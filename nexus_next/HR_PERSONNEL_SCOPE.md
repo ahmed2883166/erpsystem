@@ -17,6 +17,16 @@ The HR module uses one central employee record as the source of truth. Every HR 
 8. **Insurance and benefits** — insurance eligibility, insurance number and wage, enrollment/change/withdrawal history, employer/employee shares, and company benefits.
 9. **End of service** — resignation, retirement, termination, last working day, settlement, leave balance, outstanding loans, custody clearance, final payroll, and stopping future entitlements according to the approved reason/date.
 
+## Implementation tracking (2026-12-01)
+
+The following is a delivery-status note, not a claim that the entire HR scope is complete:
+
+- **Implemented foundations:** central employee record and profile history, family members, contracts, employment events, organization structure, approved recruitment-to-hire workflow, attendance records, leave requests and annual leave balances, employee loans/installments, payroll components/rule sets/cycles, discipline and investigation records.
+- **Business trips:** request, destination/purpose/dates, currency and exchange-rate capture, per-diem and expected-cost estimates, advance amount, independent approval, and post-trip actual-cost settlement are now implemented in the HR workflow. The workflow currently records the advance and settlement figures; it does **not** yet disburse cash or create accounting entries automatically.
+- **Disciplinary deductions:** approved deductions are included in the payroll calculation for the effective payroll period, with a regression test. Pending/rejected actions are excluded.
+- **Still required before HR can be called complete:** connect business-trip advances and settlements to treasury and financial approvals; insurance enrollment/history and benefits screens; end-of-service settlement with leave/loan/custody clearance; and full HR reporting and final regression.
+- **Verification rule:** a feature is not considered verified until its backend tests, migration check, frontend typecheck/build, access-scope tests, and relevant PostgreSQL CI checks pass on the latest admrail-v2 commit.
+
 ## Cross-cutting rules
 
 - Every employee-related record is company-scoped and checked against the employee's company and accessible branch.
