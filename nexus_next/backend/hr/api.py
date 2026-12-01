@@ -384,7 +384,7 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
 
     def perform_update(self, serializer):
         candidate = serializer.instance.candidate
-        self.check_recruitment_write(candidate.request.company_id, admin_only=True)
+        self.check_recruitment_write(candidate.request.company_id, candidate.request.branch_id, admin_only=True)
         if serializer.instance.status != RecruitmentOffer.Status.DRAFT:
             raise ValidationError("لا يمكن تعديل عرض تم إرساله أو الرد عليه.")
         serializer.save()
@@ -415,7 +415,7 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
     @decorators.action(detail=True, methods=("post",))
     def decline(self, request, pk=None):
         offer = self.get_object()
-        self.check_recruitment_write(offer.candidate.request.company_id, admin_only=True)
+        self.check_recruitment_write(offer.candidate.request.company_id, offer.candidate.request.branch_id, admin_only=True)
         if offer.status != RecruitmentOffer.Status.SENT:
             raise ValidationError("لا يمكن رفض إلا عرض تم إرساله.")
         offer.status = RecruitmentOffer.Status.DECLINED
