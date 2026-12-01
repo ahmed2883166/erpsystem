@@ -17,7 +17,10 @@ _HR_AUDIT_SNAPSHOT_FIELDS = {
     "status", "kind", "work_date", "start_date", "end_date", "days",
     "worked_hours", "overtime_hours", "late_minutes", "friday_worked",
     "period_start", "period_end", "payment_date", "approved_by_id",
-    "entered_by_id", "created_by_id", "approved_at", "reviewed_by_id",
+    "entered_by_id", "created_by_id", "updated_by_id", "reviewed_by_id",
+    "calculated_by_id", "posted_by_id", "payment_prepared_by_id", "paid_by_id",
+    "approved_at", "reviewed_at", "calculated_at", "posted_at",
+    "payment_prepared_at", "paid_at", "accepted_by_id", "interviewer_id",
 }
 _AUDIT_SNAPSHOT_FIELDS = {
     "status", "approval_status", "code", "order_number", "invoice_number", "receipt_number",
@@ -95,6 +98,8 @@ _ACTION_ENDPOINTS = {
     "confirm", "cancel", "reconcile", "reopen", "submit", "review", "award",
     "send", "accept", "decline", "advance", "hire", "settle", "complete",
     "pay", "mark-paid", "close", "open", "receive", "deliver", "dispatch",
+    "send_to_review", "prepare_payment", "complete_payment",
+    "cancel_payment_preparation", "my-payslips",
 }
 
 _AUDIT_LINE_FIELDS = {
