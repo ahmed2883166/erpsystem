@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { hrApi, type HrEmployee, type HrInsuranceEvent, type HrEmployeeBenefit } from "./api";
 import AdmIcon from "./AdmIcon";
+import DocumentAuditHistoryButton from "./DocumentAuditHistoryButton";
 
 const actionLabels: Record<HrInsuranceEvent["action"], string> = {
   enrolled: "اشتراك جديد", wage_changed: "تعديل الأجر التأميني",
@@ -96,7 +97,7 @@ export default function HrInsuranceBenefitsPanel({ companyId, employees }: { com
       <div className="form-actions form-wide"><button className="primary-button" disabled={busy || !eventDraft.employee}><AdmIcon name="save" size={16} /> تسجيل الحركة التأمينية</button></div>
     </form>
     <div className="data-table-wrap"><table><thead><tr><th>التاريخ</th><th>الموظف</th><th>الحركة</th><th>الأجر التأميني</th><th>المرجع</th><th>ملاحظات</th></tr></thead><tbody>
-      {events.map(row=><tr key={row.id}><td>{row.effective_date}</td><td>{row.employee_name || employeeMap.get(row.employee)?.full_name_ar || "—"}</td><td>{actionLabels[row.action]}</td><td>{row.insurance_wage_snapshot}</td><td>{row.reference || "—"}</td><td>{row.notes || "—"}</td></tr>)}
+      {events.map(row=><tr key={row.id}><td>{row.effective_date}</td><td>{row.employee_name || employeeMap.get(row.employee)?.full_name_ar || "—"}</td><td>{actionLabels[row.action]}</td><td>{row.insurance_wage_snapshot}</td><td>{row.reference || "—"}</td><td><DocumentAuditHistoryButton companyId={companyId} documentId={row.id} documentType="hr.employeeinsuranceevent" /> {row.notes || "—"}</td></tr>)}
     </tbody></table>{!events.length&&<div className="table-empty">لا توجد حركات تأمينية مسجلة.</div>}</div>
     <h3 style={{marginTop:24}}>مزايا الموظفين</h3>
     <form className="journal-form" onSubmit={submitBenefit}>
@@ -113,7 +114,7 @@ export default function HrInsuranceBenefitsPanel({ companyId, employees }: { com
       <div className="form-actions form-wide"><button className="primary-button" disabled={busy || !benefitDraft.employee}><AdmIcon name="add" size={16} /> إضافة ميزة</button></div>
     </form>
     <div className="data-table-wrap"><table><thead><tr><th>الموظف</th><th>الميزة</th><th>مقدم الخدمة</th><th>الوثيقة</th><th>السريان</th><th>تكلفة الشركة</th><th>حصة الموظف</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
-      {benefits.map(row=><tr key={row.id}><td>{row.employee_name || employeeMap.get(row.employee)?.full_name_ar || "—"}</td><td>{benefitLabels[row.benefit_type]} — {row.name}</td><td>{row.provider || "—"}</td><td>{row.policy_reference || "—"}</td><td>{row.effective_from} — {row.effective_to || "مستمرة"}</td><td>{row.monthly_company_cost} {row.currency_code}</td><td>{row.monthly_employee_share} {row.currency_code}</td><td>{benefitStatus[row.status]}</td><td>{row.status!=="ended"&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>void endBenefit(row)}><AdmIcon name="disable" size={16} /> إنهاء</button>}</td></tr>)}
+      {benefits.map(row=><tr key={row.id}><td>{row.employee_name || employeeMap.get(row.employee)?.full_name_ar || "—"}</td><td>{benefitLabels[row.benefit_type]} — {row.name}</td><td>{row.provider || "—"}</td><td>{row.policy_reference || "—"}</td><td>{row.effective_from} — {row.effective_to || "مستمرة"}</td><td>{row.monthly_company_cost} {row.currency_code}</td><td>{row.monthly_employee_share} {row.currency_code}</td><td>{benefitStatus[row.status]}</td><td><DocumentAuditHistoryButton companyId={companyId} documentId={row.id} documentType="hr.employeebenefit" /> {row.status!=="ended"&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>void endBenefit(row)}><AdmIcon name="disable" size={16} /> إنهاء</button>}</td></tr>)}
     </tbody></table>{!benefits.length&&<div className="table-empty">لا توجد مزايا مسجلة.</div>}</div>
     {busy&&<p className="form-hint" aria-live="polite">جارٍ حفظ البيانات…</p>}
   </section>;
