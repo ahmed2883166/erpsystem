@@ -3,6 +3,7 @@
  * تشمل بيانات التعريف والاتصال والحد الائتماني وشروط السداد.
  */
 import { useEffect, useMemo, useState } from "react";
+import AdmIcon from "./AdmIcon";
 import { formatMoney } from "./formatters";
 import CustomExcelExportButton from "./CustomExcelExportButton";
 import { api, inventoryApi, salesApi, type Customer, type CustomerStatement, type CustomerDiscountRule, type Product, type InventoryCategory } from "./api";
@@ -215,7 +216,7 @@ const submit = async (event: React.FormEvent<HTMLFormElement>) => {
         <label className="customer-form-wide">العنوان<textarea rows={2} value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} /></label>
         <div className="customer-form-actions customer-form-wide">
           <button className="subtle-button" type="button" disabled={saving} onClick={() => { setShowForm(false); resetForm(); }}>إلغاء</button>
-          <button className="primary-button" type="submit" disabled={saving}>{saving ? "جارٍ الحفظ…" : editingId ? "حفظ التعديلات" : "حفظ العميل"}</button>
+          <button className="primary-button" type="submit" disabled={saving}>{saving ? "جارٍ الحفظ…" : <><AdmIcon name="save" size={16} /> {editingId ? "حفظ التعديلات" : "حفظ العميل"}</>}</button>
         </div>
       </form>}
       {companyId && <>
@@ -230,7 +231,7 @@ const submit = async (event: React.FormEvent<HTMLFormElement>) => {
           <select aria-label="تصفية حالة العملاء" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | "active" | "inactive")}>
             <option value="all">كل الحالات</option><option value="active">النشطون</option><option value="inactive">الموقوفون</option>
           </select>
-          <button className="subtle-button" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "تحديث…" : "تحديث"}</button>
+          <button className="subtle-button" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "تحديث…" : <><AdmIcon name="refresh" size={16} /> تحديث</>}</button>
         </div>
         {loading && <div className="party-loading">جارٍ تحميل سجل العملاء…</div>}
         <div className="party-card-grid">
@@ -248,8 +249,8 @@ const submit = async (event: React.FormEvent<HTMLFormElement>) => {
             </div>
             <div className="party-card-actions">
               <button className="text-action-button" type="button" onClick={() => void loadStatement(customer)}>كشف الحساب <span>←</span></button>
-              <button className="subtle-button" type="button" disabled={saving} onClick={() => editCustomer(customer)}>تعديل</button>
-              <button className="subtle-button" type="button" disabled={saving} onClick={() => void toggleCustomerActive(customer)}>{customer.is_active ? "إيقاف" : "تنشيط"}</button>
+              <button className="subtle-button" type="button" disabled={saving} onClick={() => editCustomer(customer)}><AdmIcon name="edit" size={16} /> تعديل</button>
+              <button className="subtle-button" type="button" disabled={saving} onClick={() => void toggleCustomerActive(customer)}><><AdmIcon name="disable" size={16} /> {customer.is_active ? "إيقاف" : "تنشيط"}</></button>
             </div>
           </article>)}
           {!loading && filtered.length === 0 && <div className="party-empty"><strong>لا توجد نتائج</strong><span>غيّر كلمات البحث أو فلتر الحالة، أو أضف عميلاً جديداً.</span></div>}
@@ -286,7 +287,7 @@ const submit = async (event: React.FormEvent<HTMLFormElement>) => {
           <label>من تاريخ<input type="date" value={statementFrom} onChange={event => setStatementFrom(event.target.value)} /></label>
           <label>إلى تاريخ<input type="date" value={statementTo} onChange={event => setStatementTo(event.target.value)} /></label>
           <button className="primary-button" type="button" disabled={statementBusy || !statementFrom || !statementTo || statementFrom > statementTo} onClick={() => void loadStatement(statementCustomer)}>{statementBusy ? "جارٍ التحميل…" : "عرض الكشف"}</button>
-          <button className="subtle-button" type="button" disabled={!statement} onClick={exportStatement}>تصدير Excel (CSV)</button>
+          <button className="subtle-button" type="button" disabled={!statement} onClick={exportStatement}><AdmIcon name="export" size={16} /> تصدير Excel (CSV)</button>
         </div>
         {statementBusy && <div className="table-empty">جارٍ تحميل كشف الحساب…</div>}
         {statement && <>
