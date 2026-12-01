@@ -223,8 +223,12 @@ class EmployeeSerializer(serializers.ModelSerializer):
                 or getattr(self.instance, "user_id", None) == user.pk
             )
         )
-        if not self._can_view_compensation:
+        if request is not None and not self._can_view_compensation:
             for field in ("basic_salary", "insurance_wage", "payment_method", "bank_name", "bank_account"):
+                if field in self.fields:
+                    self.fields[field].read_only = True
+        if request is not None and self.instance is not None and not self._can_view_sensitive_data(self.instance):
+            for field in ("national_id", "insurance_number", "bank_account"):
                 if field in self.fields:
                     self.fields[field].read_only = True
 
@@ -315,12 +319,6 @@ class EmployeeSerializer(serializers.ModelSerializer):
             if duplicate.exists():
                 raise serializers.ValidationError({"national_id": "الرقم القومي مسجل بالفعل لموظف آخر في نفس الشركة."})
 
-        insured = attrs.get("is_insured", getattr(self.instance, "is_insured", False))
-        insurance_wage = attrs.get("insurance_wage", getattr(self.instance, "insurance_wage", Decimal("0")))
-        if insurance_wage < 0:
-            raise serializers.ValidationError({"insurance_wage": "الأجر التأميني لا يمكن أن يكون سالبًا."})
-        if insured and insurance_wage <= 0:
-            raise serializers.ValidationError({"insurance_wage": "أدخل الأجر التأميني للموظف الخاضع للتأمينات."})
         employment_status = attrs.get(
             "employment_status", getattr(self.instance, "employment_status", Employee.EmploymentStatus.PERMANENT),
         )
@@ -344,6 +342,12 @@ class EmployeeSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"birth_date": "تاريخ الميلاد يجب أن يكون في الماضي."})
         if birth_date and hire_date and birth_date >= hire_date:
             raise serializers.ValidationError({"birth_date": "تاريخ الميلاد يجب أن يسبق تاريخ التعيين."})
+        insured = attrs.get("is_insured", getattr(self.instance, "is_insured", False))
+        insurance_wage = attrs.get("insurance_wage", getattr(self.instance, "insurance_wage", Decimal("0")))
+        if insurance_wage < 0:
+            raise serializers.ValidationError({"insurance_wage": "الأجر التأميني لا يمكن أن يكون سالبًا."})
+        if insured and insurance_wage <= 0:
+            raise serializers.ValidationError({"insurance_wage": "أدخل الأجر التأميني للموظف الخاضع للتأمينات."})
         if employment_status == Employee.EmploymentStatus.RETIRED and pension_date:
             if not birth_date:
                 raise serializers.ValidationError({"birth_date": "تاريخ الميلاد مطلوب للتحقق من سن الإحالة للمعاش."})
