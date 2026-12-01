@@ -1,10 +1,12 @@
 from datetime import date
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
-from companies.models import Branch, Company, Currency
+from companies.models import Branch, Company, CompanyMembership, Currency
+from rest_framework.test import APIClient
 from hr.models import Employee, Department, JobGrade, JobPosition, RecruitmentRequest, RecruitmentCandidate
 from hr.serializers import (
     JobPositionSerializer, RecruitmentRequestSerializer,
@@ -137,6 +139,57 @@ class RecruitmentWorkflowTests(TestCase):
         })
         self.assertFalse(serializer.is_valid())
         self.assertIn("currency", serializer.errors)
+
+    @override_settings(
+        FIELD_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        FIELD_HASH_KEY="admrail-test-recruitment-hash-key",
+    )
+    def test_approved_offer_hires_employee_with_contract_and_history_atomically(self):
+        user = get_user_model().objects.create_user(username="hr-recruitment-admin", password="test-password")
+        CompanyMembership.objects.create(
+            user=user, company=self.company, role=CompanyMembership.Role.ADMIN, all_branches=True,
+        )
+        client = APIClient()
+        client.force_authenticate(user=user)
+        request_response = client.post("/api/hr/recruitment-requests/", {
+            "company": self.company.pk, "branch": self.branch.pk,
+            "department": self.department.pk, "position": self.position.pk,
+            "headcount": 1, "justification": "توسعة فريق العمليات",
+        }, format="json")
+        self.assertEqual(request_response.status_code, 201, request_response.data)
+        request_id = request_response.data["id"]
+        self.assertEqual(client.post(f"/api/hr/recruitment-requests/{request_id}/submit/").status_code, 200)
+        approved = client.post(f"/api/hr/recruitment-requests/{request_id}/approve/")
+        self.assertEqual(approved.status_code, 200, approved.data)
+
+        candidate_response = client.post("/api/hr/recruitment-candidates/", {
+            "request": request_id, "full_name": "مرشح مقبول",
+            "email": "hire@example.com", "phone": "01000000000",
+        }, format="json")
+        self.assertEqual(candidate_response.status_code, 201, candidate_response.data)
+        candidate_id = candidate_response.data["id"]
+        self.assertEqual(client.post(f"/api/hr/recruitment-candidates/{candidate_id}/advance/", {"stage": "screening"}, format="json").status_code, 200)
+        self.assertEqual(client.post(f"/api/hr/recruitment-candidates/{candidate_id}/advance/", {"stage": "interview"}, format="json").status_code, 200)
+
+        offer_response = client.post("/api/hr/recruitment-offers/", {
+            "candidate": candidate_id, "salary": "15000",
+            "currency": self.currency.pk, "contract_type": "fixed",
+            "proposed_start_date": "2027-01-01",
+        }, format="json")
+        self.assertEqual(offer_response.status_code, 201, offer_response.data)
+        offer_id = offer_response.data["id"]
+        self.assertEqual(client.post(f"/api/hr/recruitment-offers/{offer_id}/send/").status_code, 200)
+        self.assertEqual(client.post(f"/api/hr/recruitment-offers/{offer_id}/accept/").status_code, 200)
+        hired = client.post(f"/api/hr/recruitment-offers/{offer_id}/hire/")
+        self.assertEqual(hired.status_code, 201, hired.data)
+
+        employee = Employee.objects.get(pk=hired.data["employee_id"])
+        self.assertEqual(employee.full_name_ar, "مرشح مقبول")
+        self.assertEqual(employee.basic_salary, Decimal("15000"))
+        self.assertTrue(employee.contracts.filter(reference=f"REC-OFFER-{offer_id}", status="active").exists())
+        self.assertTrue(employee.salary_history.filter(new_salary=Decimal("15000")).exists())
+        self.assertTrue(employee.employment_events.filter(event_type="hired").exists())
+        self.assertEqual(RecruitmentCandidate.objects.get(pk=candidate_id).employee_id, employee.pk)
 
     def test_offer_validity_can_end_before_proposed_start_date(self):
         request = RecruitmentRequest.objects.create(
