@@ -269,8 +269,9 @@ def post_sales_invoice(invoice_id, user):
     invoice.net_total, invoice.tax_total, invoice.grand_total = net, tax, total
     invoice.journal_entry = posted
     invoice.status = SalesInvoice.Status.POSTED
+    invoice.posted_by = user
     invoice.posted_at = timezone.now()
-    invoice.save(update_fields=("net_total", "tax_total", "grand_total", "journal_entry", "status", "posted_at"))
+    invoice.save(update_fields=("net_total", "tax_total", "grand_total", "journal_entry", "status", "posted_by", "posted_at"))
     return invoice
 
 
