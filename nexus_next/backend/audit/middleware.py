@@ -14,7 +14,7 @@ from .models import AuditEvent
 logger = logging.getLogger(__name__)
 
 _AUDIT_SNAPSHOT_FIELDS = {
-    "status", "approval_status", "order_number", "invoice_number", "receipt_number",
+    "status", "approval_status", "code", "order_number", "invoice_number", "receipt_number",
     "quotation_number", "movement_number", "transfer_number", "entry_number",
     "entry_date", "invoice_date", "order_date", "receipt_date", "quotation_date",
     "unit_price", "price", "discount_percent", "discount_total", "net_total",
