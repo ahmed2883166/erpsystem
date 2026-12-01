@@ -501,6 +501,56 @@ class LeaveRequest(models.Model):
             raise ValidationError("راجع فترة الإجازة وعدد الأيام.")
 
 
+
+class EmployeeLeaveBalance(models.Model):
+    """رصيد سنوي موثق؛ الاستخدام يحسب من طلبات الإجازة المعتمدة ولا يُدخل يدويًا."""
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="leave_balances")
+    kind = models.CharField(max_length=16, choices=LeaveRequest.Kind.choices, default=LeaveRequest.Kind.ANNUAL)
+    year = models.PositiveSmallIntegerField()
+    opening_days = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    accrued_days = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    carryover_days = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    adjustment_days = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    notes = models.TextField(blank=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-year", "employee__code", "kind")
+        constraints = [
+            models.UniqueConstraint(fields=("employee", "kind", "year"), name="uq_hr_leave_balance_year"),
+            models.CheckConstraint(
+                condition=Q(opening_days__gte=0) & Q(accrued_days__gte=0) & Q(carryover_days__gte=0),
+                name="ck_hr_leave_balance_nonnegative",
+            ),
+        ]
+        indexes = [models.Index(fields=("employee", "year", "kind"), name="hr_leave_balance_idx")]
+
+    def clean(self):
+        super().clean()
+        if self.year < 2000 or self.year > 2200:
+            raise ValidationError({"year": "سنة رصيد الإجازة غير صحيحة."})
+        if self.employee_id and self.employee.company_id != self.employee.company_id:
+            raise ValidationError("الموظف غير صالح لهذا الرصيد.")
+        if min(self.opening_days, self.accrued_days, self.carryover_days) < 0:
+            raise ValidationError("أرصدة الإجازات الأساسية لا يمكن أن تكون سالبة.")
+
+    @property
+    def used_days(self):
+        from datetime import date
+        total = LeaveRequest.objects.filter(
+            employee_id=self.employee_id, kind=self.kind,
+            status=LeaveRequest.Status.APPROVED,
+            start_date__gte=date(self.year, 1, 1),
+            start_date__lte=date(self.year, 12, 31),
+        ).aggregate(total=models.Sum("days"))["total"]
+        return total or 0
+
+    @property
+    def available_days(self):
+        return self.opening_days + self.accrued_days + self.carryover_days + self.adjustment_days - self.used_days
+
 class EmployeeLoan(models.Model):
     """يمثل سلفة أو قرض موظف وجدول استرداده."""
     class Status(models.TextChoices):
