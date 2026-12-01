@@ -2098,3 +2098,68 @@ body { color:var(--ui-text); font-family:"Segoe UI",Tahoma,Arial,sans-serif; lin
 /* Login branding uses the same teal identity while keeping the pre-authentication screen light. */
 .auth-brand-mark { background:linear-gradient(145deg,#35a69a,#24766f); box-shadow:0 7px 18px rgba(36,124,114,.18); }
 .auth-eyebrow { color:#368a79; letter-spacing:.7px; }
+
+/* Sidebar finish: a genuinely light navigation surface with accessible contrast. */
+.app-shell .sidebar {
+  background:#ffffff;
+  color:#405b56;
+  border-left:1px solid #e5eee9;
+  box-shadow:4px 0 22px rgba(35,76,65,.035);
+}
+.app-shell .sidebar .brand-lockup { border-bottom-color:#e7efeb; }
+.app-shell .sidebar .brand-lockup strong { color:#234b49; }
+.app-shell .sidebar .brand-lockup span { color:#7c938c; }
+.app-shell .sidebar .workspace-avatar { background:#e2f1eb; color:#287466; }
+.app-shell .sidebar .workspace { background:#f3f8f6; border-color:#e4eeea; }
+.app-shell .sidebar .workspace strong { color:#31504c; }
+.app-shell .sidebar .workspace small { color:#80938f; }
+.app-shell .sidebar .workspace select { background:#fff; color:#385b55; border-color:#dce9e4; }
+.app-shell .sidebar .nav-group>p { color:#849992; }
+.app-shell .sidebar .nav-item { color:#647875; }
+.app-shell .sidebar .nav-item:hover { background:#f1f7f5; color:#286e65; }
+.app-shell .sidebar .nav-item.nav-active { background:#e8f4f0; color:#176b61; }
+.app-shell .sidebar .nav-active i { background:#319383; }
+.app-shell .sidebar .nav-icon,.app-shell .sidebar .nav-active .nav-icon { color:#438b7d; }
+.app-shell .sidebar .help-card { background:#f2f8f5; border:1px solid #e4eee9; }
+.app-shell .sidebar .help-card>span { background:#e0f0e9; color:#347e70; }
+.app-shell .sidebar .help-card strong { color:#385b53; }
+.app-shell .sidebar .help-card small { color:#81958e; }
+.app-shell .sidebar .help-card b { color:#6d8c82; }
+.app-shell .sidebar .user-profile { border-top-color:#e7efeb; }
+.app-shell .sidebar .user-profile strong { color:#38514e; }
+.app-shell .sidebar .user-profile small,.app-shell .sidebar .user-profile>span { color:#82968f; }
+.app-shell .sidebar .admin-link { background:#f0f7f4; color:#34786c; border:1px solid #e0ece6; }
+.app-shell .sidebar .admin-link:hover { background:#e5f2ec; color:#205e54; }
+.app-shell .sidebar .sidebar-close { color:#607a72; }
+.app-shell .sidebar .chevron { color:#82978f; }
+[data-theme="dark"] .app-shell .sidebar {
+  background:#172b2e;
+  color:#d5e4de;
+  border-left-color:#30494a;
+  box-shadow:none;
+}
+[data-theme="dark"] .app-shell .sidebar .brand-lockup { border-bottom-color:#30494a; }
+[data-theme="dark"] .app-shell .sidebar .brand-lockup strong,
+[data-theme="dark"] .app-shell .sidebar .workspace strong,
+[data-theme="dark"] .app-shell .sidebar .user-profile strong,
+[data-theme="dark"] .app-shell .sidebar .help-card strong { color:#e1eee8; }
+[data-theme="dark"] .app-shell .sidebar .brand-lockup span,
+[data-theme="dark"] .app-shell .sidebar .workspace small,
+[data-theme="dark"] .app-shell .sidebar .user-profile small,
+[data-theme="dark"] .app-shell .sidebar .user-profile>span { color:#a4bbb2; }
+[data-theme="dark"] .app-shell .sidebar .workspace,
+[data-theme="dark"] .app-shell .sidebar .help-card,
+[data-theme="dark"] .app-shell .sidebar .admin-link { background:#203a3c; border-color:#385657; color:#c6ded4; }
+[data-theme="dark"] .app-shell .sidebar .workspace-avatar,
+[data-theme="dark"] .app-shell .sidebar .help-card>span { background:#315653; color:#c5e9dc; }
+[data-theme="dark"] .app-shell .sidebar .nav-group>p { color:#91aaa1; }
+[data-theme="dark"] .app-shell .sidebar .nav-item { color:#b4c6c0; }
+[data-theme="dark"] .app-shell .sidebar .nav-item:hover,
+[data-theme="dark"] .app-shell .sidebar .nav-item.nav-active { background:#2a4947; color:#bce9dc; }
+[data-theme="dark"] .app-shell .sidebar .nav-icon,
+[data-theme="dark"] .app-shell .sidebar .nav-active .nav-icon { color:#a5d7c7; }
+[data-theme="dark"] .app-shell .sidebar .user-profile { border-top-color:#30494a; }
+[data-theme="dark"] .app-shell .sidebar .sidebar-close { color:#c1d5cd; }
+@media(max-width:760px) {
+  .app-shell .sidebar { box-shadow:-12px 0 36px rgba(20,54,45,.12); }
+}
