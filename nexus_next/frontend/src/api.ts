@@ -738,8 +738,11 @@ export const api = {
     return request<AuditEventResponse>(`/api/audit/events/?${q.toString()}`);
   },
   // جلب سجل إجراءات مستند واحد بمعرّفه ونوعه لمنع اختلاط سجلات مستندات مختلفة.
-  documentAuditHistory: (companyId: number, objectId: string, documentType: string) => {
-    const q = new URLSearchParams({ company: String(companyId), object_id: objectId, document_type: documentType });
+  documentAuditHistory: (companyId: number, objectId: string, documentType: string, limit = 100, offset = 0) => {
+    const q = new URLSearchParams({
+      company: String(companyId), object_id: objectId, document_type: documentType,
+      limit: String(limit), offset: String(offset),
+    });
     return request<AuditEventResponse>(`/api/audit/document-history/?${q.toString()}`);
   },
   // جلب أكواد الضرائب المعرفة للشركة.
