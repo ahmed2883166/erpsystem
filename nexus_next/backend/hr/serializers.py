@@ -11,7 +11,7 @@ from .security import sensitive_value_hash
 from .models import (
     AttendanceRecord, Department, Employee, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobGrade, JobPosition, LeaveRequest, EmployeeLeaveBalance, PayrollComponent, PayrollCycle, PayrollResult,
-    PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
+    PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer, EmployeeInsuranceEvent, EmployeeBenefit,
 )
 
 
@@ -1101,4 +1101,47 @@ class EndOfServiceSettlementSerializer(serializers.ModelSerializer):
             value = attrs.get(field, getattr(self.instance, field, Decimal("0")))
             if value < 0:
                 raise serializers.ValidationError({field: "القيمة لا يمكن أن تكون سالبة."})
+        return attrs
+
+
+class EmployeeInsuranceEventSerializer(serializers.ModelSerializer):
+    employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
+
+    class Meta:
+        model = EmployeeInsuranceEvent
+        fields = "__all__"
+        read_only_fields = ("created_by", "created_at")
+
+    def validate(self, attrs):
+        employee = attrs.get("employee", getattr(self.instance, "employee", None))
+        action = attrs.get("action", getattr(self.instance, "action", None))
+        wage = attrs.get("insurance_wage_snapshot", getattr(self.instance, "insurance_wage_snapshot", Decimal("0")))
+        effective_date = attrs.get("effective_date", getattr(self.instance, "effective_date", None))
+        if employee and effective_date and effective_date < employee.hire_date:
+            raise serializers.ValidationError({"effective_date": "تاريخ الحركة التأمينية يسبق تاريخ تعيين الموظف."})
+        if action in (EmployeeInsuranceEvent.Action.ENROLLED, EmployeeInsuranceEvent.Action.WAGE_CHANGED, EmployeeInsuranceEvent.Action.REACTIVATED) and wage <= 0:
+            raise serializers.ValidationError({"insurance_wage_snapshot": "يجب إدخال أجر تأميني أكبر من صفر لهذه الحركة."})
+        if wage < 0:
+            raise serializers.ValidationError({"insurance_wage_snapshot": "الأجر التأميني لا يمكن أن يكون سالبًا."})
+        return attrs
+
+
+class EmployeeBenefitSerializer(serializers.ModelSerializer):
+    employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
+    currency_code = serializers.CharField(source="employee.currency.code", read_only=True)
+
+    class Meta:
+        model = EmployeeBenefit
+        fields = "__all__"
+        read_only_fields = ("created_by", "created_at", "updated_at")
+
+    def validate(self, attrs):
+        start = attrs.get("effective_from", getattr(self.instance, "effective_from", None))
+        end = attrs.get("effective_to", getattr(self.instance, "effective_to", None))
+        company_cost = attrs.get("monthly_company_cost", getattr(self.instance, "monthly_company_cost", Decimal("0")))
+        employee_share = attrs.get("monthly_employee_share", getattr(self.instance, "monthly_employee_share", Decimal("0")))
+        if start and end and end < start:
+            raise serializers.ValidationError({"effective_to": "تاريخ انتهاء الميزة يسبق تاريخ بدايتها."})
+        if company_cost < 0 or employee_share < 0:
+            raise serializers.ValidationError("تكلفة الميزة وحصة الموظف لا يمكن أن تكونا سالبتين.")
         return attrs

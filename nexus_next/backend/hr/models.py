@@ -1293,3 +1293,90 @@ class EndOfServiceSettlement(models.Model):
                 ):
                     raise ValidationError("إتمام الصرف يتطلب سند خزينة مرحّلًا وبيانات منفذ الصرف وتاريخه.")
         return super().save(*args, **kwargs)
+
+
+class EmployeeInsuranceEvent(models.Model):
+    """سجل تاريخي غير قابل للمحو لاشتراك الموظف وأجره التأميني وحالته."""
+    class Action(models.TextChoices):
+        ENROLLED = "enrolled", "اشتراك"
+        WAGE_CHANGED = "wage_changed", "تعديل الأجر التأميني"
+        SUSPENDED = "suspended", "إيقاف مؤقت"
+        REACTIVATED = "reactivated", "إعادة تفعيل"
+        WITHDRAWN = "withdrawn", "استبعاد نهائي"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="insurance_events")
+    action = models.CharField(max_length=16, choices=Action.choices)
+    effective_date = models.DateField()
+    insurance_wage_snapshot = models.DecimalField(max_digits=18, decimal_places=4, default=0)
+    reference = models.CharField(max_length=100, blank=True)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-effective_date", "-id")
+        constraints = [models.CheckConstraint(condition=Q(insurance_wage_snapshot__gte=0), name="ck_hr_ins_event_wage_nonnegative")]
+        indexes = [models.Index(fields=("employee", "effective_date"), name="hr_ins_event_date_idx")]
+
+    def clean(self):
+        super().clean()
+        if self.effective_date < self.employee.hire_date:
+            raise ValidationError({"effective_date": "تاريخ الحركة التأمينية يسبق تاريخ تعيين الموظف."})
+        if self.insurance_wage_snapshot < 0:
+            raise ValidationError({"insurance_wage_snapshot": "الأجر التأميني لا يمكن أن يكون سالبًا."})
+        if self.action in (self.Action.ENROLLED, self.Action.WAGE_CHANGED, self.Action.REACTIVATED) and self.insurance_wage_snapshot <= 0:
+            raise ValidationError({"insurance_wage_snapshot": "يجب إدخال أجر تأميني أكبر من صفر لهذه الحركة."})
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise ValidationError("سجل التأمينات تاريخي وغير قابل للتعديل؛ سجل حركة تصحيح جديدة.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("لا يمكن حذف حركة من سجل التأمينات.")
+
+
+class EmployeeBenefit(models.Model):
+    """مزايا الموظف وتكلفتها على الشركة وحصة الموظف مع فترة سريان."""
+    class BenefitType(models.TextChoices):
+        HEALTH = "health", "رعاية طبية"
+        LIFE = "life", "تأمين حياة"
+        TRANSPORT = "transport", "انتقالات"
+        MEALS = "meals", "وجبات"
+        HOUSING = "housing", "سكن"
+        OTHER = "other", "أخرى"
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "سارية"
+        SUSPENDED = "suspended", "موقوفة"
+        ENDED = "ended", "منتهية"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="benefits")
+    benefit_type = models.CharField(max_length=12, choices=BenefitType.choices)
+    name = models.CharField(max_length=160)
+    provider = models.CharField(max_length=160, blank=True)
+    policy_reference = models.CharField(max_length=100, blank=True)
+    effective_from = models.DateField()
+    effective_to = models.DateField(null=True, blank=True)
+    monthly_company_cost = models.DecimalField(max_digits=18, decimal_places=4, default=0)
+    monthly_employee_share = models.DecimalField(max_digits=18, decimal_places=4, default=0)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.ACTIVE)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-effective_from", "-id")
+        constraints = [
+            models.CheckConstraint(condition=Q(effective_to__isnull=True) | Q(effective_to__gte=models.F("effective_from")), name="ck_hr_benefit_dates"),
+            models.CheckConstraint(condition=Q(monthly_company_cost__gte=0) & Q(monthly_employee_share__gte=0), name="ck_hr_benefit_amounts_nonnegative"),
+        ]
+        indexes = [models.Index(fields=("employee", "status", "effective_from"), name="hr_benefit_employee_status_idx")]
+
+    def clean(self):
+        super().clean()
+        if self.effective_to and self.effective_to < self.effective_from:
+            raise ValidationError({"effective_to": "تاريخ انتهاء الميزة يسبق تاريخ بدايتها."})
+        if self.monthly_company_cost < 0 or self.monthly_employee_share < 0:
+            raise ValidationError("تكلفة الميزة وحصة الموظف لا يمكن أن تكونا سالبتين.")
