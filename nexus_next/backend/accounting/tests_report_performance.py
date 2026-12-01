@@ -181,6 +181,33 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
         return statistics.median(timings), expected, statistics.median(query_counts)
 
 
+    def _diagnose_general_ledger_queries(self):
+        """Print EXPLAIN ANALYZE for the slowest SELECTs in one verified GL request."""
+        with CaptureQueriesContext(connection) as captured:
+            response = self.client.get(self.general_ledger_url)
+        self.assertEqual(response.status_code, 200, response.data)
+        slowest = sorted(
+            (
+                query for query in captured.captured_queries
+                if query["sql"].lstrip().upper().startswith("SELECT")
+            ),
+            key=lambda query: float(query["time"]),
+            reverse=True,
+        )[:5]
+        print("GENERAL_LEDGER_QUERY_DIAGNOSTICS", flush=True)
+        with connection.cursor() as cursor:
+            for index, query in enumerate(slowest, start=1):
+                print(
+                    f"GL_QUERY_{index} duration_s={float(query['time']):.4f} "
+                    f"sql={query['sql'][:1800]}",
+                    flush=True,
+                )
+                cursor.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) " + query["sql"])
+                print(
+                    "\\n".join(row[0] for row in cursor.fetchall()),
+                    flush=True,
+                )
+
     def _concurrent_measurement(self, url, verified, expected_payload):
         """Run three simultaneous thirty-user bursts and validate every response."""
         AccountPeriodBalanceBuildState.objects.update_or_create(
@@ -259,6 +286,8 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
         rollup_gl_time, rollup_gl, rollup_gl_queries = self._median_measurement(
             self.general_ledger_url, verified=True
         )
+        if os.getenv("RUN_ACCOUNTING_REPORT_500K_QUERY_DIAGNOSTICS") == "1":
+            self._diagnose_general_ledger_queries()
 
         # The API payloads must remain byte-for-byte equivalent at the data level.
         self.assertEqual(direct_tb, rollup_tb)
