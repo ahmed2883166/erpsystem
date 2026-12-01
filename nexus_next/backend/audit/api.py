@@ -133,6 +133,27 @@ class AuditEventListView(APIView):
         object_id = request.query_params.get("object_id")
         if object_id:
             qs = qs.filter(object_id=object_id[:80])
+        document = request.query_params.get("document")
+        if document:
+            document = document[:100]
+            document_fields = (
+                "invoice_number", "order_number", "request_number", "receipt_number",
+                "delivery_number", "quotation_number", "entry_number", "document_number",
+            )
+            document_query = Q()
+            for field in document_fields:
+                document_query |= Q(**{f"metadata__after__{field}__icontains": document})
+                document_query |= Q(**{f"metadata__before__{field}__icontains": document})
+            qs = qs.filter(document_query)
+        department = request.query_params.get("department")
+        if department:
+            if not department.isdigit():
+                raise ValidationError({"department": "معرّف القسم غير صحيح."})
+            department_id = int(department)
+            qs = qs.filter(
+                Q(metadata__after__department_id=department_id)
+                | Q(metadata__before__department_id=department_id)
+            )
         actor = request.query_params.get("actor")
         if actor:
             qs = qs.filter(
