@@ -3,6 +3,7 @@
  * تتضمن الشاشة معاينة إعادة ضبط البيانات قبل طلب تنفيذها وفق صلاحيات المستخدم.
  */
 import { useEffect, useState, type FormEvent } from "react";
+import AdmIcon from "./AdmIcon";
 
 type ResetPreview = { counts: Record<string,number>; total_records:number; backup_ready:boolean; last_backup_at:string|null; preserved:string[]; removed:string[] };
 type BackupConfig = {
@@ -161,7 +162,7 @@ const save = async (event: FormEvent) => {
         <div><span>تشفير النسخ</span><strong>{config.encryption_ready ? "مهيأ ومتاح" : "لم يُهيأ بعد"}</strong></div>
         <div><span>صلاحية التعديل</span><strong>{config.can_manage ? "مدير النظام فقط" : "عرض فقط"}</strong></div>
       </div>
-      {config.can_manage && <div className="form-actions"><button type="button" className="primary-button" disabled={running || !config.enabled || !config.path_configured || !config.encryption_ready} onClick={() => void runBackup()}>{running ? "جارٍ إنشاء النسخة والتحقق منها…" : "إنشاء نسخة احتياطية الآن"}</button></div>}
+      {config.can_manage && <div className="form-actions"><button type="button" className="primary-button" disabled={running || !config.enabled || !config.path_configured || !config.encryption_ready} onClick={() => void runBackup()}>{running ? "جارٍ إنشاء النسخة والتحقق منها…" : <><AdmIcon name="backup" size={16} /> إنشاء نسخة احتياطية الآن</>}</button></div>}
       {config.can_manage ? <form className="journal-form" onSubmit={save}>
         <label className="form-wide">مجلد النسخ الاحتياطي على قرص غير C
           <input required dir="ltr" value={path} onChange={e=>setPath(e.target.value)} placeholder="D:\\NEXUS_Backups" />
@@ -172,7 +173,7 @@ const save = async (event: FormEvent) => {
         <label>الاحتفاظ بالنسخ اليومية (أيام)<input type="number" min="1" max="3650" value={daily} onChange={e=>setDaily(Number(e.target.value))}/></label>
         <label>الاحتفاظ بالنسخ الشهرية (شهور)<input type="number" min="1" max="120" value={monthly} onChange={e=>setMonthly(Number(e.target.value))}/></label>
         <label className="form-wide"><span><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/> تفعيل النسخ الاحتياطي المجدول</span></label>
-        <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy}>{busy ? "جارٍ الحفظ…" : "حفظ إعدادات النسخ"}</button></div>
+        <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy}>{busy ? "جارٍ الحفظ…" : <><AdmIcon name="save" size={16} /> حفظ إعدادات النسخ</>}</button></div>
       </form> : <p className="asset-report-note">يمكنك مشاهدة الإعدادات فقط. تغيير مسار النسخ أو الجدولة محجوز لمدير النظام الأعلى (Superuser).</p>}
       <div className="work-panel-head"><div><h3>سجل النسخ الاحتياطية</h3><p>آخر 50 عملية، مع نتيجة التحقق وحجم الملف ومكان حفظه</p></div></div>
       <div className="data-table-wrap"><table><thead><tr><th>التاريخ</th><th>النتيجة</th><th>الحجم</th><th>مكان الحفظ</th></tr></thead><tbody>
