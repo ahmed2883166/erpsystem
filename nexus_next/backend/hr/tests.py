@@ -1050,6 +1050,12 @@ class EmployeeBusinessTripWorkflowTests(TestCase):
         self.receivable_account = ChartOfAccount.objects.create(
             company=self.company, code="1190", name_ar="عهد وسلف المأموريات", nature="asset",
         )
+        self.expense_account = ChartOfAccount.objects.create(
+            company=self.company, code="5300", name_ar="مصروفات انتقال ومأموريات", nature="expense",
+        )
+        self.payable_account = ChartOfAccount.objects.create(
+            company=self.company, code="2190", name_ar="مستحقات موظفين", nature="liability",
+        )
         self.client = APIClient()
 
     def _create_trip(self):
@@ -1116,18 +1122,43 @@ class EmployeeBusinessTripWorkflowTests(TestCase):
         self.assertEqual(posted.data["advance_transaction_status"], TreasuryTransaction.Status.POSTED)
 
         self.client.force_authenticate(user=self.accountant)
-        settled = self.client.post(
-            f"/api/hr/business-trips/{trip_id}/settle/",
-            {
-                "actual_expenses": "850",
-                "settlement_date": "2026-12-13",
-                "settlement_note": "إرفاق إيصالات المصروفات",
-            },
-            format="json",
-        )
+        with patch(
+            "accounting.services.post_journal",
+            side_effect=lambda entry_id, actor=None: JournalEntry.objects.get(pk=entry_id),
+        ):
+            settled = self.client.post(
+                f"/api/hr/business-trips/{trip_id}/settle/",
+                {
+                    "actual_expenses": "850",
+                    "settlement_date": "2026-12-13",
+                    "settlement_note": "إرفاق إيصالات المصروفات",
+                    "expense_account_id": self.expense_account.pk,
+                    "payable_account_id": self.payable_account.pk,
+                    "settlement_treasury_account_id": self.treasury_account.pk,
+                },
+                format="json",
+            )
         self.assertEqual(settled.status_code, 200, settled.data)
         self.assertEqual(settled.data["status"], EmployeeBusinessTrip.Status.SETTLED)
         self.assertEqual(settled.data["settlement_difference"], "150.0000")
+        self.assertEqual(settled.data["settlement_journal_number"], f"TRIPSET-{trip_id}")
+        self.assertEqual(settled.data["settlement_cash_transaction_status"], TreasuryTransaction.Status.DRAFT)
+        cash_id = settled.data["settlement_cash_transaction_id"]
+
+        def mark_refund_posted(document_id, actor):
+            document = TreasuryTransaction.objects.get(pk=document_id)
+            self.assertEqual(document.kind, TreasuryTransaction.Kind.RECEIPT)
+            self.assertEqual(document.amount, Decimal("150.0000"))
+            document.status = TreasuryTransaction.Status.POSTED
+            document.save(update_fields=("status",))
+            return document
+
+        with patch("hr.api.post_treasury_transaction", side_effect=mark_refund_posted):
+            cash_posted = self.client.post(
+                f"/api/hr/business-trips/{trip_id}/post-settlement-cash/", {}, format="json",
+            )
+        self.assertEqual(cash_posted.status_code, 200, cash_posted.data)
+        self.assertEqual(cash_posted.data["settlement_cash_transaction_status"], TreasuryTransaction.Status.POSTED)
 
         repeated = self.client.post(
             f"/api/hr/business-trips/{trip_id}/settle/",
