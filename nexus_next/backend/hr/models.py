@@ -183,11 +183,18 @@ class RecruitmentInterview(models.Model):
     scheduled_at = models.DateTimeField()
     interviewer = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
     result = models.CharField(max_length=12, choices=Result.choices, default=Result.SCHEDULED)
+    score = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True, verbose_name="درجة المقابلة من 100")
     feedback = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ("-scheduled_at",)
+        constraints = [models.CheckConstraint(condition=Q(score__isnull=True) | (Q(score__gte=0) & Q(score__lte=100)), name="ck_hr_interview_score_range")]
+
+    def clean(self):
+        super().clean()
+        if self.score is not None and not (0 <= self.score <= 100):
+            raise ValidationError({"score": "درجة المقابلة يجب أن تكون بين صفر و100."})
 
 
 class RecruitmentOffer(models.Model):
