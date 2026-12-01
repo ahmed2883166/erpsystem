@@ -15,7 +15,7 @@ from approvals.services import refresh_financial_approval
 from treasury.models import TreasuryAccount, TreasuryTransaction
 from treasury.services import post_treasury_transaction
 
-from .models import AttendanceRecord, Employee, EmployeeComponent, EmployeeLoan, LoanInstallment, LeaveRequest, PayrollCycle, PayrollPosting, PayrollResult, PayrollResultLine
+from .models import AttendanceRecord, Employee, EmployeeComponent, EmployeeDisciplinaryAction, EmployeeLoan, LoanInstallment, LeaveRequest, PayrollCycle, PayrollPosting, PayrollResult, PayrollResultLine
 
 
 CENT = Decimal("0.01")
@@ -291,6 +291,32 @@ def calculate_payroll_cycle(cycle_id, actor=None):
                     f"قسط سلفة {installment.loan.reference}", "deduction", remaining, False,
                     {"loan_id": installment.loan_id, "installment_id": installment.pk, "due_date": installment.due_date.isoformat()},
                 ))
+        # Approved one-time disciplinary deductions are included only in the
+        # payroll period containing their effective date (or incident date).
+        disciplinary_actions = EmployeeDisciplinaryAction.objects.select_for_update().filter(
+            employee=employee,
+            kind=EmployeeDisciplinaryAction.Kind.DEDUCTION,
+            status=EmployeeDisciplinaryAction.Status.APPROVED,
+        ).filter(
+            Q(effective_from__range=(cycle.period_start, cycle.period_end))
+            | Q(effective_from__isnull=True, incident_date__range=(cycle.period_start, cycle.period_end))
+        ).order_by("effective_from", "incident_date", "pk")
+        for action in disciplinary_actions:
+            amount = money(action.deduction_amount)
+            if amount <= 0:
+                raise ValidationError("قيمة الجزاء المالي المعتمد يجب أن تكون موجبة.")
+            deductions += amount
+            lines.append((
+                None, "DISCIPLINE-" + str(action.pk), "خصم جزاء إداري معتمد",
+                "deduction", amount, False,
+                {
+                    "disciplinary_action_id": action.pk,
+                    "reference": action.reference,
+                    "incident_date": action.incident_date.isoformat(),
+                    "effective_date": (action.effective_from or action.incident_date).isoformat(),
+                    "reason": action.reason,
+                },
+            ))
         result = PayrollResult.objects.create(
             cycle=cycle, employee=employee, basic_salary_snapshot=effective_basic_salary,
             earnings_total=money(earnings), employee_deductions_total=money(deductions),
