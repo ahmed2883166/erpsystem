@@ -453,7 +453,7 @@ export type TreasuryTransaction = {
   destination_account: number | null; destination_name: string; counter_account: number | null; counter_account_code: string;
   kind: "receipt" | "payment" | "transfer"; status: "draft" | "posted" | "void" | "reversed"; document_number: string;
   transaction_date: string; amount: string; description: string; reference: string; journal_entry: number | null;
-  journal_number: string; reversal_journal_entry: number | null; reversal_journal_number: string; reversed_at: string | null; reversed_by: number | null; transaction_currency: number|null; transaction_amount: string|null; exchange_rate: string|null; exchange_rate_date: string|null; carrying_amount: string|null; cash_flow_category: "operating" | "investing" | "financing"; created_at: string; posted_at: string | null;
+  journal_number: string; reversal_journal_entry: number | null; reversal_journal_number: string; reversed_at: string | null; reversed_by: number | null; created_by_name: string | null; posted_by_name: string | null; reversed_by_name: string | null; transaction_currency: number|null; transaction_amount: string|null; exchange_rate: string|null; exchange_rate_date: string|null; carrying_amount: string|null; cash_flow_category: "operating" | "investing" | "financing"; created_at: string; posted_at: string | null;
 };
 export type TreasuryCheque = {
   id:number; company:number; branch:number; fiscal_year:number; bank_account:number; bank_name:string;
