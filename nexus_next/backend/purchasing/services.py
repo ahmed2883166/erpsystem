@@ -456,11 +456,12 @@ def _post_direct_expense_purchase_invoice(invoice, user):
     invoice.grand_total = net_amount + tax_amount
     invoice.journal_entry = posted_entry
     invoice.status = PurchaseInvoice.Status.POSTED
+    invoice.posted_by = user
     invoice.posted_at = timezone.now()
     invoice.save(update_fields=(
         "net_total", "tax_total", "grand_total", "transaction_net_total",
         "transaction_tax_total", "transaction_grand_total",
-        "journal_entry", "status", "posted_at",
+        "journal_entry", "status", "posted_by", "posted_at",
     ))
     return invoice
 
@@ -755,8 +756,9 @@ def post_purchase_invoice(invoice_id, user):
     invoice.grand_total = net_amount + tax_amount
     invoice.journal_entry = posted_entry
     invoice.status = PurchaseInvoice.Status.POSTED
+    invoice.posted_by = user
     invoice.posted_at = timezone.now()
-    invoice.save(update_fields=("net_total", "tax_total", "grand_total", "journal_entry", "status", "posted_at"))
+    invoice.save(update_fields=("net_total", "tax_total", "grand_total", "journal_entry", "status", "posted_by", "posted_at"))
     return invoice
 
 @transaction.atomic
