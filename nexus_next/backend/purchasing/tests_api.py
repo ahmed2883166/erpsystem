@@ -831,6 +831,21 @@ class PurchasingWorkflowTests(APITestCase):
         self.assertEqual(statement.data["rows"][0]["document_type"], "payment")
         self.assertEqual(statement.data["rows"][0]["debit"], "50.0000")
 
+        branch_statement = self.client.get(
+            "/api/purchasing/invoices/supplier-statement/",
+            {"company": self.company.pk, "supplier": self.supplier.pk,
+             "date_from": "2026-03-15", "date_to": "2026-03-31", "branch": self.branch.pk},
+        )
+        self.assertEqual(branch_statement.status_code, 200, branch_statement.data)
+        self.assertEqual(branch_statement.data["opening_balance"], "228.0000")
+        self.assertEqual(branch_statement.data["closing_balance"], "178.0000")
+
+        forbidden_branch = self.client.get(
+            "/api/purchasing/invoices/supplier-statement/",
+            {"company": self.company.pk, "supplier": self.supplier.pk, "branch": 999999},
+        )
+        self.assertEqual(forbidden_branch.status_code, 403)
+
     def test_supplier_aging_groups_open_balance_by_days_past_due(self):
         self.supplier.payment_terms_days = 0
         self.supplier.save(update_fields=["payment_terms_days"])
