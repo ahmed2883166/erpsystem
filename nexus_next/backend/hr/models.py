@@ -1231,6 +1231,16 @@ class EndOfServiceSettlement(models.Model):
             raise ValidationError({"net_amount": "صافي التسوية لا يساوي الاستحقاقات بعد خصم السلف والخصومات."})
         if self.net_amount <= 0:
             raise ValidationError({"net_amount": "صافي التسوية يجب أن يكون أكبر من صفر حتى يمكن صرفها."})
+        for field, expected_nature in (("settlement_expense_account", "expense"), ("settlement_payable_account", "liability")):
+            account = getattr(self, field, None)
+            if account and (account.company_id != self.employee.company_id or account.nature != expected_nature or not account.is_active or account.is_group or not account.allow_posting):
+                raise ValidationError({field: "الحساب المحاسبي يجب أن يكون نشطًا وتفصيليًا وصالحًا لطبيعة الحساب ويتبع شركة الموظف."})
+        if self.settlement_journal_entry_id and (
+            self.settlement_journal_entry.company_id != self.employee.company_id
+            or self.settlement_journal_entry.branch_id != self.employee.branch_id
+            or self.settlement_journal_entry.status != "posted"
+        ):
+            raise ValidationError({"settlement_journal_entry": "قيد إثبات الاستحقاق يجب أن يكون مرحلًا ويتبع شركة وفرع الموظف."})
 
     def save(self, *args, **kwargs):
         if self.pk:
