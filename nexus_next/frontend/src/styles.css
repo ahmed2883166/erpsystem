@@ -1499,3 +1499,21 @@ body { color: var(--ui-text); }
 [data-theme="dark"] .dashboard-chart-track{background:linear-gradient(90deg,#20363d,#263f45);border-color:#3a555a}
 [data-theme="dark"] .dashboard-chart-footnote{border-color:#344b50}
 @media(max-width:480px){.dashboard-chart-label{grid-template-columns:minmax(60px,1fr) auto auto;gap:6px}.dashboard-chart-label strong{font-size:9px}.dashboard-chart-percent{min-width:34px;padding:3px 5px}}
+
+
+/* Arabic product profile: mission, principles and vision. */
+.about-program-panel{display:grid;gap:16px}
+.about-mission-card,.about-vision-card{padding:22px;border-color:#dce9e4;background:linear-gradient(125deg,#f7fbf8,#eef6f2)}
+.about-mission-card h3,.about-vision-card h3{font-size:clamp(16px,2vw,21px);line-height:1.7;color:#214d46}
+.about-mission-card p,.about-vision-card p{max-width:980px;font-size:12px;line-height:2.1}
+.about-principles-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.about-principle-card{position:relative;min-height:145px;padding:17px}
+.about-principle-number{display:inline-grid;place-items:center;width:29px;height:29px;margin-bottom:10px;border-radius:9px;background:#e4f1eb;color:#287568;font-size:10px;font-weight:850;direction:ltr}
+.about-principle-card h3{font-size:12px;margin-bottom:6px}
+.about-principle-card p{margin:0;font-size:10px;line-height:1.9}
+.about-detail-kicker{direction:rtl;letter-spacing:0;text-align:right}
+[data-theme="dark"] .about-mission-card,[data-theme="dark"] .about-vision-card{background:linear-gradient(125deg,#172d31,#1b3438);border-color:#36514c}
+[data-theme="dark"] .about-mission-card h3,[data-theme="dark"] .about-vision-card h3{color:#d7eee5}
+[data-theme="dark"] .about-principle-number{background:#29483f;color:#b9e4d2}
+@media(max-width:850px){.about-principles-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.about-principles-grid{grid-template-columns:1fr}.about-mission-card,.about-vision-card{padding:16px}}
