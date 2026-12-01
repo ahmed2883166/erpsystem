@@ -1082,6 +1082,14 @@ class EmployeeBusinessTripWorkflowTests(TestCase):
         self.assertEqual(approved.status_code, 200, approved.data)
         self.assertEqual(approved.data["status"], EmployeeBusinessTrip.Status.APPROVED)
 
+        blocked_settlement = self.client.post(
+            f"/api/hr/business-trips/{trip_id}/settle/",
+            {"actual_expenses": "850", "settlement_date": "2026-12-13"},
+            format="json",
+        )
+        self.assertEqual(blocked_settlement.status_code, 400, blocked_settlement.data)
+        self.assertIn("صرف السلفة", str(blocked_settlement.data))
+
         prepared = self.client.post(
             f"/api/hr/business-trips/{trip_id}/prepare-advance/",
             {
