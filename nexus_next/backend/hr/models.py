@@ -1168,6 +1168,9 @@ class EndOfServiceSettlement(models.Model):
     paid_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="paid_eos_settlements")
     paid_at = models.DateTimeField(null=True, blank=True)
     treasury_transaction = models.OneToOneField("treasury.TreasuryTransaction", null=True, blank=True, on_delete=models.PROTECT, related_name="end_of_service_settlement")
+    settlement_expense_account = models.ForeignKey("accounting.ChartOfAccount", null=True, blank=True, on_delete=models.PROTECT, related_name="end_of_service_expenses")
+    settlement_payable_account = models.ForeignKey("accounting.ChartOfAccount", null=True, blank=True, on_delete=models.PROTECT, related_name="end_of_service_payables")
+    settlement_journal_entry = models.OneToOneField("accounting.JournalEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="end_of_service_settlement")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1251,6 +1254,7 @@ class EndOfServiceSettlement(models.Model):
                         "leave_daily_divisor_snapshot", "leave_cash_snapshot",
                         "outstanding_loans_snapshot", "additional_entitlements",
                         "deductions", "net_amount", "currency_id",
+                        "settlement_expense_account_id", "settlement_payable_account_id", "settlement_journal_entry_id",
                     )
                     if any(getattr(old, field) != getattr(self, field) for field in protected):
                         raise ValidationError("التسوية المعتمدة أو المصروفة غير قابلة للتعديل؛ استخدم إجراء تصحيح موثق.")
@@ -1259,6 +1263,8 @@ class EndOfServiceSettlement(models.Model):
                 if self.status == self.Status.PAID and (
                     not self.paid_by_id or not self.paid_at or not self.treasury_transaction_id
                     or self.treasury_transaction.status != "posted"
+                    or not self.settlement_journal_entry_id
+                    or self.settlement_journal_entry.status != "posted"
                 ):
                     raise ValidationError("إتمام الصرف يتطلب سند خزينة مرحّلًا وبيانات منفذ الصرف وتاريخه.")
         return super().save(*args, **kwargs)
