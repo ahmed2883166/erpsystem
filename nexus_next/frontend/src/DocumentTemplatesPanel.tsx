@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { salesApi, type SalesDocumentTemplate } from "./api";
+import AdmIcon from "./AdmIcon";
 
 type Props = { companyId:number|null };
 type DocumentType = SalesDocumentTemplate["document_type"];
@@ -84,7 +85,7 @@ export default function DocumentTemplatesPanel({companyId}:Props) {
     {companyId&&<>
       <div className="customer-toolbar">
         <label>نوع المستند<select value={documentType} onChange={e=>{setDocumentType(e.target.value as DocumentType);reset();}}>{Object.entries(documentLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-        <button className="primary-button" type="button" onClick={reset}>قالب جديد</button>
+        <button className="primary-button" type="button" onClick={reset}><AdmIcon name="add" size={16} /> قالب جديد</button>
       </div>
       <form className="customer-form" onSubmit={save}>
         <div className="customer-form-wide"><strong>{editingId?"تعديل القالب":"إضافة قالب جديد"}</strong></div>
@@ -102,7 +103,7 @@ export default function DocumentTemplatesPanel({companyId}:Props) {
           <label><input type="checkbox" checked={form.show_bank_details} onChange={e=>setForm({...form,show_bank_details:e.target.checked})}/> إظهار بيانات البنك</label>
           <label><input type="checkbox" checked={form.is_default} onChange={e=>setForm({...form,is_default:e.target.checked})}/> القالب الافتراضي لهذا النوع</label>
         </div>
-        <div className="customer-form-actions customer-form-wide"><button type="button" className="subtle-button" onClick={reset}>إلغاء</button><button type="submit" className="primary-button" disabled={busy}>{busy?"جارٍ الحفظ…":editingId?"حفظ التعديلات":"حفظ القالب"}</button></div>
+        <div className="customer-form-actions customer-form-wide"><button type="button" className="subtle-button" onClick={reset}><AdmIcon name="close" size={16} /> إلغاء</button><button type="submit" className="primary-button" disabled={busy}>{busy?"جارٍ الحفظ…":<><AdmIcon name="save" size={16} /> {editingId?"حفظ التعديلات":"حفظ القالب"}</>}</button></div>
       </form>
       <div className="document-template-preview-grid">
         {(["classic","modern","compact"] as Style[]).map(style=><div className={`document-template-preview ${style}`} key={style} style={{borderTopColor:form.accent_color}}>
@@ -114,7 +115,7 @@ export default function DocumentTemplatesPanel({companyId}:Props) {
         </div>)}
       </div>
       <div className="data-table-wrap"><table><thead><tr><th>اسم القالب</th><th>الشكل</th><th>اللغة</th><th>افتراضي</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>
-        {visible.map(row=><tr key={row.id}><td>{row.name}</td><td>{row.style}</td><td>{row.config.language||"ar"}</td><td>{row.is_default?"نعم":"—"}</td><td>{row.is_active?"نشط":"موقوف"}</td><td><div className="table-actions"><button className="subtle-button" type="button" disabled={busy} onClick={()=>edit(row)}>تعديل</button>{row.is_active&&!row.is_default&&<button className="subtle-button" type="button" disabled={busy} onClick={()=>void makeDefault(row)}>جعله افتراضيًا</button>}<button className="subtle-button" type="button" disabled={busy} onClick={()=>void toggle(row)}>{row.is_active?"إيقاف":"تنشيط"}</button></div></td></tr>)}
+        {visible.map(row=><tr key={row.id}><td>{row.name}</td><td>{row.style}</td><td>{row.config.language||"ar"}</td><td>{row.is_default?"نعم":"—"}</td><td>{row.is_active?"نشط":"موقوف"}</td><td><div className="table-actions"><button className="subtle-button" type="button" disabled={busy} onClick={()=>edit(row)}><AdmIcon name="edit" size={16} /> تعديل</button>{row.is_active&&!row.is_default&&<button className="subtle-button" type="button" disabled={busy} onClick={()=>void makeDefault(row)}><AdmIcon name="check" size={16} /> جعله افتراضيًا</button>}<button className="subtle-button" type="button" disabled={busy} onClick={()=>void toggle(row)}><AdmIcon name="disable" size={16} /> {row.is_active?"إيقاف":"تنشيط"}</button></div></td></tr>)}
       </tbody></table>{!busy&&visible.length===0&&<div className="table-empty">لا توجد قوالب لهذا النوع. أضف Classic أو Modern أو Compact.</div>}</div>
     </>}
   </section>;
