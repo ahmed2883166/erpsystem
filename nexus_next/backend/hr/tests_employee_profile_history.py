@@ -6,7 +6,7 @@ from django.db import connection
 from django.test import TestCase, override_settings
 
 from companies.models import Branch, Company, Currency
-from hr.models import Employee, EmployeeEmploymentEvent, EmployeeFamilyMember, EndOfServiceRuleSet
+from hr.models import Employee, EmployeeEmploymentEvent, EmployeeFamilyMember, EndOfServiceRuleSet, EndOfServiceSettlement
 from hr.serializers import EmployeeContractSerializer, EmployeeFamilyMemberSerializer, EmployeeSerializer, EndOfServiceSettlementSerializer
 from hr.api import EndOfServiceSettlementViewSet
 
@@ -184,3 +184,33 @@ class EmployeeProfileHistoryTests(TestCase):
             1,
         )
         self.assertEqual(min(35, 20), 20)
+
+
+    def test_end_of_service_settlement_rejects_skipping_approval_workflow(self):
+        rule = EndOfServiceRuleSet.objects.create(
+            company=self.company,
+            name="قاعدة دورة الاعتماد",
+            effective_from=date(2026, 1, 1),
+        )
+        settlement = EndOfServiceSettlement.objects.create(
+            employee=self.employee,
+            rule_set=rule,
+            service_start_date=date(2024, 1, 1),
+            service_end_date=date(2026, 12, 1),
+            service_months=35,
+            eligible_months=20,
+            basic_salary_snapshot=Decimal("12000"),
+            monthly_multiplier_snapshot=Decimal("1"),
+            max_service_months_snapshot=20,
+            base_entitlement=Decimal("240000"),
+            additional_entitlements=Decimal("0"),
+            deductions=Decimal("0"),
+            net_amount=Decimal("240000"),
+            currency=self.currency,
+            reason="اختبار دورة الاعتماد",
+        )
+        settlement.status = EndOfServiceSettlement.Status.APPROVED
+        with self.assertRaises(ValidationError):
+            settlement.save(update_fields=("status", "updated_at"))
+        settlement.refresh_from_db()
+        self.assertEqual(settlement.status, EndOfServiceSettlement.Status.DRAFT)
