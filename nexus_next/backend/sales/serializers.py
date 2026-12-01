@@ -72,7 +72,7 @@ class SalesOrderSerializer(serializers.ModelSerializer):
     order_lines = SalesOrderLineSerializer(source="lines", many=True, read_only=True)
     customer_name = serializers.CharField(source="customer.name_ar", read_only=True)
     warehouse_name = serializers.CharField(source="warehouse.name_ar", read_only=True)
-    created_by_name = serializers.CharField(source="created_by.get_full_name", read_only=True, allow_null=True)
+    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
     confirmed_by_name = serializers.CharField(source="confirmed_by.get_full_name", read_only=True, allow_null=True)
 
     class Meta:
@@ -400,7 +400,7 @@ class SalesQuotationSerializer(serializers.ModelSerializer):
     quotation_lines = SalesQuotationLineSerializer(source="lines", many=True, read_only=True)
     customer_name = serializers.CharField(source="customer.name_ar", read_only=True)
     converted_delivery_number = serializers.CharField(source="converted_delivery.delivery_number", read_only=True, allow_null=True)
-    created_by_name = serializers.CharField(source="created_by.get_full_name", read_only=True, allow_null=True)
+    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
     sent_by_name = serializers.CharField(source="sent_by.get_full_name", read_only=True, allow_null=True)
     accepted_by_name = serializers.CharField(source="accepted_by.get_full_name", read_only=True, allow_null=True)
     rejected_by_name = serializers.CharField(source="rejected_by.get_full_name", read_only=True, allow_null=True)
@@ -613,8 +613,8 @@ class SalesInvoiceSerializer(serializers.ModelSerializer):
     approval_status = serializers.SerializerMethodField()
     transaction_currency_code = serializers.CharField(source="transaction_currency.code", read_only=True, allow_null=True)
     transaction_discount_total = serializers.SerializerMethodField()
-    created_by_name = serializers.CharField(source="created_by.get_full_name", read_only=True, allow_null=True)
-    posted_by_name = serializers.CharField(source="posted_by.get_full_name", read_only=True, allow_null=True)
+    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
+    posted_by_name = serializers.CharField(source="posted_by.username", read_only=True, allow_null=True)
 
     class Meta:
         model = SalesInvoice
@@ -1029,9 +1029,9 @@ class CustomerReceiptSerializer(serializers.ModelSerializer):
     transaction_currency_code = serializers.CharField(source="transaction_currency.code", read_only=True, allow_null=True)
     journal_number = serializers.CharField(source="journal_entry.entry_number", read_only=True, allow_null=True)
     payment_account_name = serializers.CharField(source="payment_account.name_ar", read_only=True, allow_null=True)
-    created_by_name = serializers.CharField(source="created_by.get_full_name", read_only=True, allow_null=True)
-    posted_by_name = serializers.CharField(source="posted_by.get_full_name", read_only=True, allow_null=True)
-    reversed_by_name = serializers.CharField(source="reversed_by.get_full_name", read_only=True, allow_null=True)
+    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
+    posted_by_name = serializers.CharField(source="posted_by.username", read_only=True, allow_null=True)
+    reversed_by_name = serializers.CharField(source="reversed_by.username", read_only=True, allow_null=True)
 
     reversal_journal_entry = serializers.SerializerMethodField()
 
