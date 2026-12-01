@@ -447,6 +447,50 @@ class AuditEventApiTests(TestCase):
         self.assertEqual(response.status_code, 403)
 
 
+    def test_sales_role_cannot_read_purchasing_document_history(self):
+        operator = get_user_model().objects.create_user(
+            username="audit-sales-operator", password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=operator, company=self.company,
+            role=CompanyMembership.Role.SALES_OFFICER, all_branches=True,
+        )
+        AuditEvent.objects.create(
+            actor=operator, company=self.company, branch=self.branch,
+            action="create", resource="purchasing/orders", object_id="53",
+            http_method="POST", status_code=201, succeeded=True,
+            metadata={"document_type": "purchasing.purchaseorder"},
+        )
+        self.client.force_authenticate(operator)
+        response = self.client.get(
+            "/api/audit/document-history/",
+            {"company": self.company.pk, "object_id": "53", "document_type": "purchasing.purchaseorder"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_authorized_hr_officer_can_read_hr_document_history(self):
+        operator = get_user_model().objects.create_user(
+            username="audit-hr-operator", password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=operator, company=self.company,
+            role=CompanyMembership.Role.HR_OFFICER, all_branches=True,
+        )
+        AuditEvent.objects.create(
+            actor=operator, company=self.company, branch=self.branch,
+            action="create", resource="hr/recruitment/requests", object_id="54",
+            http_method="POST", status_code=201, succeeded=True,
+            metadata={"document_type": "hr.recruitmentrequest"},
+        )
+        self.client.force_authenticate(operator)
+        response = self.client.get(
+            "/api/audit/document-history/",
+            {"company": self.company.pk, "object_id": "54", "document_type": "hr.recruitmentrequest"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+
+
 class AuthenticationAndAdminAuditSignalTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(
