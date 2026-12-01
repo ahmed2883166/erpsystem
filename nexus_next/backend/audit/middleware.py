@@ -20,8 +20,8 @@ _AUDIT_SNAPSHOT_FIELDS = {
     "unit_price", "price", "discount_percent", "discount_total", "net_total",
     "tax_total", "grand_total", "quantity", "received_quantity", "approved_by_id",
     "reviewed_by_id", "created_by_id", "posted_by_id", "received_by_id",
-    "dispatched_by_id", "confirmed_by_id", "awarded_by_id", "supplier_id",
-    "customer_id", "warehouse_id", "branch_id", "reason", "source_type",
+    "dispatched_by_id", "confirmed_by_id", "awarded_by_id", "rejected_by_id", "requested_by_id", "supplier_id",
+    "customer_id", "warehouse_id", "branch_id", "reason", "discount_reason", "price_override_reason", "source_type",
 }
 
 
@@ -30,11 +30,14 @@ def _safe_model_snapshot(instance):
     if instance is None or instance._meta.app_label == "hr":
         return {}
     values = {}
-    for field in instance._meta.concrete_fields:
-        name = field.attname
-        if name not in _AUDIT_SNAPSHOT_FIELDS:
+    concrete_names = {field.attname for field in instance._meta.concrete_fields}
+    for name in _AUDIT_SNAPSHOT_FIELDS:
+        if name not in concrete_names and not hasattr(instance, name):
             continue
-        value = getattr(instance, name, None)
+        try:
+            value = getattr(instance, name, None)
+        except Exception:
+            continue
         if value is None or isinstance(value, (str, int, float, bool)):
             values[name] = value
         elif hasattr(value, "isoformat"):
