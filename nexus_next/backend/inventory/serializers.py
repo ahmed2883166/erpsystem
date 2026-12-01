@@ -209,6 +209,8 @@ class StockMovementLineSerializer(serializers.ModelSerializer):
 
 class StockMovementSerializer(serializers.ModelSerializer):
     lines = StockMovementLineSerializer(many=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    posted_by_name = EmployeeActorNameField(source="posted_by", read_only=True, allow_null=True)
     source_warehouse_name = serializers.CharField(source="source_warehouse.name_ar", read_only=True)
     destination_warehouse_name = serializers.CharField(source="destination_warehouse.name_ar", read_only=True)
     journal_entries = serializers.SerializerMethodField()
@@ -218,10 +220,10 @@ class StockMovementSerializer(serializers.ModelSerializer):
         fields = (
             "id", "company", "movement_number", "movement_type", "movement_date",
             "source_warehouse", "source_warehouse_name", "destination_warehouse",
-            "destination_warehouse_name", "adjustment_reason", "status", "notes", "lines", "journal_entries", "created_at",
-            "posted_at",
+            "destination_warehouse_name", "adjustment_reason", "status", "notes", "lines", "journal_entries",
+            "created_by", "created_by_name", "posted_by", "posted_by_name", "created_at", "posted_at",
         )
-        read_only_fields = ("status", "created_at", "posted_at")
+        read_only_fields = ("status", "created_by", "created_by_name", "posted_by", "posted_by_name", "created_at", "posted_at")
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
