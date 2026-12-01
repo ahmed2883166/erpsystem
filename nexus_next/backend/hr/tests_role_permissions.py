@@ -39,6 +39,24 @@ class HRRoleAPIPermissionTests(TestCase):
         client.force_authenticate(user=user)
         return client
 
+    def test_accountant_module_denial_blocks_accounting_reads(self):
+        client = self.client_for(CompanyMembership.Role.ACCOUNTANT)
+        user = self.user_model.objects.get(username="hr-role-accountant")
+        membership = CompanyMembership.objects.get(user=user, company=self.company)
+        membership.module_denials = {"accounting": ["view"]}
+        membership.save(update_fields=["module_denials"])
+        response = client.get(f"/api/accounting/accounts/?company={self.company.pk}")
+        self.assertEqual(response.status_code, 403)
+
+    def test_hr_manager_module_denial_blocks_employee_scoped_reads(self):
+        client = self.client_for(CompanyMembership.Role.HR_MANAGER)
+        user = self.user_model.objects.get(username="hr-role-hr_manager")
+        membership = CompanyMembership.objects.get(user=user, company=self.company)
+        membership.module_denials = {"hr": ["view"]}
+        membership.save(update_fields=["module_denials"])
+        response = client.get(f"/api/hr/employees/?company={self.company.pk}")
+        self.assertEqual(response.status_code, 403)
+
     def test_hr_officer_can_create_department(self):
         client = self.client_for(CompanyMembership.Role.HR_OFFICER)
         response = client.post("/api/hr/departments/", {
