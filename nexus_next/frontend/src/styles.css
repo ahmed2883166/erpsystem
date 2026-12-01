@@ -2163,3 +2163,144 @@ body { color:var(--ui-text); font-family:"Segoe UI",Tahoma,Arial,sans-serif; lin
 @media(max-width:760px) {
   .app-shell .sidebar { box-shadow:-12px 0 36px rgba(20,54,45,.12); }
 }
+
+/* AdmRail v2 — polished, consistent action controls (offline-safe). */
+.app-shell button,
+.app-shell input[type="button"],
+.app-shell input[type="submit"],
+.app-shell input[type="reset"] {
+  font: inherit;
+  font-weight: 650;
+  letter-spacing: .005em;
+  border-radius: 10px;
+  transition: background .18s ease, border-color .18s ease, color .18s ease,
+              box-shadow .18s ease, transform .18s ease, filter .18s ease;
+}
+.app-shell button:not(:disabled) { cursor: pointer; }
+.app-shell button:focus-visible,
+.app-shell input[type="button"]:focus-visible,
+.app-shell input[type="submit"]:focus-visible,
+.app-shell input[type="reset"]:focus-visible {
+  outline: 3px solid rgba(48, 151, 137, .28);
+  outline-offset: 2px;
+}
+.app-shell button:disabled,
+.app-shell input[type="button"]:disabled,
+.app-shell input[type="submit"]:disabled,
+.app-shell input[type="reset"]:disabled {
+  cursor: not-allowed;
+  opacity: .56;
+  box-shadow: none;
+  transform: none;
+  filter: saturate(.55);
+}
+.app-shell button.primary-button,
+.app-shell button.auth-submit,
+.app-shell button[type="submit"].primary-button,
+.app-shell .form-actions button[type="submit"],
+.app-shell .inventory-form-actions button[type="submit"] {
+  color: #fff;
+  background: linear-gradient(135deg, #238b80 0%, #176b68 100%);
+  border: 1px solid #19766e;
+  box-shadow: 0 5px 13px rgba(28, 119, 108, .17), inset 0 1px 0 rgba(255,255,255,.16);
+  min-height: 40px;
+  padding: 9px 17px;
+}
+.app-shell button.primary-button:not(:disabled):hover,
+.app-shell button.auth-submit:not(:disabled):hover,
+.app-shell .form-actions button[type="submit"]:not(:disabled):hover,
+.app-shell .inventory-form-actions button[type="submit"]:not(:disabled):hover {
+  background: linear-gradient(135deg, #2b9d90 0%, #1b7973 100%);
+  border-color: #23877c;
+  box-shadow: 0 8px 18px rgba(28, 119, 108, .23);
+  transform: translateY(-1px);
+}
+.app-shell button.primary-button:not(:disabled):active,
+.app-shell button.auth-submit:not(:disabled):active { transform: translateY(0); box-shadow: 0 2px 7px rgba(28,119,108,.16); }
+.app-shell button.subtle-button,
+.app-shell button.secondary-button,
+.app-shell button:not([class*="button"]):not(.nav-item):not(.monitor-tabs button):not(.hr-tabs button):not(.inventory-tabs button):not(.module-tabs button) {
+  border: 1px solid var(--ui-border, #dce8e3);
+}
+.app-shell button.subtle-button,
+.app-shell button.secondary-button {
+  min-height: 38px;
+  padding: 8px 14px;
+  color: #49675f;
+  background: linear-gradient(180deg, #fff 0%, #f5f9f7 100%);
+  border: 1px solid #d7e5df;
+  box-shadow: 0 2px 5px rgba(37, 76, 64, .045);
+}
+.app-shell button.subtle-button:not(:disabled):hover,
+.app-shell button.secondary-button:not(:disabled):hover {
+  color: #176d63;
+  background: #edf7f3;
+  border-color: #a9d2c3;
+  box-shadow: 0 5px 12px rgba(37, 105, 86, .09);
+  transform: translateY(-1px);
+}
+.app-shell button.danger-button,
+.app-shell button.delete-button,
+.app-shell button[class*="danger"]:not(:disabled) {
+  color: #a63d45;
+  background: #fff5f5;
+  border: 1px solid #f0cfd1;
+}
+.app-shell button.danger-button:not(:disabled):hover,
+.app-shell button.delete-button:not(:disabled):hover,
+.app-shell button[class*="danger"]:not(:disabled):hover {
+  color: #8e2631;
+  background: #ffe9ea;
+  border-color: #e6aeb2;
+  box-shadow: 0 4px 12px rgba(166,61,69,.10);
+}
+.app-shell .monitor-tabs button,
+.app-shell .hr-tabs button,
+.app-shell .inventory-tabs button,
+.app-shell .module-tabs button {
+  min-height: 38px;
+  padding: 8px 14px;
+  font-weight: 650;
+  transition: all .18s ease;
+}
+.app-shell .monitor-tabs button:not(.active):hover,
+.app-shell .hr-tabs button:not(.active):hover,
+.app-shell .inventory-tabs button:not(.active):hover,
+.app-shell .module-tabs button:not(.active):hover {
+  color: #176d63;
+  background: #eef7f3;
+  border-color: #c5ded3;
+  transform: translateY(-1px);
+}
+.app-shell .monitor-tabs button.active,
+.app-shell .hr-tabs button.active,
+.app-shell .inventory-tabs button.active,
+.app-shell .module-tabs button.active {
+  box-shadow: 0 3px 9px rgba(30, 112, 95, .10);
+}
+[data-theme="dark"] .app-shell button.subtle-button,
+[data-theme="dark"] .app-shell button.secondary-button {
+  color: #d0e2da;
+  background: linear-gradient(180deg, #263f41 0%, #203638 100%);
+  border-color: #45615e;
+  box-shadow: 0 2px 7px rgba(0,0,0,.12);
+}
+[data-theme="dark"] .app-shell button.subtle-button:not(:disabled):hover,
+[data-theme="dark"] .app-shell button.secondary-button:not(:disabled):hover {
+  color: #d8f4e8;
+  background: #2c504b;
+  border-color: #5c8b7c;
+}
+[data-theme="dark"] .app-shell button.danger-button,
+[data-theme="dark"] .app-shell button.delete-button,
+[data-theme="dark"] .app-shell button[class*="danger"]:not(:disabled) {
+  color: #ffc2c4;
+  background: #482d33;
+  border-color: #77474d;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell button,
+  .app-shell input[type="button"],
+  .app-shell input[type="submit"],
+  .app-shell input[type="reset"] { transition: none; }
+}
