@@ -737,6 +737,14 @@ class LeaveRequestViewSet(EmployeeScopedViewSet):
             raise ValidationError("لا يمكن اعتماد أو رفض طلب تمت معالجته.")
         if leave.created_by_id == request.user.pk or leave.employee.user_id == request.user.pk:
             raise PermissionDenied("ممنوع اعتماد طلب الإجازة ذاتيًا؛ يجب أن يكون المعتمد شخصًا آخر غير المنشئ والموظف صاحب الطلب.")
+        if leave.kind == LeaveRequest.Kind.ANNUAL:
+            balance = EmployeeLeaveBalance.objects.select_for_update().filter(
+                employee=leave.employee, kind=leave.kind, year=leave.start_date.year,
+            ).first()
+            if balance and balance.available_days < leave.days:
+                raise ValidationError(
+                    f"الرصيد السنوي غير كافٍ. المتاح {balance.available_days} يوم، والمطلوب {leave.days} يوم."
+                )
         leave.status = LeaveRequest.Status.APPROVED
         leave.approved_by = request.user
         leave.save(update_fields=("status", "approved_by"))
