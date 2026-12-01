@@ -3,6 +3,7 @@
  * تشمل إجراءات الاستبعاد أو البيع وربط الحسابات المحاسبية والخزينة.
  */
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import AdmIcon from "./AdmIcon";
 import { formatMoney } from "./formatters";
 import AssetMovementsPanel from "./AssetMovementsPanel";
 import AssetControlsPanel from "./AssetControlsPanel";
@@ -402,11 +403,11 @@ const loadReport = async () => {
       {accountSelect("حساب أرباح بيع الأصول","disposal_gain_loss_account",accounts.filter(x=>x.nature==="revenue"))}
       {accountSelect("حساب خسائر بيع الأصول","disposal_loss_account",expenseAccounts)}
       <label className="asset-description">الوصف<input value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
-      <div className="asset-form-actions"><button className="primary-button" disabled={saving || !years.length}>{saving ? "جارٍ الحفظ…" : form.acquisition_mode === "supplier_invoice" ? "حفظ الأصل وترحيل فاتورة المورد" : "حفظ الأصل وإثبات الاقتناء"}</button>{draftInvoiceAssetId !== null && <button type="button" className="subtle-button" disabled={saving} onClick={()=>void retryDraftAssetInvoice()}>إعادة محاولة ربط فاتورة المورد بالأصل المحفوظ</button>}</div>
+      <div className="asset-form-actions"><button className="primary-button" disabled={saving || !years.length}>{saving ? "جارٍ الحفظ…" : <><AdmIcon name="save" size={16} /> {form.acquisition_mode === "supplier_invoice" ? "حفظ الأصل وترحيل فاتورة المورد" : "حفظ الأصل وإثبات الاقتناء"}</>}</button>{draftInvoiceAssetId !== null && <button type="button" className="subtle-button" disabled={saving} onClick={()=>void retryDraftAssetInvoice()}>إعادة محاولة ربط فاتورة المورد بالأصل المحفوظ</button>}</div>
     </form>
     <div className="table-toolbar"><strong>سجل الأصول</strong><input aria-label="البحث في سجل الأصول" placeholder="ابحث بكود الأصل أو اسمه أو العهدة…" value={assetSearch} onChange={e=>setAssetSearch(e.target.value)}/><span className="module-count">{assets.filter(a=>`${a.code} ${a.name_ar} ${a.custodian||""}`.toLocaleLowerCase("ar").includes(assetSearch.trim().toLocaleLowerCase("ar"))).length} من {assets.length} أصل</span></div>
     <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>الأصل</th><th>التكلفة</th><th>مجمع الإهلاك</th><th>مجمع الانخفاض</th><th>صافي القيمة الدفترية</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
-      {assets.filter(a=>`${a.code} ${a.name_ar} ${a.custodian||""}`.toLocaleLowerCase("ar").includes(assetSearch.trim().toLocaleLowerCase("ar"))).map(a=><tr key={a.id}><td className="code-cell">{a.code}</td><td>{a.name_ar}<small className="table-subtitle">{({land:"أراضٍ",building:"مبانٍ",vehicle:"سيارات",furniture:"أثاث",equipment:"معدات",computers:"تقنية",other:"أخرى"} as Record<string,string>)[a.category]}{a.custodian ? " · العهدة: "+a.custodian : ""}</small></td><td>{a.acquisition_journal ? formatMoney(a.original_cost) : "—"}</td><td>{a.acquisition_journal ? formatMoney(a.accumulated_depreciation) : "—"}</td><td>{a.acquisition_journal ? formatMoney(a.accumulated_impairment || "0") : "—"}</td><td>{a.acquisition_journal ? formatMoney(a.net_book_value) : "—"}</td><td><span className="status-pill posted">{!a.acquisition_journal ? "بانتظار اعتماد الاقتناء" : a.status === "active" ? "نشط" : "مستبعد"}</span></td><td><button type="button" className="subtle-button" onClick={()=>void showSchedule(a)}>سجل الإهلاك / التصرف</button>
+      {assets.filter(a=>`${a.code} ${a.name_ar} ${a.custodian||""}`.toLocaleLowerCase("ar").includes(assetSearch.trim().toLocaleLowerCase("ar"))).map(a=><tr key={a.id}><td className="code-cell">{a.code}</td><td>{a.name_ar}<small className="table-subtitle">{({land:"أراضٍ",building:"مبانٍ",vehicle:"سيارات",furniture:"أثاث",equipment:"معدات",computers:"تقنية",other:"أخرى"} as Record<string,string>)[a.category]}{a.custodian ? " · العهدة: "+a.custodian : ""}</small></td><td>{a.acquisition_journal ? formatMoney(a.original_cost) : "—"}</td><td>{a.acquisition_journal ? formatMoney(a.accumulated_depreciation) : "—"}</td><td>{a.acquisition_journal ? formatMoney(a.accumulated_impairment || "0") : "—"}</td><td>{a.acquisition_journal ? formatMoney(a.net_book_value) : "—"}</td><td><span className="status-pill posted">{!a.acquisition_journal ? "بانتظار اعتماد الاقتناء" : a.status === "active" ? "نشط" : "مستبعد"}</span></td><td><button type="button" className="subtle-button" onClick={()=>void showSchedule(a)}><AdmIcon name="check" size={16} /> سجل الإهلاك / التصرف</button>
         {a.vendor_invoice_status === "draft" && <button type="button" className="subtle-button" disabled={saving} onClick={()=>void postAssetInvoice(a)}>ترحيل فاتورة المورد</button>}
         {a.vendor_invoice_status === "posted" && <button type="button" className="subtle-button" onClick={()=>{setPaymentAssetId(a.id);setPaymentNumber("");setPaymentAmount("");setPaymentAccount(String(treasuryAccounts.find(t=>t.kind==="bank")?.account||""));setPendingPaymentId(null);}}>سداد المورد</button>}
         {a.vendor_payments?.map(p=><div key={p.id} className="table-subtitle">{p.payment_number} · {formatMoney(p.amount)} · {p.status === "posted" ? "مرحّل" : p.status === "draft" ? <button type="button" className="subtle-button" disabled={saving} onClick={()=>void postSavedAssetPayment(a.id,p.id)}>ترحيل بعد الاعتماد</button> : "معكوس"}</div>)}
@@ -417,7 +418,7 @@ const loadReport = async () => {
       <label>رقم سند السداد<input value={paymentNumber} onChange={e=>setPaymentNumber(e.target.value)}/></label>
       <label>المبلغ<input type="number" min="0.0001" step="0.0001" value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)}/></label>
       <label>حساب البنك<select value={paymentAccount} onChange={e=>setPaymentAccount(e.target.value)}><option value="">اختر البنك</option>{treasuryAccounts.filter(t=>t.kind==="bank").map(t=><option key={t.id} value={t.account}>{t.account_code} · {t.account_name}</option>)}</select></label>
-      <button type="button" className="primary-button" disabled={saving} onClick={()=>void createAssetPayment()}>{saving?"جارٍ الحفظ…":"إنشاء وترحيل السداد"}</button>
+      <button type="button" className="primary-button" disabled={saving} onClick={()=>void createAssetPayment()}>{saving?"جارٍ الحفظ…":<><AdmIcon name="save" size={16} /> إنشاء وترحيل السداد</>}</button>
       {pendingPaymentId !== null && <button type="button" className="subtle-button" disabled={saving} onClick={()=>void postAssetPayment()}>ترحيل السند بعد اعتماد المدير</button>}
       <button type="button" className="subtle-button" onClick={()=>{setPaymentAssetId(null);setPendingPaymentId(null);}}>إغلاق</button>
     </div>}
@@ -426,7 +427,7 @@ const loadReport = async () => {
       <div className="asset-report-filters">
         <label>تاريخ تشغيل الإهلاك الدوري<input type="date" value={periodDate} onChange={e=>setPeriodDate(e.target.value)}/></label>
         <label>سنة الإهلاك<select value={form.fiscal_year} onChange={e=>setForm(old=>({...old,fiscal_year:e.target.value}))}><option value="">اختر سنة مفتوحة</option>{years.map(y=><option key={y.id} value={y.id}>{y.name}</option>)}</select></label>
-        <button type="button" className="primary-button" disabled={saving || !form.fiscal_year} onClick={()=>void runAllDepreciation()}>{saving?"جارٍ ترحيل الإهلاك…":"تشغيل إهلاك جميع الأصول"}</button>
+        <button type="button" className="primary-button" disabled={saving || !form.fiscal_year} onClick={()=>void runAllDepreciation()}>{saving?"جارٍ ترحيل الإهلاك…":<><AdmIcon name="check" size={16} /> تشغيل إهلاك جميع الأصول</>}</button>
       </div>
       {runResult && runResult.skipped.length>0 && <div className="asset-report-note">الأصول التي لم تُرحّل: {runResult.skipped.slice(0,8).map(row=>row.code+" ("+String(row.reason)+")").join(" · ")}{runResult.skipped.length>8?" · وباقي السجلات في نتيجة التشغيل":""}</div>}
       <div className="asset-report-tabs">
@@ -440,7 +441,7 @@ const loadReport = async () => {
         <label>الفرع<select value={reportBranch} onChange={e=>setReportBranch(e.target.value)}><option value="">كل الفروع</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name_ar}</option>)}</select></label>
         {reportTab==="register" || reportTab==="reconciliation" ? <label>كما في تاريخ<input type="date" value={reportAsOf} onChange={e=>setReportAsOf(e.target.value)}/></label> : null}
         {reportTab!=="register" && <><label>من تاريخ<input type="date" value={reportFrom} onChange={e=>setReportFrom(e.target.value)}/></label><label>إلى تاريخ<input type="date" value={reportTo} onChange={e=>setReportTo(e.target.value)}/></label></>}
-        <button type="button" className="primary-button" disabled={reportLoading} onClick={()=>void loadReport()}>{reportLoading?"جارٍ إعداد التقرير…":"عرض التقرير"}</button>{reportTab!=="reconciliation"&&<label>بحث داخل التقرير<input aria-label="البحث داخل تقرير الأصول" placeholder="كود أو اسم أو رقم قيد…" value={reportSearch} onChange={e=>setReportSearch(e.target.value)}/></label>}
+        <button type="button" className="primary-button" disabled={reportLoading} onClick={()=>void loadReport()}>{reportLoading?"جارٍ إعداد التقرير…":<><AdmIcon name="check" size={16} /> عرض التقرير</>}</button>{reportTab!=="reconciliation"&&<label>بحث داخل التقرير<input aria-label="البحث داخل تقرير الأصول" placeholder="كود أو اسم أو رقم قيد…" value={reportSearch} onChange={e=>setReportSearch(e.target.value)}/></label>}
       </div>
       {reportError && <div className="error-banner">{reportError}</div>}
       {reportTab==="reconciliation" && assetReconciliation && <>
@@ -464,7 +465,7 @@ const loadReport = async () => {
       {!assets.find(x=>x.id===selected)?.acquisition_journal && <p className="asset-report-note">الاقتناء لم يُرحّل بعد؛ بعد اعتماد حركة السداد وترحيل قيد الاقتناء ستتاح إجراءات الإهلاك والاستبعاد.</p>}
       {assets.find(x=>x.id===selected)?.status === "active" && assets.find(x=>x.id===selected)?.acquisition_journal && <div className="asset-depreciation-action"><label>تاريخ الإهلاك<input type="date" value={periodDate} onChange={e=>setPeriodDate(e.target.value)}/></label>
         {assets.find(x=>x.id===selected)?.depreciation_method === "units_of_production" && <label>وحدات الإنتاج الفعلية<input type="number" min="1" step="1" value={unitsProduced} onChange={e=>setUnitsProduced(e.target.value)}/></label>}
-        <button className="primary-button" disabled={saving} onClick={()=>{const a=assets.find(x=>x.id===selected);if(a)void depreciate(a);}}>تسجيل إهلاك الفترة</button></div>}
+        <button className="primary-button" disabled={saving} onClick={()=>{const a=assets.find(x=>x.id===selected);if(a)void depreciate(a);}}><AdmIcon name="check" size={16} /> تسجيل إهلاك الفترة</button></div>}
       <div className="data-table-wrap"><table><thead><tr><th>تاريخ الفترة</th><th>قيمة الإهلاك</th><th>النوع</th><th>رقم القيد</th></tr></thead><tbody>{schedule.rows.map(row=><tr key={row.id}><td>{row.period_date}</td><td>{formatMoney(row.amount)}</td><td>{row.is_partial_period ? "حتى تاريخ الاستبعاد" : "شهري"}</td><td>{row.journal_entry}</td></tr>)}</tbody></table></div>
       {schedule.impairments.length > 0 && <div className="data-table-wrap"><h3>سجل انخفاض القيمة</h3><table><thead><tr><th>تاريخ الاختبار</th><th>القيمة قبل الانخفاض</th><th>القيمة القابلة للاسترداد</th><th>خسارة الانخفاض</th><th>القيد</th><th>الحالة</th></tr></thead><tbody>{schedule.impairments.map(row=><tr key={row.id}><td>{row.impairment_date}</td><td>{formatMoney(row.carrying_amount_before)}</td><td>{formatMoney(row.recoverable_amount)}</td><td>{formatMoney(row.impairment_loss)}</td><td>{row.journal_entry}</td><td>{row.status==="posted"?"مرحل":"معكوس"}</td></tr>)}</tbody></table></div>}
       {schedule.impairment_reversals?.length > 0 && <div className="data-table-wrap"><h3>سجل عكس انخفاض القيمة</h3><table><thead><tr><th>تاريخ العكس</th><th>القيمة قبل العكس</th><th>القيمة القابلة للاسترداد</th><th>سقف IAS 36</th><th>مبلغ العكس</th><th>القيد</th><th>الحالة</th></tr></thead><tbody>{schedule.impairment_reversals.map(row=><tr key={row.id}><td>{row.reversal_date}</td><td>{formatMoney(row.carrying_amount_before)}</td><td>{formatMoney(row.recoverable_amount)}</td><td>{formatMoney(row.hypothetical_carrying_amount)}</td><td>{formatMoney(row.reversal_amount)}</td><td>{row.journal_entry}</td><td>{row.status==="posted"?"مرحل":"معكوس"}</td></tr>)}</tbody></table></div>}
@@ -476,7 +477,7 @@ const loadReport = async () => {
           <label>القيمة القابلة للاسترداد<input type="number" min="0" step="0.0001" value={impairmentRecoverable} onChange={e=>setImpairmentRecoverable(e.target.value)}/></label>
           <label>حساب مصروف انخفاض القيمة<select value={impairmentExpenseAccount} onChange={e=>setImpairmentExpenseAccount(e.target.value)}><option value="">اختر حساب المصروف</option>{expenseAccounts.map(a=><option key={a.id} value={a.id}>{a.code} · {a.name_ar}</option>)}</select></label>
           <label>حساب مجمع انخفاض القيمة<select value={accumulatedImpairmentAccount} onChange={e=>setAccumulatedImpairmentAccount(e.target.value)}><option value="">اختر الحساب المقابل للأصل</option>{assetAccounts.map(a=><option key={a.id} value={a.id}>{a.code} · {a.name_ar}</option>)}</select></label>
-          <button type="button" className="primary-button" disabled={saving} onClick={()=>void impairSelectedAsset()}>{saving?"جارٍ الترحيل…":"احتساب وترحيل انخفاض القيمة"}</button>
+          <button type="button" className="primary-button" disabled={saving} onClick={()=>void impairSelectedAsset()}>{saving?"جارٍ الترحيل…":<><AdmIcon name="check" size={16} /> احتساب وترحيل انخفاض القيمة</>}</button>
         </div>
       </div>}
       {assets.find(x=>x.id===selected)?.status === "active" && assets.find(x=>x.id===selected)?.acquisition_journal && schedule.impairments.some(row=>row.status==="posted") && <div className="asset-disposal-form">
@@ -486,7 +487,7 @@ const loadReport = async () => {
           <label>تاريخ العكس<input type="date" value={reversalDate} onChange={e=>setReversalDate(e.target.value)}/></label>
           <label>القيمة القابلة للاسترداد<input type="number" min="0" step="0.0001" value={reversalRecoverable} onChange={e=>setReversalRecoverable(e.target.value)}/></label>
           <label>حساب إيراد عكس الانخفاض<select value={reversalIncomeAccount} onChange={e=>setReversalIncomeAccount(e.target.value)}><option value="">اختر حساب الإيراد</option>{revenueAccounts.map(a=><option key={a.id} value={a.id}>{a.code} · {a.name_ar}</option>)}</select></label>
-          <button type="button" className="primary-button" disabled={saving} onClick={()=>void reverseSelectedImpairment()}>{saving?"جارٍ الترحيل…":"احتساب وترحيل عكس الانخفاض"}</button>
+          <button type="button" className="primary-button" disabled={saving} onClick={()=>void reverseSelectedImpairment()}>{saving?"جارٍ الترحيل…":<><AdmIcon name="refresh" size={16} /> احتساب وترحيل عكس الانخفاض</>}</button>
         </div>
       </div>}
       {assets.find(x=>x.id===selected)?.status === "active" && assets.find(x=>x.id===selected)?.acquisition_journal && <div className="asset-disposal-form">
@@ -497,7 +498,7 @@ const loadReport = async () => {
           <label>قيمة المتحصلات<input type="number" min="0" step="0.0001" value={disposalProceeds} onChange={e=>setDisposalProceeds(e.target.value)}/></label>
           <label>حساب الخزينة / البنك<select value={disposalCashAccount} onChange={e=>setDisposalCashAccount(e.target.value)}><option value="">اختر حساب الخزينة</option>{treasuryAccounts.map(a=><option key={a.id} value={a.id}>{a.code} · {a.name_ar}</option>)}</select></label>
         </div>
-        <button className="danger-button" disabled={saving} onClick={()=>{const a=assets.find(x=>x.id===selected);if(a)void dispose(a);}}>{saving ? "جارٍ الترحيل…" : "تأكيد البيع / الاستبعاد"}</button>
+        <button className="danger-button" disabled={saving} onClick={()=>{const a=assets.find(x=>x.id===selected);if(a)void dispose(a);}}>{saving ? "جارٍ الترحيل…" : <><AdmIcon name="check" size={16} /> تأكيد البيع / الاستبعاد</>}</button>
       </div>}
       {assets.find(x=>x.id===selected) && <AssetControlsPanel
         asset={assets.find(x=>x.id===selected)!}
