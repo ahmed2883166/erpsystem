@@ -307,8 +307,10 @@ class TotpLoginSecurityTests(TestCase):
         self.assertTrue(response.json()["mfa_required"])
         self.assertFalse(self.client.get("/api/auth/session/").json()["authenticated"])
 
-    def test_viewer_does_not_require_totp(self):
+    def test_viewer_can_login_without_enabling_optional_totp(self):
         self.user.company_memberships.update(role=CompanyMembership.Role.VIEWER)
-        response = self._login()
+        response = self._login(enable_mfa=False)
         self.assertTrue(response.json()["authenticated"])
         self.assertNotIn("mfa_required", response.json())
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.totp_enabled)
