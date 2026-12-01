@@ -88,7 +88,7 @@ jobs:
 
           $existingRoutes = @(
             @{ Pattern = '(?m)"1"\s*\{\s*Show-Diagnostics'; Name = "Existing Client diagnostics" },
-            @{ Pattern = '(?m)"3"\s*\{\s*\$guided'; Name = "Existing Client repair" },
+            @{ Pattern = '(?s)"3"\s*\{.*?\$guided'; Name = "Existing Client repair" },
             @{ Pattern = '(?m)"4"\s*\{\s*Invoke-Backup'; Name = "Existing Client backup" },
             @{ Pattern = '(?m)"5"\s*\{\s*Invoke-Restore'; Name = "Existing Client restore" },
             @{ Pattern = '(?m)"6"\s*\{\s*Invoke-DatabaseManager'; Name = "Existing Client database manager" },
