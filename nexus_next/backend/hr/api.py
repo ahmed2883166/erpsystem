@@ -969,8 +969,10 @@ class EmployeeDisciplinaryActionViewSet(EmployeeScopedViewSet):
                 treasury_doc.amount != settlement.net_amount
                 or treasury_doc.company_id != employee.company_id
                 or treasury_doc.kind != TreasuryTransaction.Kind.PAYMENT
+                or treasury_doc.source_account_id != treasury_account.pk
+                or treasury_doc.counter_account_id != expense_account.pk
             ):
-                raise ValidationError("بيانات سند الصرف لا تطابق التسوية المعتمدة؛ أوقف الصرف وراجع المستند.")
+                raise ValidationError("بيانات سند الصرف أو الحسابات المختارة لا تطابق التسوية المعتمدة؛ راجع المستند قبل إعادة المحاولة.")
 
         try:
             post_treasury_transaction(treasury_doc.pk, request.user)
