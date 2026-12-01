@@ -2304,3 +2304,134 @@ body { color:var(--ui-text); font-family:"Segoe UI",Tahoma,Arial,sans-serif; lin
   .app-shell input[type="submit"],
   .app-shell input[type="reset"] { transition: none; }
 }
+
+/* Consistent controls across legacy module screens. */
+.app-shell .inventory-tab,
+.app-shell .monitor-tabs button,
+.app-shell .hr-tabs button,
+.app-shell .inventory-tabs button,
+.app-shell .module-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 39px;
+  padding: 8px 15px;
+  border-radius: 11px;
+  font-size: .9rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.app-shell .inventory-tab:not(.active),
+.app-shell .inventory-tabs button:not(.active),
+.app-shell .module-tabs button:not(.active) {
+  color: #627a73;
+  background: linear-gradient(180deg,#fff 0%,#f5f9f7 100%);
+  border: 1px solid #dce9e3;
+}
+.app-shell .inventory-tab.active,
+.app-shell .inventory-tabs button.active,
+.app-shell .module-tabs button.active {
+  color: #176e63;
+  background: linear-gradient(135deg,#e7f5ef 0%,#eaf4f8 100%);
+  border: 1px solid #afd6c7;
+  box-shadow: 0 4px 11px rgba(31,112,94,.10), inset 0 1px 0 rgba(255,255,255,.75);
+}
+.app-shell .inventory-tab:not(.active):not(:disabled):hover,
+.app-shell .inventory-tabs button:not(.active):not(:disabled):hover,
+.app-shell .module-tabs button:not(.active):not(:disabled):hover {
+  color: #176e63;
+  border-color: #b9d9cc;
+  background: #f0f8f4;
+  transform: translateY(-1px);
+}
+.app-shell .table-actions button,
+.app-shell .customer-form-actions button,
+.app-shell .inventory-form-actions button,
+.app-shell .inventory-actions button,
+.app-shell .form-actions button {
+  min-height: 38px;
+}
+.app-shell .text-action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #287c70;
+  background: transparent;
+  font-weight: 700;
+}
+.app-shell .text-action-button:not(:disabled):hover {
+  color: #155f57;
+  background: #eaf5f0;
+  border-color: #d2e8dd;
+}
+.app-shell .add-line-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid #b9ddcd;
+  border-radius: 10px;
+  color: #207968;
+  background: linear-gradient(180deg,#f4fbf7,#e9f5ee);
+  font-weight: 700;
+}
+.app-shell .add-line-button:not(:disabled):hover {
+  background: #def1e7;
+  border-color: #8fc8ae;
+  box-shadow: 0 4px 10px rgba(38,125,91,.10);
+}
+.app-shell .remove-line-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 6px;
+  border: 1px solid #efd2d3;
+  border-radius: 9px;
+  color: #ad4b50;
+  background: #fff7f7;
+}
+.app-shell .remove-line-button:not(:disabled):hover {
+  color: #8e2e37;
+  background: #ffebeb;
+  border-color: #e6b4b7;
+}
+[data-theme="dark"] .app-shell .inventory-tab:not(.active),
+[data-theme="dark"] .app-shell .inventory-tabs button:not(.active),
+[data-theme="dark"] .app-shell .module-tabs button:not(.active) {
+  color: #c0d2ca;
+  background: linear-gradient(180deg,#263f41,#203638);
+  border-color: #405c59;
+}
+[data-theme="dark"] .app-shell .inventory-tab.active,
+[data-theme="dark"] .app-shell .inventory-tabs button.active,
+[data-theme="dark"] .app-shell .module-tabs button.active {
+  color: #c5f0df;
+  background: linear-gradient(135deg,#294e48,#29454b);
+  border-color: #568879;
+  box-shadow: 0 4px 12px rgba(0,0,0,.16);
+}
+[data-theme="dark"] .app-shell .text-action-button { color: #9dd9c5; }
+[data-theme="dark"] .app-shell .text-action-button:not(:disabled):hover { color: #d1f3e4; background: #294b45; border-color: #426c60; }
+[data-theme="dark"] .app-shell .add-line-button { color: #b8ead4; background: #25453d; border-color: #426f5d; }
+[data-theme="dark"] .app-shell .add-line-button:not(:disabled):hover { background: #2d594b; border-color: #5d9a7c; }
+[data-theme="dark"] .app-shell .remove-line-button { color: #ffc2c4; background: #482f35; border-color: #754950; }
+[data-theme="dark"] .app-shell .remove-line-button:not(:disabled):hover { background: #5b343b; border-color: #96565d; }
+@media(max-width:760px) {
+  .app-shell .inventory-tab,
+  .app-shell .inventory-tabs button,
+  .app-shell .module-tabs button { min-height: 37px; padding: 7px 11px; }
+  .app-shell .table-actions button,
+  .app-shell .customer-form-actions button,
+  .app-shell .inventory-form-actions button,
+  .app-shell .inventory-actions button,
+  .app-shell .form-actions button { min-height: 40px; }
+}
