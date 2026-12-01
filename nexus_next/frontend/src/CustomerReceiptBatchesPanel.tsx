@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import AdmIcon from "./AdmIcon";
 import { api, salesApi, type Branch, type Customer, type CustomerReceiptBatch, type CustomerRefund, type SalesInvoice, type TreasuryAccount } from "./api";
 import { formatMoney } from "./formatters";
 
@@ -150,15 +151,15 @@ export default function CustomerReceiptBatchesPanel({
       <label className="inventory-wide">حساب الخزينة / البنك<select value={form.payment_account} onChange={event=>setForm(old=>({...old,payment_account:event.target.value}))}><option value="">الحساب الافتراضي حسب الطريقة</option>{treasuryAccounts.filter(row=>row.is_active&&row.kind===form.method&&(!row.branch||row.branch===Number(form.branch))).map(row=><option key={row.id} value={row.account}>{row.code} - {row.name_ar} ({row.currency_code})</option>)}</select></label>
       <label className="inventory-wide">مرجع التحويل / الإيصال<input value={form.reference} onChange={event=>setForm(old=>({...old,reference:event.target.value}))}/></label>
       <div className="inventory-line-editor inventory-wide">
-        <div className="inventory-line-heading"><strong>توزيع المبلغ على الفواتير (اختياري)</strong><button type="button" className="subtle-button" disabled={!form.customer} onClick={()=>setAllocations(old=>[...old,{invoice:"",amount:""}])}>إضافة فاتورة</button></div>
+        <div className="inventory-line-heading"><strong>توزيع المبلغ على الفواتير (اختياري)</strong><button type="button" className="subtle-button" disabled={!form.customer} onClick={()=>setAllocations(old=>[...old,{invoice:"",amount:""}])}><AdmIcon name="add" size={16} /> إضافة فاتورة</button></div>
         {allocations.map((row,index)=><div className="inventory-line-row" key={index}>
           <label>الفاتورة<select value={row.invoice} onChange={event=>{const invoice=eligibleInvoices.find(item=>item.id===Number(event.target.value));setAllocations(old=>old.map((item,i)=>i===index?{...item,invoice:event.target.value,amount:invoice?.balance_due||""}:item));}}><option value="">اختر فاتورة أساسية مستحقة</option>{eligibleInvoices.map(invoice=><option key={invoice.id} value={invoice.id}>{invoice.invoice_number} · متبقي {money(invoice.balance_due)}</option>)}</select></label>
           <label>المبلغ المخصص<input type="number" min="0.0001" step="0.0001" value={row.amount} onChange={event=>setAllocations(old=>old.map((item,i)=>i===index?{...item,amount:event.target.value}:item))}/></label>
-          <button type="button" className="subtle-button" onClick={()=>setAllocations(old=>old.filter((_,i)=>i!==index))}>حذف</button>
+          <button type="button" className="subtle-button" onClick={()=>setAllocations(old=>old.filter((_,i)=>i!==index))}><AdmIcon name="close" size={16} /> حذف</button>
         </div>)}
         <p className="inventory-report-note">إجمالي المخصص: {money(String(selectedAllocations))} · المتبقي كدفعة مقدمة: {money(String(unallocated))}</p>
       </div>
-      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy||!form.customer||!form.branch||!form.amount}>{busy?"جارٍ الحفظ…":"حفظ سند القبض كمسودة"}</button></div>
+      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy||!form.customer||!form.branch||!form.amount}>{busy?"جارٍ الحفظ…":<><AdmIcon name="save" size={16} /> حفظ سند القبض كمسودة</>}</button></div>
     </form>}
     {error&&<div className="error-banner">{error}</div>}
 
@@ -168,17 +169,17 @@ export default function CustomerReceiptBatchesPanel({
       <label>تاريخ المردود<input required type="date" value={refundForm.refund_date} min={batches.find(row=>row.id===refundForm.batchId)?.receipt_date} onChange={event=>setRefundForm(old=>old?{...old,refund_date:event.target.value}:old)}/></label>
       <label>المبلغ<input required type="number" min="0.0001" max={batches.find(row=>row.id===refundForm.batchId)?.unallocated_amount||"0"} step="0.0001" value={refundForm.amount} onChange={event=>setRefundForm(old=>old?{...old,amount:event.target.value}:old)}/></label>
       <label>حساب الصرف<select required value={refundForm.treasury_account} onChange={event=>setRefundForm(old=>old?{...old,treasury_account:event.target.value}:old)}><option value="">اختر الخزينة / البنك</option>{treasuryAccounts.filter(row=>row.is_active&&(!row.branch||row.branch===batches.find(item=>item.id===refundForm.batchId)?.branch)).map(row=><option key={row.id} value={row.id}>{row.code} - {row.name_ar} ({row.kind==="cash"?"خزينة":"بنك"})</option>)}</select></label>
-      <div className="inventory-form-actions inventory-wide"><button className="primary-button" type="submit" disabled={busy||!refundForm.treasury_account||Number(refundForm.amount)<=0}>حفظ مردود العميل كمسودة</button><button type="button" className="subtle-button" onClick={()=>setRefundForm(null)}>إلغاء</button></div>
+      <div className="inventory-form-actions inventory-wide"><button className="primary-button" type="submit" disabled={busy||!refundForm.treasury_account||Number(refundForm.amount)<=0}><AdmIcon name="save" size={16} /> حفظ مردود العميل كمسودة</button><button type="button" className="subtle-button" onClick={()=>setRefundForm(null)}>إلغاء</button></div>
     </form>}
     <div className="data-table-wrap"><table><thead><tr><th>رقم المردود</th><th>العميل</th><th>سند القبض الأصلي</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th>القيد</th><th>الإجراء</th></tr></thead><tbody>
-      {refunds.map(refund=><tr key={refund.id}><td className="code-cell">{refund.refund_number}</td><td>{refund.customer_name}</td><td>{refund.source_receipt_number}</td><td>{refund.refund_date}</td><td>{money(refund.amount)}</td><td>{refund.status==="reversed"?"معكوس":refund.status==="posted"?"مرحّل":"مسودة"}</td><td>{refund.status==="reversed"?refund.reversal_journal_number||"—":refund.journal_number||"—"}</td><td><div className="table-actions">{refund.status==="draft"&&<button type="button" className="primary-button" disabled={busy} onClick={()=>void postRefund(refund)}>ترحيل</button>}{refund.status==="posted"&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>void reverseRefund(refund)}>عكس</button>}</div></td></tr>)}
+      {refunds.map(refund=><tr key={refund.id}><td className="code-cell">{refund.refund_number}</td><td>{refund.customer_name}</td><td>{refund.source_receipt_number}</td><td>{refund.refund_date}</td><td>{money(refund.amount)}</td><td>{refund.status==="reversed"?"معكوس":refund.status==="posted"?"مرحّل":"مسودة"}</td><td>{refund.status==="reversed"?refund.reversal_journal_number||"—":refund.journal_number||"—"}</td><td><div className="table-actions">{refund.status==="draft"&&<button type="button" className="primary-button" disabled={busy} onClick={()=>void postRefund(refund)}><AdmIcon name="check" size={16} /> ترحيل</button>}{refund.status==="posted"&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>void reverseRefund(refund)}><AdmIcon name="refresh" size={16} /> عكس</button>}</div></td></tr>)}
     </tbody></table>{!refunds.length&&<div className="table-empty">لا توجد مردودات دفعات مقدمة.</div>}</div>
     {pendingAllocation&&<form className="inventory-form" onSubmit={allocateAdvance}>
       <h3 className="inventory-wide">تخصيص دفعة مقدمة · {batches.find(row=>row.id===pendingAllocation.batchId)?.receipt_number}</h3>
       <label>الفاتورة<select required value={pendingAllocation.invoice} onChange={event=>setPendingAllocation(old=>old?{...old,invoice:event.target.value}:old)}><option value="">اختر فاتورة مستحقة</option>{invoices.filter(invoice=>invoice.customer===batches.find(row=>row.id===pendingAllocation.batchId)?.customer&&invoice.status==="posted"&&!invoice.transaction_currency&&Number(invoice.balance_due||0)>0).map(invoice=><option key={invoice.id} value={invoice.id}>{invoice.invoice_number} · متبقي {money(invoice.balance_due)}</option>)}</select></label>
       <label>تاريخ التخصيص<input required type="date" value={pendingAllocation.allocation_date} onChange={event=>setPendingAllocation(old=>old?{...old,allocation_date:event.target.value}:old)}/></label>
       <label>مبلغ التخصيص<input required type="number" min="0.0001" step="0.0001" value={pendingAllocation.amount} onChange={event=>setPendingAllocation(old=>old?{...old,amount:event.target.value}:old)}/></label>
-      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy||!pendingAllocation.invoice}>حفظ التخصيص</button><button className="subtle-button" type="button" onClick={()=>setPendingAllocation(null)}>إلغاء</button></div>
+      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy||!pendingAllocation.invoice}><AdmIcon name="save" size={16} /> حفظ التخصيص</button><button className="subtle-button" type="button" onClick={()=>setPendingAllocation(null)}>إلغاء</button></div>
     </form>}
     <div className="data-table-wrap"><table><thead><tr><th>رقم السند</th><th>العميل</th><th>التاريخ</th><th>المبلغ</th><th>المخصص</th><th>دفعة مقدمة</th><th>الحالة</th><th>القيد</th><th>الإجراء</th></tr></thead><tbody>
       {batches.map(batch=><tr key={batch.id}>
@@ -187,7 +188,7 @@ export default function CustomerReceiptBatchesPanel({
         <td>{batch.status==="reversed"?"معكوس":batch.status==="posted"?"مرحّل":"مسودة"}</td>
         <td>{batch.status==="reversed"?batch.reversal_journal_number||"—":batch.journal_number||"—"}</td>
         <td><div className="table-actions">
-          <button type="button" className="subtle-button" onClick={()=>onPrint(batch)}>معاينة / طباعة</button>
+          <button type="button" className="subtle-button" onClick={()=>onPrint(batch)}><AdmIcon name="print" size={16} /> معاينة / طباعة</button>
           {batch.status==="draft"&&<button type="button" className="primary-button" disabled={busy} onClick={()=>void postBatch(batch)}>ترحيل</button>}
           {batch.status==="posted"&&<><button type="button" className="subtle-button" disabled={busy||Number(batch.unallocated_amount)<=0} onClick={()=>setPendingAllocation({batchId:batch.id,invoice:"",amount:batch.unallocated_amount,allocation_date:today()})}>تخصيص دفعة</button><button type="button" className="subtle-button" disabled={busy||Number(batch.unallocated_amount)<=0} onClick={()=>setRefundForm({batchId:batch.id,refund_number:"",refund_date:today(),amount:batch.unallocated_amount,treasury_account:""})}>رد مبلغ</button><button type="button" className="subtle-button" disabled={busy} onClick={()=>void reverseBatch(batch)}>عكس</button></>}
         </div></td>
