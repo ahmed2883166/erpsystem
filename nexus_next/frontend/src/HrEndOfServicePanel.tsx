@@ -30,6 +30,7 @@ export default function HrEndOfServicePanel({
   const [treasuryAccount, setTreasuryAccount] = useState("");
   const [expenseAccount, setExpenseAccount] = useState("");
   const [payableAccount, setPayableAccount] = useState("");
+  const [transactionDate, setTransactionDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -79,6 +80,7 @@ export default function HrEndOfServicePanel({
       const result = await hrApi.payEndOfServiceSettlement(id, {
         treasury_account: Number(treasuryAccount), expense_account: Number(expenseAccount),
         payable_account: Number(payableAccount),
+        ...(transactionDate ? {transaction_date: transactionDate} : {}),
       });
       await load();
       setNotice(result.approval_pending
@@ -147,6 +149,7 @@ export default function HrEndOfServicePanel({
       <label>الخزينة / البنك للصرف<select value={treasuryAccount} onChange={e=>setTreasuryAccount(e.target.value)}><option value="">اختر حساب خزينة</option>{treasuryAccounts.filter(x=>x.is_active).map(x=><option key={x.id} value={x.id}>{x.code} — {x.name_ar} ({x.currency_code})</option>)}</select></label>
       <label>حساب مصروف نهاية الخدمة<select value={expenseAccount} onChange={e=>setExpenseAccount(e.target.value)}><option value="">اختر حساب المصروف</option>{expenseAccounts.map(x=><option key={x.id} value={x.id}>{x.code} — {x.name_ar}</option>)}</select></label>
       <label>حساب التزام مستحقات نهاية الخدمة<select value={payableAccount} onChange={e=>setPayableAccount(e.target.value)}><option value="">اختر حساب الالتزام</option>{payableAccounts.map(x=><option key={x.id} value={x.id}>{x.code} — {x.name_ar}</option>)}</select></label>
+      <label>تاريخ الإثبات والصرف (اختياري، ويُثبت بعد إنشاء القيد)<input type="date" value={transactionDate} onChange={e=>setTransactionDate(e.target.value)} /></label>
     </div>
   </section>;
 }
