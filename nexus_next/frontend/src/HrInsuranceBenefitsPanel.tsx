@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { hrApi, type HrEmployee, type HrInsuranceEvent, type HrEmployeeBenefit } from "./api";
+import AdmIcon from "./AdmIcon";
 
 const actionLabels: Record<HrInsuranceEvent["action"], string> = {
   enrolled: "اشتراك جديد", wage_changed: "تعديل الأجر التأميني",
@@ -92,7 +93,7 @@ export default function HrInsuranceBenefitsPanel({ companyId, employees }: { com
       <label>الأجر التأميني<input type="number" min="0" step="0.0001" value={eventDraft.insurance_wage_snapshot} onChange={e=>setEventDraft(v=>({...v,insurance_wage_snapshot:e.target.value}))} disabled={["suspended","withdrawn"].includes(eventDraft.action)}/></label>
       <label>مرجع المستند<input maxLength={100} value={eventDraft.reference} onChange={e=>setEventDraft(v=>({...v,reference:e.target.value}))}/></label>
       <label className="form-wide">ملاحظات<input value={eventDraft.notes} onChange={e=>setEventDraft(v=>({...v,notes:e.target.value}))}/></label>
-      <div className="form-actions form-wide"><button className="primary-button" disabled={busy || !eventDraft.employee}>تسجيل الحركة التأمينية</button></div>
+      <div className="form-actions form-wide"><button className="primary-button" disabled={busy || !eventDraft.employee}><AdmIcon name="save" size={16} /> تسجيل الحركة التأمينية</button></div>
     </form>
     <div className="data-table-wrap"><table><thead><tr><th>التاريخ</th><th>الموظف</th><th>الحركة</th><th>الأجر التأميني</th><th>المرجع</th><th>ملاحظات</th></tr></thead><tbody>
       {events.map(row=><tr key={row.id}><td>{row.effective_date}</td><td>{row.employee_name || employeeMap.get(row.employee)?.full_name_ar || "—"}</td><td>{actionLabels[row.action]}</td><td>{row.insurance_wage_snapshot}</td><td>{row.reference || "—"}</td><td>{row.notes || "—"}</td></tr>)}
@@ -109,10 +110,10 @@ export default function HrInsuranceBenefitsPanel({ companyId, employees }: { com
       <label>تكلفة الشركة شهريًا<input type="number" min="0" step="0.0001" value={benefitDraft.monthly_company_cost} onChange={e=>setBenefitDraft(v=>({...v,monthly_company_cost:e.target.value}))}/></label>
       <label>حصة الموظف شهريًا<input type="number" min="0" step="0.0001" value={benefitDraft.monthly_employee_share} onChange={e=>setBenefitDraft(v=>({...v,monthly_employee_share:e.target.value}))}/></label>
       <label className="form-wide">ملاحظات<input value={benefitDraft.notes} onChange={e=>setBenefitDraft(v=>({...v,notes:e.target.value}))}/></label>
-      <div className="form-actions form-wide"><button className="primary-button" disabled={busy || !benefitDraft.employee}>إضافة ميزة</button></div>
+      <div className="form-actions form-wide"><button className="primary-button" disabled={busy || !benefitDraft.employee}><AdmIcon name="add" size={16} /> إضافة ميزة</button></div>
     </form>
     <div className="data-table-wrap"><table><thead><tr><th>الموظف</th><th>الميزة</th><th>مقدم الخدمة</th><th>الوثيقة</th><th>السريان</th><th>تكلفة الشركة</th><th>حصة الموظف</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
-      {benefits.map(row=><tr key={row.id}><td>{row.employee_name || employeeMap.get(row.employee)?.full_name_ar || "—"}</td><td>{benefitLabels[row.benefit_type]} — {row.name}</td><td>{row.provider || "—"}</td><td>{row.policy_reference || "—"}</td><td>{row.effective_from} — {row.effective_to || "مستمرة"}</td><td>{row.monthly_company_cost} {row.currency_code}</td><td>{row.monthly_employee_share} {row.currency_code}</td><td>{benefitStatus[row.status]}</td><td>{row.status!=="ended"&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>void endBenefit(row)}>إنهاء</button>}</td></tr>)}
+      {benefits.map(row=><tr key={row.id}><td>{row.employee_name || employeeMap.get(row.employee)?.full_name_ar || "—"}</td><td>{benefitLabels[row.benefit_type]} — {row.name}</td><td>{row.provider || "—"}</td><td>{row.policy_reference || "—"}</td><td>{row.effective_from} — {row.effective_to || "مستمرة"}</td><td>{row.monthly_company_cost} {row.currency_code}</td><td>{row.monthly_employee_share} {row.currency_code}</td><td>{benefitStatus[row.status]}</td><td>{row.status!=="ended"&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>void endBenefit(row)}><AdmIcon name="disable" size={16} /> إنهاء</button>}</td></tr>)}
     </tbody></table>{!benefits.length&&<div className="table-empty">لا توجد مزايا مسجلة.</div>}</div>
     {busy&&<p className="form-hint" aria-live="polite">جارٍ حفظ البيانات…</p>}
   </section>;
