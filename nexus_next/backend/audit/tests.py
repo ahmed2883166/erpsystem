@@ -232,6 +232,15 @@ class AuditEventApiTests(TestCase):
         self.assertEqual(response.data["results"][0]["actor_username"], "audit-reader")
         self.assertEqual(response.data["results"][0]["id"], event.pk)
 
+    def test_operational_roles_are_limited_to_their_modules(self):
+        membership = CompanyMembership.objects.get(user=self.user, company=self.company)
+        membership.role = "purchasing_manager"
+        membership.save()
+        accounting_response = self.client.get("/api/accounting/journal-entries/?company=%s" % self.company.pk)
+        purchasing_response = self.client.get("/api/purchasing/purchase-orders/?company=%s" % self.company.pk)
+        self.assertEqual(accounting_response.status_code, 403)
+        self.assertEqual(purchasing_response.status_code, 200)
+
     def test_viewer_role_cannot_read_company_audit_log(self):
         membership = CompanyMembership.objects.get(user=self.user, company=self.company)
         membership.role = "viewer"
