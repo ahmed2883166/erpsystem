@@ -35,7 +35,6 @@ class JournalEntryKeysetPaginationTests(TestCase):
             company=cls.company,
             code="HQ",
             name_ar="الرئيسي",
-            name_en="Head Office",
             is_head_office=True,
         )
         cls.fiscal_year = FiscalYear.objects.create(
