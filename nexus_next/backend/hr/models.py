@@ -1207,9 +1207,15 @@ class EndOfServiceSettlement(models.Model):
             raise ValidationError({"service_end_date": "تاريخ نهاية الخدمة يسبق تاريخ التعيين."})
         if self.eligible_months != min(self.service_months, self.max_service_months_snapshot):
             raise ValidationError({"eligible_months": "الأشهر المحتسبة يجب ألا تتجاوز مدة الخدمة أو الحد الأقصى في القاعدة."})
-        expected = self.basic_salary_snapshot * self.eligible_months * self.monthly_multiplier_snapshot
+        expected = (self.basic_salary_snapshot * self.eligible_months * self.monthly_multiplier_snapshot).quantize(Decimal("0.0001"))
         if self.base_entitlement != expected:
             raise ValidationError({"base_entitlement": "قيمة الاستحقاق الأساسي لا تطابق لقطات الراتب والأشهر ومعامل القاعدة."})
+        expected_leave_cash = (
+            self.basic_salary_snapshot / self.leave_daily_divisor_snapshot
+            * self.leave_balance_days_snapshot
+        ).quantize(Decimal("0.0001"))
+        if self.leave_cash_snapshot != expected_leave_cash:
+            raise ValidationError({"leave_cash_snapshot": "مقابل رصيد الإجازة لا يطابق الراتب ومقسم اليوم والأيام المحفوظة."})
         expected_net = (
             self.base_entitlement + self.leave_cash_snapshot + self.additional_entitlements
             - self.deductions - self.outstanding_loans_snapshot
