@@ -2435,3 +2435,20 @@ body { color:var(--ui-text); font-family:"Segoe UI",Tahoma,Arial,sans-serif; lin
   .app-shell .inventory-actions button,
   .app-shell .form-actions button { min-height: 40px; }
 }
+
+
+/* توحيد محاذاة الأيقونات داخل الأزرار والتبويبات في جميع الوحدات. */
+.primary-button,.subtle-button,.text-action-button,.add-line-button,.remove-line-button,.inventory-tab{
+  align-items:center;
+  gap:7px;
+}
+.subtle-button,.text-action-button,.add-line-button,.remove-line-button{
+  display:inline-flex;
+  justify-content:center;
+}
+.primary-button svg,.subtle-button svg,.text-action-button svg,.add-line-button svg,.remove-line-button svg,.inventory-tab svg{
+  display:block;
+  flex:0 0 auto;
+  width:16px;
+  height:16px;
+}
