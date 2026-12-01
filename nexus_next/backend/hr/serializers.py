@@ -501,6 +501,10 @@ class EmployeeBusinessTripSerializer(serializers.ModelSerializer):
     advance_transaction_id = serializers.IntegerField(read_only=True, allow_null=True)
     advance_transaction_status = serializers.CharField(source="advance_transaction.status", read_only=True, allow_null=True)
     advance_journal_number = serializers.CharField(source="advance_transaction.journal_entry.entry_number", read_only=True, allow_null=True)
+    settlement_journal_number = serializers.CharField(source="settlement_journal_entry.entry_number", read_only=True, allow_null=True)
+    settlement_cash_transaction_id = serializers.IntegerField(read_only=True, allow_null=True)
+    settlement_cash_transaction_status = serializers.CharField(source="settlement_cash_transaction.status", read_only=True, allow_null=True)
+    settlement_cash_transaction_kind = serializers.CharField(source="settlement_cash_transaction.kind", read_only=True, allow_null=True)
 
     class Meta:
         model = EmployeeBusinessTrip
@@ -508,6 +512,8 @@ class EmployeeBusinessTripSerializer(serializers.ModelSerializer):
         read_only_fields = (
             "status", "actual_expenses", "settlement_note", "settlement_date",
             "advance_receivable_account", "advance_transaction",
+            "settlement_expense_account", "settlement_payable_account", "settlement_journal_entry",
+            "settlement_cash_transaction",
             "created_by", "decided_by", "decided_at", "settled_by",
             "created_at", "updated_at",
         )
