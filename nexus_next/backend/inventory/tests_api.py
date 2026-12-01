@@ -141,6 +141,57 @@ class InventoryApiTests(APITestCase):
         self.assertEqual(response.status_code, 403, response.data)
 
 
+    def test_warehouse_clerk_can_only_prepare_draft_movements_without_cost_visibility(self):
+        clerk = get_user_model().objects.create_user(
+            username="inventory_warehouse_clerk", password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=clerk, company=self.company, role="warehouse_clerk", all_branches=True,
+        )
+        product = Product.objects.create(
+            company=self.company, unit=self.unit, code="CLERK-P-01", name_ar="صنف أمين المخزن",
+            purchase_price=Decimal("12.50"), sale_price=Decimal("18.00"),
+        )
+        warehouse = self._warehouse("CLERK-WH-01")
+        self.client.force_authenticate(clerk)
+
+        created = self.client.post("/api/inventory/movements/", {
+            "company": self.company.pk,
+            "movement_number": "CLERK-DRAFT-001",
+            "movement_type": "receipt",
+            "movement_date": "2026-11-30",
+            "destination_warehouse": warehouse.pk,
+            "lines": [{"product": product.pk, "quantity": "2"}],
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["status"], "draft")
+        self.assertNotIn("journal_entries", created.data)
+        self.assertNotIn("unit_cost", created.data["lines"][0])
+        self.assertNotIn("cost_amount", created.data["lines"][0])
+        saved_line = StockMovement.objects.get(pk=created.data["id"]).lines.get()
+        self.assertEqual(saved_line.unit_cost, Decimal("0"))
+
+        cost_injection = self.client.post("/api/inventory/movements/", {
+            "company": self.company.pk,
+            "movement_number": "CLERK-DRAFT-002",
+            "movement_type": "receipt",
+            "movement_date": "2026-11-30",
+            "destination_warehouse": warehouse.pk,
+            "lines": [{"product": product.pk, "quantity": "1", "unit_cost": "12.50"}],
+        }, format="json")
+        self.assertEqual(cost_injection.status_code, 400, cost_injection.data)
+
+        posted = self.client.post(f"/api/inventory/movements/{created.data['id']}/post/", {}, format="json")
+        self.assertEqual(posted.status_code, 403, posted.data)
+
+        product_response = self.client.get(f"/api/inventory/products/{product.pk}/")
+        self.assertEqual(product_response.status_code, 200, product_response.data)
+        self.assertNotIn("purchase_price", product_response.data)
+        self.assertNotIn("sale_price", product_response.data)
+
+        balances = self.client.get(f"/api/inventory/balances/?warehouse={warehouse.pk}")
+        self.assertEqual(balances.status_code, 403, balances.data)
+
     def _warehouse(self, code):
         return Warehouse.objects.create(company=self.company, branch=self.branch, code=code, name_ar=code)
 
