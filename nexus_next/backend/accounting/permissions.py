@@ -88,6 +88,16 @@ class CompanyRolePermission(BasePermission):
             return False
         if _is_hr_only_for_request(request.user, request, view):
             return False
+        # Internal auditors are strictly read-only, including create endpoints
+        # where DRF does not invoke object-level permissions.
+        from companies.models import CompanyMembership
+        if request.method not in SAFE_METHODS and CompanyMembership.objects.filter(
+            user=request.user,
+            is_active=True,
+            company__is_active=True,
+            role=CompanyMembership.Role.INTERNAL_AUDITOR,
+        ).exists():
+            return False
         # Warehouse clerks are restricted to inventory endpoints, including read-only APIs.
         from companies.models import CompanyMembership
         if CompanyMembership.objects.filter(
