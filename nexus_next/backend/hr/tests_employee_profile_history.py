@@ -197,6 +197,25 @@ class EmployeeProfileHistoryTests(TestCase):
         with self.assertRaises(ValidationError):
             rule.full_clean()
 
+    def test_end_of_service_retry_reuses_original_accounting_date(self):
+        original_date = date(2026, 11, 30)
+        self.assertEqual(
+            EndOfServiceSettlementViewSet._resolve_transaction_date(None, original_date),
+            original_date,
+        )
+        self.assertEqual(
+            EndOfServiceSettlementViewSet._resolve_transaction_date("", original_date),
+            original_date,
+        )
+        self.assertEqual(
+            EndOfServiceSettlementViewSet._resolve_transaction_date("2026-12-01", original_date),
+            date(2026, 12, 1),
+        )
+        self.assertIsNone(
+            EndOfServiceSettlementViewSet._resolve_transaction_date("not-a-date", original_date),
+        )
+
+
     def test_end_of_service_service_months_and_twenty_month_cap(self):
         self.assertEqual(
             EndOfServiceSettlementViewSet._service_months(date(2024, 1, 1), date(2026, 12, 1)),
