@@ -1887,6 +1887,7 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
     @transaction.atomic
     def pay(self, request, pk=None):
         """إنشاء سند صرف نهاية الخدمة وترحيله مرة واحدة بعد الاعتماد."""
+        from accounting.models import ChartOfAccount
         settlement = EndOfServiceSettlement.objects.select_for_update(of=("self",)).select_related(
             "employee", "employee__company__base_currency", "employee__branch",
             "treasury_transaction", "treasury_transaction__source_account",
