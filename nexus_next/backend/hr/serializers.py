@@ -520,6 +520,9 @@ class EmployeeBusinessTripSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"end_date": "تاريخ نهاية المأمورية يسبق تاريخ بدايتها."})
         if exchange_rate <= 0:
             raise serializers.ValidationError({"exchange_rate": "سعر الصرف يجب أن يكون أكبر من صفر."})
+        per_diem_days = attrs.get("per_diem_days", getattr(self.instance, "per_diem_days", Decimal("0")))
+        if start_date and end_date and per_diem_days > Decimal((end_date - start_date).days + 1):
+            raise serializers.ValidationError({"per_diem_days": "عدد أيام البدل لا يمكن أن يتجاوز مدة المأمورية."})
         if employee and currency and currency.pk == employee.company.base_currency_id and exchange_rate != Decimal("1"):
             raise serializers.ValidationError({"exchange_rate": "سعر صرف العملة الأساسية يجب أن يساوي 1."})
         for field in ("per_diem_rate", "per_diem_days", "expected_expenses", "advance_amount"):
