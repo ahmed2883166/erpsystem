@@ -1042,6 +1042,12 @@ class EndOfServiceRuleSetSerializer(serializers.ModelSerializer):
 
 
 class EndOfServiceSettlementSerializer(serializers.ModelSerializer):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance is not None:
+            for field in ("employee", "rule_set", "service_end_date"):
+                self.fields[field].read_only = True
+
     employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
     rule_name = serializers.CharField(source="rule_set.name", read_only=True)
     currency_code = serializers.CharField(source="currency.code", read_only=True)
