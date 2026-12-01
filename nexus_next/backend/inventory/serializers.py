@@ -390,8 +390,8 @@ class StockBalanceSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         request = self.context.get("request")
         if request and has_company_role(request.user, instance.warehouse.company_id, ("warehouse_clerk",)) and not has_company_role(request.user, instance.warehouse.company_id, ("admin", "accountant")):
-            data["average_cost"] = "0.0000"
-            data["inventory_value"] = "0.0000"
+            data.pop("average_cost", None)
+            data.pop("inventory_value", None)
         return data
 
 
