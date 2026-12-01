@@ -61,9 +61,14 @@ class WarehouseClerkExcludedPermission(BasePermission):
             return False
         if _is_hr_only_for_request(request.user, request, view):
             return False
-        if _is_hr_module(view):
-            return True
         from companies.models import CompanyMembership
+        if _is_hr_module(view):
+            return not CompanyMembership.objects.filter(
+                user=request.user,
+                is_active=True,
+                company__is_active=True,
+                role=CompanyMembership.Role.WAREHOUSE_CLERK,
+            ).exists()
         return not CompanyMembership.objects.filter(
             user=request.user,
             is_active=True,
@@ -90,17 +95,15 @@ class CompanyRolePermission(BasePermission):
             return False
         if _is_hr_only_for_request(request.user, request, view):
             return False
-        if not _is_hr_module(view):
-            # Warehouse clerks are restricted to inventory endpoints, including read-only APIs.
-            from companies.models import CompanyMembership
-            if CompanyMembership.objects.filter(
-                user=request.user,
-                is_active=True,
-                company__is_active=True,
-                role=CompanyMembership.Role.WAREHOUSE_CLERK,
-            ).exists():
-                if not view.__class__.__module__.startswith("inventory."):
-                    return False
+        # Warehouse clerks are restricted to inventory endpoints, including read-only APIs.
+        from companies.models import CompanyMembership
+        if CompanyMembership.objects.filter(
+            user=request.user,
+            is_active=True,
+            company__is_active=True,
+            role=CompanyMembership.Role.WAREHOUSE_CLERK,
+        ).exists() and not view.__class__.__module__.startswith("inventory."):
+            return False
         return True
 
     def has_object_permission(self, request, view, obj):
