@@ -226,8 +226,26 @@ class CompanyMembershipSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = CompanyMembership
-        fields = ("id", "company", "company_code", "user", "username", "display_name", "employee_name", "role", "all_branches", "branches", "is_active", "created_at")
+        fields = ("id", "company", "company_code", "user", "username", "display_name", "employee_name", "role", "all_branches", "branches", "is_active", "module_denials", "created_at")
         read_only_fields = ("created_at",)
+
+    def validate_module_denials(self, value):
+        """Validate deny-only per-module action restrictions without granting role powers."""
+        allowed_modules = {
+            "accounting", "sales", "purchasing", "inventory", "treasury",
+            "fixed_assets", "customers", "suppliers", "hr", "reports",
+        }
+        allowed_actions = {"view", "create", "update", "delete", "post", "approve", "export"}
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("يجب أن تكون قيود الصلاحيات في صورة مجموعات حسب القسم.")
+        if set(value) - allowed_modules:
+            raise serializers.ValidationError("يوجد قسم غير معروف ضمن قيود الصلاحيات.")
+        cleaned = {}
+        for module, actions in value.items():
+            if not isinstance(actions, list) or any(action not in allowed_actions for action in actions):
+                raise serializers.ValidationError({module: "حدد إجراءات المنع من القائمة المسموح بها."})
+            cleaned[module] = sorted(set(actions))
+        return cleaned
 
     def validate_user(self, user):
         """التحقق من صحة البيانات والعلاقات المرتبطة قبل حفظ السجل."""
