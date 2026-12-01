@@ -514,12 +514,14 @@ class EmployeeBusinessTripSerializer(serializers.ModelSerializer):
         start_date = attrs.get("start_date", getattr(self.instance, "start_date", None))
         end_date = attrs.get("end_date", getattr(self.instance, "end_date", None))
         exchange_rate = attrs.get("exchange_rate", getattr(self.instance, "exchange_rate", 1))
-        if employee and currency and employee.company_id is None:
-            raise serializers.ValidationError({"currency": "تعذر تحديد شركة الموظف."})
+        if currency and not currency.is_active:
+            raise serializers.ValidationError({"currency": "لا يمكن استخدام عملة غير نشطة في مأمورية جديدة."})
         if start_date and end_date and end_date < start_date:
             raise serializers.ValidationError({"end_date": "تاريخ نهاية المأمورية يسبق تاريخ بدايتها."})
         if exchange_rate <= 0:
             raise serializers.ValidationError({"exchange_rate": "سعر الصرف يجب أن يكون أكبر من صفر."})
+        if employee and currency and currency.pk == employee.company.base_currency_id and exchange_rate != Decimal("1"):
+            raise serializers.ValidationError({"exchange_rate": "سعر صرف العملة الأساسية يجب أن يساوي 1."})
         for field in ("per_diem_rate", "per_diem_days", "expected_expenses", "advance_amount"):
             value = attrs.get(field, getattr(self.instance, field, 0) if self.instance else 0)
             if value < 0:
