@@ -1587,7 +1587,9 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
         if cycle.status != PayrollCycle.Status.CALCULATED:
             raise ValidationError("يجب احتساب الدورة أولًا قبل إرسالها للمراجعة.")
         cycle.status = PayrollCycle.Status.REVIEW
-        cycle.save(update_fields=("status", "updated_at"))
+        cycle.reviewed_by = request.user
+        cycle.reviewed_at = timezone.now()
+        cycle.save(update_fields=("status", "reviewed_by", "reviewed_at", "updated_at"))
         return response.Response(self.get_serializer(cycle).data)
 
     @decorators.action(detail=True, methods=("post",))
