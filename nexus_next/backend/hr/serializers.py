@@ -240,10 +240,15 @@ class EmployeeSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         """Expose only the employee data permitted by the current company role."""
         data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        can_view_compensation = self._can_view_compensation or bool(
+            user and user.is_authenticated and instance.user_id == user.pk
+        )
         if not self._can_view_sensitive_data(instance):
             for field in ("national_id", "insurance_number", "bank_account"):
                 data[field] = "••••••••" if data[field] else ""
-        if not self._can_view_compensation:
+        if not can_view_compensation:
             for field in ("basic_salary", "insurance_wage", "payment_method", "bank_name", "bank_account"):
                 data.pop(field, None)
         return data
