@@ -388,7 +388,10 @@ class CustomerReceipt(models.Model):
     journal_entry = models.OneToOneField("accounting.JournalEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="customer_receipt")
     created_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="created_customer_receipts")
     created_at = models.DateTimeField(auto_now_add=True)
+    posted_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="posted_customer_receipts")
     posted_at = models.DateTimeField(null=True, blank=True)
+    reversed_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="reversed_customer_receipts")
+    reversed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ("-receipt_date", "-id")
