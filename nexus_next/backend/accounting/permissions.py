@@ -91,12 +91,18 @@ class CompanyRolePermission(BasePermission):
         # Internal auditors are strictly read-only, including create endpoints
         # where DRF does not invoke object-level permissions.
         from companies.models import CompanyMembership
-        if request.method not in SAFE_METHODS and CompanyMembership.objects.filter(
-            user=request.user,
-            is_active=True,
-            company__is_active=True,
-            role=CompanyMembership.Role.INTERNAL_AUDITOR,
-        ).exists():
+        company_id = _requested_company_id(request)
+        if (
+            request.method not in SAFE_METHODS
+            and company_id is not None
+            and CompanyMembership.objects.filter(
+                user=request.user,
+                company_id=company_id,
+                is_active=True,
+                company__is_active=True,
+                role=CompanyMembership.Role.INTERNAL_AUDITOR,
+            ).exists()
+        ):
             return False
         # Warehouse clerks are restricted to inventory endpoints, including read-only APIs.
         from companies.models import CompanyMembership
@@ -115,5 +121,7 @@ class CompanyRolePermission(BasePermission):
             return False
         if request.method in SAFE_METHODS:
             return True
+        if has_company_role(request.user, obj.company_id, ("internal_auditor",)):
+            return False
         roles = getattr(view, "admin_roles", ("admin",)) if view.action == "destroy" else getattr(view, "write_roles", ("admin", "accountant"))
         return has_company_role(request.user, obj.company_id, roles)
