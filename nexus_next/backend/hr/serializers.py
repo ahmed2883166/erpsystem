@@ -498,12 +498,16 @@ class EmployeeBusinessTripSerializer(serializers.ModelSerializer):
     advance_amount_base = serializers.DecimalField(max_digits=24, decimal_places=8, read_only=True)
     actual_expenses_base = serializers.DecimalField(max_digits=24, decimal_places=8, read_only=True, allow_null=True)
     settlement_difference_base = serializers.DecimalField(max_digits=24, decimal_places=8, read_only=True, allow_null=True)
+    advance_transaction_id = serializers.IntegerField(source="advance_transaction_id", read_only=True, allow_null=True)
+    advance_transaction_status = serializers.CharField(source="advance_transaction.status", read_only=True, allow_null=True)
+    advance_journal_number = serializers.CharField(source="advance_transaction.journal_entry.entry_number", read_only=True, allow_null=True)
 
     class Meta:
         model = EmployeeBusinessTrip
         fields = "__all__"
         read_only_fields = (
             "status", "actual_expenses", "settlement_note", "settlement_date",
+            "advance_receivable_account", "advance_transaction",
             "created_by", "decided_by", "decided_at", "settled_by",
             "created_at", "updated_at",
         )
