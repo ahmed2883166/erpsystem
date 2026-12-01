@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import AdmIcon from "./AdmIcon";
 import { api, fixedAssetsApi, hrApi, type AssetMovement, type FixedAsset, type Branch, type HrEmployee } from "./api";
 
 type Props = { companyId:number|null; onChanged?:()=>void };
@@ -78,7 +79,7 @@ export default function AssetMovementsPanel({companyId,onChanged}:Props) {
       {form.movement_type==="location_change"&&<label>الموقع الجديد<input value={form.to_location} onChange={e=>setForm(v=>({...v,to_location:e.target.value}))}/></label>}
       <label>رقم مستند التسليم / النقل<input required value={form.document_number} onChange={e=>setForm(v=>({...v,document_number:e.target.value}))}/></label>
       <label>ملاحظات<textarea value={form.notes} onChange={e=>setForm(v=>({...v,notes:e.target.value}))}/></label>
-      <button className="primary-button" disabled={busy||!selectedAsset}>{busy?"جارٍ الحفظ…":"إرسال للاعتماد"}</button>
+      <button className="primary-button" disabled={busy||!selectedAsset}>{busy?"جارٍ الحفظ…":<><AdmIcon name="check" size={16} /> إرسال للاعتماد</>}</button>
     </form>
     <div className="data-table-wrap"><table><thead><tr><th>التاريخ / المستند</th><th>الأصل</th><th>نوع الحركة</th><th>من</th><th>إلى</th><th>الحالة</th><th>مراجعة المدير</th></tr></thead>
       <tbody>{rows.map(row=><tr key={row.id}>
@@ -88,7 +89,7 @@ export default function AssetMovementsPanel({companyId,onChanged}:Props) {
         <td>{row.from_branch_name}<div className="table-subtitle">{row.from_employee_name||row.from_custodian||row.from_location||"—"}</div></td>
         <td>{row.to_branch_name}<div className="table-subtitle">{row.to_employee_name||row.to_custodian||row.to_location||"—"}</div></td>
         <td>{row.status==="pending"?"بانتظار الاعتماد":row.status==="approved"?"معتمد":"مرفوض"}</td>
-        <td>{row.status==="pending"?<div className="asset-review-actions"><input aria-label="ملاحظة المراجعة" placeholder="ملاحظة أو سبب الرفض" value={reviewNotes[row.id]||""} onChange={e=>setReviewNotes(v=>({...v,[row.id]:e.target.value}))}/><button type="button" className="subtle-button" disabled={busy} onClick={()=>void review(row,true)}>اعتماد</button><button type="button" className="subtle-button" disabled={busy} onClick={()=>void review(row,false)}>رفض</button></div>:<span>{row.review_note||row.reviewed_by_name||"—"}</span>}</td>
+        <td>{row.status==="pending"?<div className="asset-review-actions"><input aria-label="ملاحظة المراجعة" placeholder="ملاحظة أو سبب الرفض" value={reviewNotes[row.id]||""} onChange={e=>setReviewNotes(v=>({...v,[row.id]:e.target.value}))}/><button type="button" className="subtle-button" disabled={busy} onClick={()=>void review(row,true)}><AdmIcon name="check" size={16} /> اعتماد</button><button type="button" className="subtle-button" disabled={busy} onClick={()=>void review(row,false)}><AdmIcon name="close" size={16} /> رفض</button></div>:<span>{row.review_note||row.reviewed_by_name||"—"}</span>}</td>
       </tr>)}</tbody></table>{!rows.length&&<div className="table-empty">لا توجد مستندات نقل أو عهدة مسجلة.</div>}</div>
   </section>;
 }
