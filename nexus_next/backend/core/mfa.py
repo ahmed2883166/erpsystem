@@ -28,8 +28,27 @@ _RECOVERY_CODE_COUNT = 10
 
 
 def requires_mfa(user):
-    """MFA is enforced only for users who explicitly enabled it."""
-    return bool(user.totp_enabled)
+    """Require MFA for company administrators, accountants, and operational managers."""
+    if user.totp_enabled:
+        return True
+    if not getattr(user, "pk", None):
+        return False
+    from companies.models import CompanyMembership
+
+    privileged_roles = (
+        "admin",
+        "accountant",
+        "hr_manager",
+        "purchasing_manager",
+        "sales_manager",
+        "warehouse_manager",
+    )
+    return CompanyMembership.objects.filter(
+        user_id=user.pk,
+        is_active=True,
+        company__is_active=True,
+        role__in=privileged_roles,
+    ).exists()
 
 
 def _fernet():
