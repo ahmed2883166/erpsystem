@@ -1,9 +1,10 @@
-from rest_framework.permissions import BasePermission, SAFE_METHODS
+from rest_framework.permissions import SAFE_METHODS
 
+from accounting.permissions import CompanyRolePermission
 from companies.access import has_company_role
 
 
-class InventoryAccessPermission(BasePermission):
+class InventoryAccessPermission(CompanyRolePermission):
     """أمين المخزن ينشئ ويعدل مسودات الحركات فقط، ولا يرحّل أو يطّلع على التقييم."""
 
     message = "ليس لديك الصلاحية المطلوبة لتنفيذ هذه العملية."
@@ -16,8 +17,7 @@ class InventoryAccessPermission(BasePermission):
     }
 
     def has_permission(self, request, view):
-        user = request.user
-        if not user or not user.is_authenticated:
+        if not request.user or not request.user.is_authenticated:
             return False
 
         view_name = view.__class__.__name__
@@ -26,11 +26,11 @@ class InventoryAccessPermission(BasePermission):
         if request.method in SAFE_METHODS:
             if view_name in self.restricted_read_viewsets or action == "stock_card":
                 company_id = _requested_company_id(request)
-                if company_id and has_company_role(user, company_id, ("warehouse_clerk",)):
+                if company_id and has_company_role(request.user, company_id, ("warehouse_clerk",)):
                     return False
-                if not company_id and has_company_role_anywhere(user, ("warehouse_clerk",)):
+                if not company_id and has_company_role_anywhere(request.user, ("warehouse_clerk",)):
                     return False
-            return True
+            return super().has_permission(request, view)
 
         if view_name == "StockMovementViewSet" and action == "create":
             company_id = request.data.get("company")
@@ -40,29 +40,23 @@ class InventoryAccessPermission(BasePermission):
                 company_id = int(company_id)
             except (TypeError, ValueError):
                 return False
-            return has_company_role(user, company_id, ("admin", "accountant", "warehouse_clerk"))
+            return has_company_role(
+                request.user, company_id, ("admin", "accountant", "warehouse_clerk")
+            )
 
-        return True
+        return super().has_permission(request, view)
 
     def has_object_permission(self, request, view, obj):
-        if request.method in SAFE_METHODS:
-            return True
-
-        company_id = getattr(obj, "company_id", None)
-        if company_id is None and hasattr(obj, "count"):
-            company_id = obj.count.company_id
-        if company_id is None:
-            return False
-
-        if view.__class__.__name__ == "StockMovementViewSet":
-            action = getattr(view, "action", None)
-            if action in ("update", "partial_update") and getattr(obj, "status", None) == "draft":
-                return has_company_role(
-                    request.user, company_id, ("admin", "accountant", "warehouse_clerk")
-                )
-            return has_company_role(request.user, company_id, ("admin", "accountant"))
-
-        return has_company_role(request.user, company_id, ("admin", "accountant"))
+        if (
+            request.method not in SAFE_METHODS
+            and view.__class__.__name__ == "StockMovementViewSet"
+            and getattr(view, "action", None) in ("update", "partial_update")
+            and getattr(obj, "status", None) == "draft"
+        ):
+            return has_company_role(
+                request.user, obj.company_id, ("admin", "accountant", "warehouse_clerk")
+            )
+        return super().has_object_permission(request, view, obj)
 
 
 def _requested_company_id(request):
