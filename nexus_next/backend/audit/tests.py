@@ -478,6 +478,41 @@ class AuthenticationAndAdminAuditSignalTests(TestCase):
 
 
 
+    def test_document_history_returns_only_exact_document_type_and_company(self):
+        AuditEvent.objects.create(
+            actor=self.user, company=self.company, branch=self.branch,
+            action="create", resource="sales-documents/invoices",
+            object_id="41", http_method="POST", status_code=201, succeeded=True,
+            metadata={"document_type": "sales.salesinvoice", "after": {"invoice_number": "INV-41"}},
+        )
+        AuditEvent.objects.create(
+            actor=self.user, company=self.company, branch=self.branch,
+            action="update", resource="treasury/transactions",
+            object_id="41", http_method="PATCH", status_code=200, succeeded=True,
+            metadata={"document_type": "treasury.treasurytransaction"},
+        )
+        AuditEvent.objects.create(
+            actor=self.user, company=self.other_company, branch=self.other_branch,
+            action="update", resource="sales-documents/invoices",
+            object_id="41", http_method="PATCH", status_code=200, succeeded=True,
+            metadata={"document_type": "sales.salesinvoice"},
+        )
+        response = self.client.get(
+            "/api/audit/document-history/",
+            {"company": self.company.pk, "object_id": "41", "document_type": "sales.salesinvoice"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["metadata"]["after"]["invoice_number"], "INV-41")
+
+    def test_document_history_requires_auditor_membership(self):
+        response = self.client.get(
+            "/api/audit/document-history/",
+            {"company": self.other_company.pk, "object_id": "41", "document_type": "sales.salesinvoice"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+
 class SessionCookieSecuritySettingsTests(TestCase):
     def test_sessions_have_eight_hour_limit_and_expire_when_browser_closes(self):
         self.assertEqual(settings.SESSION_COOKIE_AGE, 8 * 60 * 60)
