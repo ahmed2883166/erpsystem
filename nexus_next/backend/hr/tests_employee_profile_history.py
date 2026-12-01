@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import connection
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from companies.models import Branch, Company, CompanyMembership, Currency
 from accounts.models import User
@@ -11,6 +12,7 @@ from rest_framework.test import APIClient
 from hr.models import Employee, EmployeeEmploymentEvent, EmployeeFamilyMember, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeLeaveBalance, LeaveRequest, EmployeeLoan, PayrollRuleSet
 from hr.serializers import EmployeeContractSerializer, EmployeeFamilyMemberSerializer, EmployeeSerializer, EndOfServiceSettlementSerializer
 from hr.api import EndOfServiceSettlementViewSet
+from treasury.models import TreasuryTransaction
 
 
 @override_settings(
@@ -264,3 +266,38 @@ class EmployeeProfileHistoryTests(TestCase):
         self.assertEqual(settlement.outstanding_loans_snapshot, Decimal("1500.0000"))
         self.assertEqual(settlement.base_entitlement, Decimal("240000.0000"))
         self.assertEqual(settlement.net_amount, Decimal("249500.0000"))
+
+
+    def test_end_of_service_cannot_be_paid_before_approval(self):
+        self.employee.status = Employee.Status.RESIGNED
+        self.employee.termination_date = date(2026, 12, 1)
+        self.employee.save(update_fields=("status", "termination_date"))
+        rule = EndOfServiceRuleSet.objects.create(
+            company=self.company, name="قاعدة منع الصرف المبكر",
+            effective_from=date(2026, 1, 1),
+        )
+        admin = User.objects.create_user(username="eos_pay_admin", password="test-password")
+        CompanyMembership.objects.create(
+            user=admin, company=self.company, role="admin", all_branches=True,
+        )
+        client = APIClient()
+        client.force_authenticate(user=admin)
+        created = client.post("/api/hr/end-of-service-settlements/", {
+            "employee": self.employee.pk, "rule_set": rule.pk,
+            "service_end_date": "2026-12-01", "reason": "استقالة",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        settlement = EndOfServiceSettlement.objects.get(pk=created.data["id"])
+        settlement.status = EndOfServiceSettlement.Status.PENDING
+        settlement.submitted_at = timezone.now()
+        settlement.save(update_fields=("status", "submitted_at", "updated_at"))
+
+        result = client.post(
+            f"/api/hr/end-of-service-settlements/{settlement.pk}/pay/",
+            {}, format="json",
+        )
+        self.assertEqual(result.status_code, 400, result.data)
+        settlement.refresh_from_db()
+        self.assertEqual(settlement.status, EndOfServiceSettlement.Status.PENDING)
+        self.assertIsNone(settlement.treasury_transaction_id)
+        self.assertFalse(TreasuryTransaction.objects.filter(reference=f"EOS:{settlement.pk}").exists())
