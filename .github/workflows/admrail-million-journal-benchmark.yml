@@ -3,8 +3,6 @@ name: Admrail Million Journal Benchmark
 on:
   push:
     branches:
-      - work/nexus-django-react-rebuild
-      - fix/audit-performance-and-owner-toolkit-2026-11
       - admrail-v2
     paths:
       - "nexus_next/backend/scripts/benchmark_million_journals.py"
