@@ -2873,6 +2873,12 @@ class SubledgerReconciliationApiTests(APITestCase):
         self.assertEqual(Decimal(customers["difference"]), Decimal("0"))
         self.assertEqual(customers["source_journal_count"], 1)
         self.assertEqual(customers["unmatched_entry_count"], 0)
+        party = next(item for item in customers["party_balances"] if item["party_id"] == customer.pk)
+        self.assertEqual(Decimal(party["balance"]), Decimal("-125.0000"))
+        self.assertEqual(Decimal(party["gl_balance"]), Decimal("-125.0000"))
+        self.assertEqual(Decimal(party["difference"]), Decimal("0"))
+        self.assertEqual(party["status"], "matched")
+        self.assertEqual(party["source_journal_count"], 1)
 
     def test_customer_refund_is_included_once_in_customer_subledger_reconciliation(self):
         from customers.models import Customer
