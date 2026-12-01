@@ -1,5 +1,6 @@
 from decimal import Decimal
 from rest_framework import serializers
+from companies.identity import EmployeeActorNameField
 from django.db import models
 from companies.models import Currency, ExchangeRate
 from accounting.models import ChartOfAccount
@@ -473,7 +474,7 @@ class CashCommitmentScheduleSerializer(serializers.ModelSerializer):
 class PettyCashFundSerializer(serializers.ModelSerializer):
     company_name = serializers.CharField(source="company.name_ar", read_only=True)
     branch_name = serializers.CharField(source="branch.name_ar", read_only=True)
-    custodian_name = serializers.CharField(source="custodian.get_full_name", read_only=True)
+    custodian_name = EmployeeActorNameField(source="custodian", read_only=True)
     funding_account_name = serializers.CharField(source="funding_account.name_ar", read_only=True)
     petty_cash_account_name = serializers.CharField(source="petty_cash_account.name_ar", read_only=True)
     class Meta:
@@ -597,7 +598,7 @@ class PettyCashExpenseSerializer(serializers.ModelSerializer):
 
 class PettyCashCountSerializer(serializers.ModelSerializer):
     variance = serializers.SerializerMethodField()
-    counted_by_name = serializers.CharField(source="counted_by.get_full_name", read_only=True)
+    counted_by_name = EmployeeActorNameField(source="counted_by", read_only=True)
     class Meta:
         model = PettyCashCount
         fields = ("id", "fund", "count_date", "expected_balance", "actual_balance",
@@ -612,9 +613,9 @@ class PettyCashCountSerializer(serializers.ModelSerializer):
 
 
 class PettyCashCustodianHandoverSerializer(serializers.ModelSerializer):
-    previous_custodian_name = serializers.CharField(source="previous_custodian.get_full_name", read_only=True)
-    new_custodian_name = serializers.CharField(source="new_custodian.get_full_name", read_only=True)
-    handed_over_by_name = serializers.CharField(source="handed_over_by.get_full_name", read_only=True)
+    previous_custodian_name = EmployeeActorNameField(source="previous_custodian", read_only=True)
+    new_custodian_name = EmployeeActorNameField(source="new_custodian", read_only=True)
+    handed_over_by_name = EmployeeActorNameField(source="handed_over_by", read_only=True)
 
     class Meta:
         model = PettyCashCustodianHandover
