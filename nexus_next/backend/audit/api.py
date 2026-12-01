@@ -262,8 +262,6 @@ class AuditEventListView(APIView):
                 "http_method": event.http_method,
                 "status_code": event.status_code,
                 "succeeded": event.succeeded,
-                "ip_address": event.ip_address,
-                "user_agent": event.user_agent,
                 "metadata": event.metadata,
             } for event in events],
         })
