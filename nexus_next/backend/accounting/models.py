@@ -250,7 +250,10 @@ class JournalEntry(models.Model):
     reversal_of = models.OneToOneField("self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversal_entry")
     created_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="created_journals")
     created_at = models.DateTimeField(auto_now_add=True)
+    posted_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="posted_journals")
     posted_at = models.DateTimeField(null=True, blank=True)
+    reversed_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="reversed_journals")
+    reversed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ("-entry_date", "-entry_number")
