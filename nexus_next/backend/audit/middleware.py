@@ -32,8 +32,11 @@ _AUDIT_SNAPSHOT_FIELDS = {
     "unit_price", "price", "discount_percent", "discount_total", "net_total",
     "tax_total", "grand_total", "quantity", "received_quantity", "approved_by_id",
     "reviewed_by_id", "created_by_id", "posted_by_id", "received_by_id",
-    "dispatched_by_id", "confirmed_by_id", "awarded_by_id", "rejected_by_id", "requested_by_id", "supplier_id",
-    "customer_id", "warehouse_id", "branch_id", "reason", "discount_reason", "price_override_reason", "source_type",
+    "dispatched_by_id", "confirmed_by_id", "awarded_by_id", "rejected_by_id",
+    "requested_by_id", "submitted_by_id", "sent_by_id", "accepted_by_id", "paid_by_id", "supplier_id",
+    "customer_id", "warehouse_id", "branch_id", "reason", "discount_reason", "price_override_reason", "decision_note", "source_type",
+    "submitted_at", "sent_at", "accepted_at", "approved_at", "reviewed_at", "posted_at",
+    "received_at", "delivered_at", "confirmed_at", "awarded_at", "paid_at", "reversed_at",
 }
 
 
