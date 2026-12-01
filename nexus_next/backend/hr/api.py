@@ -23,13 +23,14 @@ from companies.access import accessible_branches, accessible_companies, can_acce
 from .models import (
     AttendanceRecord, Department, Employee, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
-    PayrollRuleSet,
+    PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
 )
 from .serializers import (
     AttendanceRecordSerializer, DepartmentSerializer, EmployeeComponentSerializer, EmployeeFamilyMemberSerializer, EmployeeContractSerializer, EmployeeEmploymentEventSerializer,
     EmployeeLoanSerializer, EmployeeSerializer, JobPositionSerializer, LoanInstallmentSerializer,
     LeaveRequestSerializer, EmployeeSalaryHistorySerializer, PayrollComponentSerializer, PayrollCycleSerializer,
-    PayrollResultSerializer, PayrollRuleSetSerializer,
+    PayrollResultSerializer, PayrollRuleSetSerializer, RecruitmentRequestSerializer, RecruitmentCandidateSerializer,
+    RecruitmentInterviewSerializer, RecruitmentOfferSerializer,
 )
 from .services import calculate_payroll_cycle, post_payroll_cycle, prepare_payroll_payment, complete_payroll_payment, cancel_payroll_payment_preparation
 from .security import sensitive_value_hash
@@ -189,6 +190,157 @@ class EmployeeEmploymentEventViewSet(EmployeeScopedViewSet):
         self.check_employee_write(employee, admin_only=True)
         serializer.save(created_by=self.request.user)
 
+
+
+class RecruitmentRequestViewSet(CompanyScopedViewSet):
+    queryset = RecruitmentRequest.objects.select_related(
+        "company", "branch", "department", "position", "requested_by", "approved_by",
+    ).all()
+    serializer_class = RecruitmentRequestSerializer
+    filterset_fields = ("company", "branch", "department", "position", "status")
+    search_fields = ("position__name_ar", "justification")
+    ordering_fields = ("created_at", "target_date", "status")
+
+    def perform_create(self, serializer):
+        company = serializer.validated_data["company"]
+        branch = serializer.validated_data["branch"]
+        self.check_company_write(company.pk)
+        if not can_access_branch(self.request.user, branch.pk, company.pk):
+            raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع طلب التوظيف.")
+        serializer.save(requested_by=self.request.user)
+
+    def perform_update(self, serializer):
+        if serializer.instance.status != RecruitmentRequest.Status.DRAFT:
+            raise ValidationError("لا يمكن تعديل طلب توظيف بعد إرساله للاعتماد.")
+        super().perform_update(serializer)
+
+    @decorators.action(detail=True, methods=("post",))
+    def submit(self, request, pk=None):
+        item = self.get_object()
+        self.check_company_write(item.company_id)
+        if item.status != RecruitmentRequest.Status.DRAFT:
+            raise ValidationError("لا يمكن إرسال الطلب إلا من حالة المسودة.")
+        item.status = RecruitmentRequest.Status.PENDING
+        item.save(update_fields=("status", "updated_at"))
+        return response.Response(self.get_serializer(item).data)
+
+    @decorators.action(detail=True, methods=("post",))
+    def approve(self, request, pk=None):
+        item = self.get_object()
+        self.check_company_write(item.company_id, roles=("admin",))
+        if item.status != RecruitmentRequest.Status.PENDING:
+            raise ValidationError("لا يمكن اعتماد إلا طلب قيد المراجعة.")
+        item.status = RecruitmentRequest.Status.APPROVED
+        item.approved_by = request.user
+        item.approved_at = timezone.now()
+        item.save(update_fields=("status", "approved_by", "approved_at", "updated_at"))
+        return response.Response(self.get_serializer(item).data)
+
+    @decorators.action(detail=True, methods=("post",))
+    def reject(self, request, pk=None):
+        item = self.get_object()
+        self.check_company_write(item.company_id, roles=("admin",))
+        if item.status != RecruitmentRequest.Status.PENDING:
+            raise ValidationError("لا يمكن رفض إلا طلب قيد المراجعة.")
+        item.status = RecruitmentRequest.Status.REJECTED
+        item.approved_by = request.user
+        item.approved_at = timezone.now()
+        item.save(update_fields=("status", "approved_by", "approved_at", "updated_at"))
+        return response.Response(self.get_serializer(item).data)
+
+    @decorators.action(detail=True, methods=("post",))
+    def close(self, request, pk=None):
+        item = self.get_object()
+        self.check_company_write(item.company_id, roles=("admin",))
+        if item.status != RecruitmentRequest.Status.APPROVED:
+            raise ValidationError("لا يمكن إغلاق إلا طلب توظيف معتمد.")
+        item.status = RecruitmentRequest.Status.CLOSED
+        item.save(update_fields=("status", "updated_at"))
+        return response.Response(self.get_serializer(item).data)
+
+
+class RecruitmentScopedViewSet(viewsets.ModelViewSet):
+    permission_classes = (IsAuthenticated,)
+
+    def get_queryset(self):
+        if self.request.user.is_superuser and not is_platform_owner(self.request.user):
+            return self.queryset
+        return self.queryset.filter(candidate__request__company__in=accessible_companies(self.request.user)) if self.scope_via_candidate else self.queryset.filter(request__company__in=accessible_companies(self.request.user))
+
+    def check_recruitment_write(self, company_id, admin_only=False):
+        roles = ("admin",) if admin_only else ("admin", "accountant")
+        if not can_access_company(self.request.user, company_id) or not has_company_role(self.request.user, company_id, roles):
+            raise PermissionDenied("لا تملك صلاحية إدارة التوظيف في هذه الشركة.")
+
+
+class RecruitmentCandidateViewSet(RecruitmentScopedViewSet):
+    scope_via_candidate = False
+    queryset = RecruitmentCandidate.objects.select_related("request", "request__company", "request__branch", "request__position").all()
+    serializer_class = RecruitmentCandidateSerializer
+    filterset_fields = ("request", "stage")
+    search_fields = ("full_name", "email", "phone")
+    ordering_fields = ("created_at", "stage")
+
+    def perform_create(self, serializer):
+        item = serializer.validated_data["request"]
+        self.check_recruitment_write(item.company_id)
+        serializer.save()
+
+    def perform_update(self, serializer):
+        item = serializer.validated_data.get("request", serializer.instance.request)
+        self.check_recruitment_write(item.company_id)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self.check_recruitment_write(instance.request.company_id, admin_only=True)
+        if hasattr(instance, "offer"):
+            raise ValidationError("لا يمكن حذف مرشح صدر له عرض وظيفي؛ غيّر حالته إلى منسحب أو مرفوض.")
+        instance.delete()
+
+
+class RecruitmentInterviewViewSet(RecruitmentScopedViewSet):
+    scope_via_candidate = True
+    queryset = RecruitmentInterview.objects.select_related("candidate", "candidate__request", "candidate__request__company", "interviewer").all()
+    serializer_class = RecruitmentInterviewSerializer
+    filterset_fields = ("candidate", "result")
+    ordering_fields = ("scheduled_at", "created_at")
+
+    def perform_create(self, serializer):
+        candidate = serializer.validated_data["candidate"]
+        self.check_recruitment_write(candidate.request.company_id)
+        serializer.save(interviewer=self.request.user)
+
+    def perform_update(self, serializer):
+        self.check_recruitment_write(serializer.instance.candidate.request.company_id)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self.check_recruitment_write(instance.candidate.request.company_id, admin_only=True)
+        instance.delete()
+
+
+class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
+    scope_via_candidate = True
+    queryset = RecruitmentOffer.objects.select_related("candidate", "candidate__request", "candidate__request__company", "currency").all()
+    serializer_class = RecruitmentOfferSerializer
+    filterset_fields = ("candidate", "status", "contract_type")
+    ordering_fields = ("created_at", "proposed_start_date")
+
+    def perform_create(self, serializer):
+        candidate = serializer.validated_data["candidate"]
+        self.check_recruitment_write(candidate.request.company_id, admin_only=True)
+        if candidate.stage not in (RecruitmentCandidate.Stage.INTERVIEW, RecruitmentCandidate.Stage.OFFER):
+            raise ValidationError("يجب اجتياز مرحلة الفرز أو المقابلة قبل إصدار العرض.")
+        offer = serializer.save()
+        candidate.stage = RecruitmentCandidate.Stage.OFFER
+        candidate.save(update_fields=("stage", "updated_at"))
+
+    def perform_update(self, serializer):
+        candidate = serializer.instance.candidate
+        self.check_recruitment_write(candidate.request.company_id, admin_only=True)
+        if serializer.instance.status in (RecruitmentOffer.Status.ACCEPTED, RecruitmentOffer.Status.DECLINED):
+            raise ValidationError("لا يمكن تعديل عرض تم الرد عليه.")
+        serializer.save()
 
 class DepartmentViewSet(CompanyScopedViewSet):
     queryset = Department.objects.select_related("company", "branch").all()
