@@ -351,7 +351,7 @@ export const purchasingApi = {
   // جلب تقرير أعمار أرصدة الموردين في تاريخ القياس المحدد.
   supplierAging: (companyId: number, asOf = "", branchId?: number) => request<SupplierAging>(`/api/purchasing/invoices/supplier-aging/?company=${companyId}${asOf ? `&as_of=${asOf}` : ""}${branchId ? `&branch=${branchId}` : ""}`),
   // جلب كشف حساب المورد مع رصيد أول وآخر المدة والحركات.
-  supplierStatement: (companyId: number, supplierId: number, dateFrom = "", dateTo = "") => request<SupplierStatement>(`/api/purchasing/invoices/supplier-statement/?company=${companyId}&supplier=${supplierId}${dateFrom ? `&date_from=${dateFrom}` : ""}${dateTo ? `&date_to=${dateTo}` : ""}`),
+  supplierStatement: (companyId: number, supplierId: number, dateFrom = "", dateTo = "", branchId?:number) => request<SupplierStatement>(`/api/purchasing/invoices/supplier-statement/?company=${companyId}&supplier=${supplierId}${dateFrom ? `&date_from=${dateFrom}` : ""}${dateTo ? `&date_to=${dateTo}` : ""}${branchId ? `&branch=${branchId}` : ""}`),
 
   // جلب مستندات استلام المشتريات للشركة.
   receipts: (companyId: number) => request<PurchaseReceipt[]>(`/api/purchasing/receipts/?company=${companyId}&ordering=-receipt_date`),
@@ -1250,7 +1250,7 @@ export const salesApi = {
     return response.blob();
   },
   // جلب كشف حساب العميل مع رصيد أول وآخر المدة والحركات المرحلة.
-  customerStatement: (companyId:number, customerId:number, dateFrom="", dateTo="") => request<CustomerStatement>(`/api/sales-documents/invoices/customer-statement/?company=${companyId}&customer=${customerId}${dateFrom ? `&date_from=${dateFrom}` : ""}${dateTo ? `&date_to=${dateTo}` : ""}`),
+  customerStatement: (companyId:number, customerId:number, dateFrom="", dateTo="", branchId?:number) => request<CustomerStatement>(`/api/sales-documents/invoices/customer-statement/?company=${companyId}&customer=${customerId}${dateFrom ? `&date_from=${dateFrom}` : ""}${dateTo ? `&date_to=${dateTo}` : ""}${branchId ? `&branch=${branchId}` : ""}`),
   documentTemplates: (companyId:number) => request<SalesDocumentTemplate[]>(`/api/sales-documents/document-templates/?company=${companyId}&ordering=document_type`),
   createDocumentTemplate: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<SalesDocumentTemplate>("/api/sales-documents/document-templates/",{method:"POST",body:JSON.stringify(payload)}); },
   updateDocumentTemplate: async (id:number,payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<SalesDocumentTemplate>(`/api/sales-documents/document-templates/${id}/`,{method:"PATCH",body:JSON.stringify(payload)}); },
