@@ -11,7 +11,7 @@ import HrRecruitmentPanel from "./HrRecruitmentPanel";
 import HrEndOfServicePanel from "./HrEndOfServicePanel";
 import HrInsuranceBenefitsPanel from "./HrInsuranceBenefitsPanel";
 import HrPayrollReportsPanel from "./HrPayrollReportsPanel";
-import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory, type HrDisciplinaryAction, type HrBusinessTrip, type HrLeaveBalance } from "./api";
+import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory, type HrDisciplinaryAction, type HrBusinessTrip, type HrLeaveBalance, type CompanyMembership } from "./api";
 
 const statusLabels: Record<string, string> = {
   active: "نشط", leave: "إجازة", unpaid_leave: "إجازة بدون راتب",
@@ -29,6 +29,7 @@ const cycleLabels: Record<string, string> = {
 // الشاشة الجامعة للموارد البشرية والمرتبات وإدارة تبويبات الموظفين والحضور والدورات.
 export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: { companyId: number | null; baseCurrencyId?: number; country?: "EG" | "SA" }) {
   const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "discipline" | "businessTrips" | "leaves" | "loans" | "rules" | "payroll" | "endOfService" | "insuranceBenefits" | "payrollReports">("employees");
+  const [membershipRole, setMembershipRole] = useState<CompanyMembership["role"] | null>(null);
   const [employees, setEmployees] = useState<HrEmployee[]>([]);
   const [cycles, setCycles] = useState<HrPayrollCycle[]>([]);
   const [ruleSets, setRuleSets] = useState<HrPayrollRuleSet[]>([]);
@@ -113,8 +114,31 @@ const load = async () => {
     if (!companyId) return;
     setBusy(true); setError("");
     try {
+      const membership = await api.currentMembership(companyId);
+      const role = membership.role;
+      setMembershipRole(role);
+      const canManageHr = ["admin", "accountant", "hr_manager", "hr_officer"].includes(role);
+      const canManagePayroll = ["admin", "accountant", "hr_manager", "payroll_officer"].includes(role);
+      const canManageAttendance = ["admin", "accountant", "hr_manager", "hr_officer", "attendance_officer"].includes(role);
+      const canReadAudit = role === "hr_auditor";
+      const canReadEmployee = ["admin", "accountant", "hr_manager", "hr_officer", "payroll_officer", "attendance_officer", "hr_auditor", "employee"].includes(role);
+      const canReadFinance = role === "admin" || role === "accountant";
       const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, leaveBalanceRows, loanRows, ruleRows, accountRows, treasuryRows, disciplineRows, businessTripRows] = await Promise.all([
-        hrApi.employees(companyId), hrApi.payrollCycles(companyId), api.branches(companyId), api.currencies(), hrApi.payrollComponents(companyId), hrApi.attendance(companyId), hrApi.employeeComponents(companyId), hrApi.leaveRequests(companyId), hrApi.leaveBalances(companyId), hrApi.employeeLoans(companyId), hrApi.payrollRuleSets(companyId), api.accounts(companyId), treasuryApi.accounts(companyId), hrApi.disciplinaryActions(companyId), hrApi.businessTrips(companyId),
+        canReadEmployee ? hrApi.employees(companyId) : Promise.resolve([]),
+        canManagePayroll || canReadAudit ? hrApi.payrollCycles(companyId) : Promise.resolve([]),
+        canManageHr || canManagePayroll || canManageAttendance || canReadAudit ? api.branches(companyId) : Promise.resolve([]),
+        canManagePayroll || canReadAudit ? api.currencies() : Promise.resolve([]),
+        canManagePayroll || canReadAudit ? hrApi.payrollComponents(companyId) : Promise.resolve([]),
+        canManageAttendance || canReadAudit || role === "employee" ? hrApi.attendance(companyId) : Promise.resolve([]),
+        canManagePayroll || canReadAudit ? hrApi.employeeComponents(companyId) : Promise.resolve([]),
+        canManageHr || canManageAttendance || canReadAudit || role === "employee" ? hrApi.leaveRequests(companyId) : Promise.resolve([]),
+        canManageHr || canReadAudit ? hrApi.leaveBalances(companyId) : Promise.resolve([]),
+        canManagePayroll || canReadAudit ? hrApi.employeeLoans(companyId) : Promise.resolve([]),
+        canManagePayroll || canReadAudit ? hrApi.payrollRuleSets(companyId) : Promise.resolve([]),
+        canReadFinance ? api.accounts(companyId) : Promise.resolve([]),
+        canReadFinance ? treasuryApi.accounts(companyId) : Promise.resolve([]),
+        canManageHr || canReadAudit ? hrApi.disciplinaryActions(companyId) : Promise.resolve([]),
+        canManageHr || canManagePayroll || canReadAudit ? hrApi.businessTrips(companyId) : Promise.resolve([]),
       ]);
       setEmployees(employeeRows); setCycles(cycleRows); setComponents(componentRows); setAttendance(attendanceRows); setRuleSets(ruleRows);
       setEmployeeComponents(assignmentRows); setLeaveRequests(leaveRows); setLeaveBalances(leaveBalanceRows); setLoans(loanRows); setDisciplinaryActions(disciplineRows); setBusinessTrips(businessTripRows); setAccounts(accountRows); setTreasuryAccounts(treasuryRows.filter(x=>x.is_active));
@@ -126,7 +150,7 @@ const load = async () => {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات الموارد البشرية."); }
     finally { setBusy(false); }
   };
-  useEffect(()=>{ setEmployees([]);setCycles([]);setBusinessTrips([]);setResults([]);setPayReport(null);setSalaryHistoryRows([]);setError("");setNotice(""); if(companyId) void load(); },[companyId]);
+  useEffect(()=>{ setEmployees([]);setCycles([]);setBusinessTrips([]);setResults([]);setPayReport(null);setSalaryHistoryRows([]);setMembershipRole(null);setError("");setNotice(""); if(companyId) void load(); },[companyId]);
   useEffect(()=>{
     if(!salaryDraft.employee){setSalaryHistoryRows([]);return;}
     let active=true;
@@ -383,26 +407,41 @@ const exportEmployeePayReport = () => {
   }),{net:0,cost:0,employer:0}),[results]);
   const dynamicPayrollColumns=Array.from(new Map(results.flatMap(r=>r.lines.filter(line=>line.code!=="EMPLOYER_SHARE_DISPLAY"&&line.code!=="EMPLOYER_SHARE_OFFSET").map(line=>[line.code,{code:line.code,name:line.name,kind:line.kind}]))).values());
   const money=(v:string|number)=>formatMoney(v);
+  const allowedTabs = useMemo(() => {
+    const all = ["employees", "profile", "recruitment", "components", "attendance", "assignments", "discipline", "businessTrips", "leaves", "loans", "rules", "payroll", "endOfService", "insuranceBenefits", "payrollReports"];
+    const roleTabs: Record<string, string[]> = {
+      admin: all, accountant: all, hr_manager: all,
+      hr_officer: ["employees", "profile", "recruitment", "attendance", "leaves", "discipline"],
+      payroll_officer: ["employees", "profile", "components", "assignments", "businessTrips", "loans", "rules", "payroll", "endOfService", "insuranceBenefits", "payrollReports"],
+      attendance_officer: ["employees", "profile", "attendance", "leaves"],
+      hr_auditor: all, employee: ["employees", "profile", "leaves"],
+      viewer: [], warehouse_clerk: [],
+    };
+    return membershipRole ? roleTabs[membershipRole] || [] : [];
+  }, [membershipRole]);
+  useEffect(() => {
+    if (allowedTabs.length && !allowedTabs.includes(tab)) setTab(allowedTabs[0] as typeof tab);
+  }, [allowedTabs, tab]);
 
   if(!companyId) return <section className="work-panel"><div className="empty-state">اختر الشركة لفتح الموارد البشرية والمرتبات.</div></section>;
   return <section className="work-panel hr-payroll-panel">
     <div className="work-panel-head"><div><h2>الموارد البشرية والمرتبات</h2><p>إدارة الموظفين وعناصر الأجر ودورات المرتبات — تشغيل هجين بإدخال يدوي واحتساب تلقائي</p></div><div className="table-actions">{tab === "employees" && <CustomExcelExportButton resource="employees" companyId={companyId} />}<span className="coming-soon">مرحلة التأسيس</span></div></div>
     <div className="hr-tabs" role="tablist" style={{display:"flex",gap:8,margin:"18px 0"}}>
-      <button type="button" className={tab==="employees"?"primary-button":"subtle-button"} onClick={()=>setTab("employees")}><AdmIcon name="users" size={16} /> ملفات الموظفين</button>
-      <button type="button" className={tab==="profile"?"primary-button":"subtle-button"} onClick={()=>setTab("profile")}><AdmIcon name="hr" size={16} /> الملف الوظيفي</button>
-      <button type="button" className={tab==="recruitment"?"primary-button":"subtle-button"} onClick={()=>setTab("recruitment")}><AdmIcon name="users" size={16} /> الهيكل والتوظيف</button>
-      <button type="button" className={tab==="components"?"primary-button":"subtle-button"} onClick={()=>setTab("components")}><AdmIcon name="settings" size={16} /> عناصر المرتب</button>
-      <button type="button" className={tab==="attendance"?"primary-button":"subtle-button"} onClick={()=>setTab("attendance")}><AdmIcon name="calendar" size={16} /> الحضور</button>
-      <button type="button" className={tab==="assignments"?"primary-button":"subtle-button"} onClick={()=>setTab("assignments")}><AdmIcon name="users" size={16} /> عناصر الموظفين</button>
-      <button type="button" className={tab==="leaves"?"primary-button":"subtle-button"} onClick={()=>setTab("leaves")}><AdmIcon name="calendar" size={16} /> الإجازات</button>
-      <button type="button" className={tab==="discipline"?"primary-button":"subtle-button"} onClick={()=>setTab("discipline")}><AdmIcon name="reports" size={16} /> الجزاءات والتحقيقات</button>
-      <button type="button" className={tab==="businessTrips"?"primary-button":"subtle-button"} onClick={()=>setTab("businessTrips")}><AdmIcon name="reports" size={16} /> مأموريات العمل</button>
-      <button type="button" className={tab==="loans"?"primary-button":"subtle-button"} onClick={()=>setTab("loans")}><AdmIcon name="treasury" size={16} /> السلف</button>
-      <button type="button" className={tab==="rules"?"primary-button":"subtle-button"} onClick={()=>setTab("rules")}><AdmIcon name="settings" size={16} /> القواعد القانونية</button>
-      <button type="button" className={tab==="payroll"?"primary-button":"subtle-button"} onClick={()=>setTab("payroll")}><AdmIcon name="calendar" size={16} /> دورات المرتبات</button>
-      <button type="button" className={tab==="endOfService"?"primary-button":"subtle-button"} onClick={()=>setTab("endOfService")}><AdmIcon name="hr" size={16} /> نهاية الخدمة</button>
-      <button type="button" className={tab==="insuranceBenefits"?"primary-button":"subtle-button"} onClick={()=>setTab("insuranceBenefits")}><AdmIcon name="tax" size={16} /> التأمينات والمزايا</button>
-      <button type="button" className={tab==="payrollReports"?"primary-button":"subtle-button"} onClick={()=>setTab("payrollReports")}><AdmIcon name="reports" size={16} /> تقارير الرواتب والضرائب</button>
+      {allowedTabs.includes("employees") && (<button type="button" className={tab==="employees"?"primary-button":"subtle-button"} onClick={()=>setTab("employees")}><AdmIcon name="users" size={16} /> ملفات الموظفين</button>)}
+      {allowedTabs.includes("profile") && (<button type="button" className={tab==="profile"?"primary-button":"subtle-button"} onClick={()=>setTab("profile")}><AdmIcon name="hr" size={16} /> الملف الوظيفي</button>)}
+      {allowedTabs.includes("recruitment") && (<button type="button" className={tab==="recruitment"?"primary-button":"subtle-button"} onClick={()=>setTab("recruitment")}><AdmIcon name="users" size={16} /> الهيكل والتوظيف</button>)}
+      {allowedTabs.includes("components") && (<button type="button" className={tab==="components"?"primary-button":"subtle-button"} onClick={()=>setTab("components")}><AdmIcon name="settings" size={16} /> عناصر المرتب</button>)}
+      {allowedTabs.includes("attendance") && (<button type="button" className={tab==="attendance"?"primary-button":"subtle-button"} onClick={()=>setTab("attendance")}><AdmIcon name="calendar" size={16} /> الحضور</button>)}
+      {allowedTabs.includes("assignments") && (<button type="button" className={tab==="assignments"?"primary-button":"subtle-button"} onClick={()=>setTab("assignments")}><AdmIcon name="users" size={16} /> عناصر الموظفين</button>)}
+      {allowedTabs.includes("leaves") && (<button type="button" className={tab==="leaves"?"primary-button":"subtle-button"} onClick={()=>setTab("leaves")}><AdmIcon name="calendar" size={16} /> الإجازات</button>)}
+      {allowedTabs.includes("discipline") && (<button type="button" className={tab==="discipline"?"primary-button":"subtle-button"} onClick={()=>setTab("discipline")}><AdmIcon name="reports" size={16} /> الجزاءات والتحقيقات</button>)}
+      {allowedTabs.includes("businessTrips") && (<button type="button" className={tab==="businessTrips"?"primary-button":"subtle-button"} onClick={()=>setTab("businessTrips")}><AdmIcon name="reports" size={16} /> مأموريات العمل</button>)}
+      {allowedTabs.includes("loans") && (<button type="button" className={tab==="loans"?"primary-button":"subtle-button"} onClick={()=>setTab("loans")}><AdmIcon name="treasury" size={16} /> السلف</button>)}
+      {allowedTabs.includes("rules") && (<button type="button" className={tab==="rules"?"primary-button":"subtle-button"} onClick={()=>setTab("rules")}><AdmIcon name="settings" size={16} /> القواعد القانونية</button>)}
+      {allowedTabs.includes("payroll") && (<button type="button" className={tab==="payroll"?"primary-button":"subtle-button"} onClick={()=>setTab("payroll")}><AdmIcon name="calendar" size={16} /> دورات المرتبات</button>)}
+      {allowedTabs.includes("endOfService") && (<button type="button" className={tab==="endOfService"?"primary-button":"subtle-button"} onClick={()=>setTab("endOfService")}><AdmIcon name="hr" size={16} /> نهاية الخدمة</button>)}
+      {allowedTabs.includes("insuranceBenefits") && (<button type="button" className={tab==="insuranceBenefits"?"primary-button":"subtle-button"} onClick={()=>setTab("insuranceBenefits")}><AdmIcon name="tax" size={16} /> التأمينات والمزايا</button>)}
+      {allowedTabs.includes("payrollReports") && (<button type="button" className={tab==="payrollReports"?"primary-button":"subtle-button"} onClick={()=>setTab("payrollReports")}><AdmIcon name="reports" size={16} /> تقارير الرواتب والضرائب</button>)}
       <button type="button" className="subtle-button" onClick={()=>void load()} disabled={busy}><AdmIcon name="refresh" size={16} /> تحديث البيانات</button>
     </div>
     {error&&<div className="error-banner">{error}</div>}{notice&&<div className="success-banner">{notice}</div>}
