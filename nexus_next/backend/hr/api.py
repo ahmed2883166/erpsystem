@@ -21,12 +21,12 @@ from approvals.services import refresh_financial_approval
 
 from companies.access import accessible_branches, accessible_companies, can_access_branch, can_access_company, has_company_role, is_platform_owner
 from .models import (
-    AttendanceRecord, Department, Employee, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
+    AttendanceRecord, Department, Employee, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobGrade, JobPosition, LeaveRequest, EmployeeLeaveBalance, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
 )
 from .serializers import (
-    AttendanceRecordSerializer, DepartmentSerializer, EmployeeDisciplinaryActionSerializer, EmployeeComponentSerializer, EmployeeFamilyMemberSerializer, EmployeeContractSerializer, EmployeeEmploymentEventSerializer,
+    AttendanceRecordSerializer, DepartmentSerializer, EmployeeBusinessTripSerializer, EmployeeDisciplinaryActionSerializer, EmployeeComponentSerializer, EmployeeFamilyMemberSerializer, EmployeeContractSerializer, EmployeeEmploymentEventSerializer,
     EmployeeLoanSerializer, EmployeeSerializer, JobPositionSerializer, LoanInstallmentSerializer,
     LeaveRequestSerializer, EmployeeLeaveBalanceSerializer, EmployeeSalaryHistorySerializer, JobGradeSerializer, PayrollComponentSerializer, PayrollCycleSerializer,
     PayrollResultSerializer, PayrollRuleSetSerializer, RecruitmentRequestSerializer, RecruitmentCandidateSerializer,
@@ -842,6 +842,91 @@ class EmployeeLeaveBalanceViewSet(EmployeeScopedViewSet):
         if instance.used_days:
             raise ValidationError("لا يمكن حذف رصيد له إجازات معتمدة؛ استخدم تسوية رصيد موثقة.")
         instance.delete()
+
+
+class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
+    queryset = EmployeeBusinessTrip.objects.select_related(
+        "employee", "employee__company", "employee__branch", "currency",
+        "created_by", "decided_by", "settled_by",
+    ).all()
+    serializer_class = EmployeeBusinessTripSerializer
+    filterset_fields = ("employee", "employee__company", "status", "currency")
+    ordering_fields = ("start_date", "end_date", "created_at", "status")
+
+    def perform_create(self, serializer):
+        employee = serializer.validated_data["employee"]
+        self.check_employee_write(employee)
+        serializer.save(created_by=self.request.user, status=EmployeeBusinessTrip.Status.PENDING)
+
+    def perform_update(self, serializer):
+        trip = serializer.instance
+        self.check_employee_write(trip.employee)
+        if trip.status != EmployeeBusinessTrip.Status.PENDING:
+            raise ValidationError("لا يمكن تعديل مأمورية بعد اعتمادها أو رفضها.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self.check_employee_write(instance.employee, admin_only=True)
+        if instance.status != EmployeeBusinessTrip.Status.PENDING:
+            raise ValidationError("لا يمكن حذف مأمورية تمت معالجتها.")
+        instance.delete()
+
+    def _decide(self, request, approve):
+        trip = EmployeeBusinessTrip.objects.select_for_update(of=("self",)).select_related(
+            "employee", "employee__company",
+        ).get(pk=self.get_object().pk)
+        self.check_employee_write(trip.employee, admin_only=True)
+        if trip.status != EmployeeBusinessTrip.Status.PENDING:
+            raise ValidationError("تم اتخاذ قرار بشأن هذه المأمورية بالفعل.")
+        if trip.created_by_id == request.user.pk or trip.employee.user_id == request.user.pk:
+            raise PermissionDenied("لا يجوز اعتماد أو رفض مأمورية أنشأتها أو تخصك.")
+        trip.status = (
+            EmployeeBusinessTrip.Status.APPROVED if approve
+            else EmployeeBusinessTrip.Status.REJECTED
+        )
+        trip.decided_by = request.user
+        trip.decided_at = timezone.now()
+        trip.save(update_fields=("status", "decided_by", "decided_at", "updated_at"))
+        return response.Response(self.get_serializer(trip).data)
+
+    @decorators.action(detail=True, methods=("post",))
+    @transaction.atomic
+    def approve(self, request, pk=None):
+        return self._decide(request, True)
+
+    @decorators.action(detail=True, methods=("post",))
+    @transaction.atomic
+    def reject(self, request, pk=None):
+        return self._decide(request, False)
+
+    @decorators.action(detail=True, methods=("post",))
+    @transaction.atomic
+    def settle(self, request, pk=None):
+        trip = EmployeeBusinessTrip.objects.select_for_update(of=("self",)).select_related(
+            "employee", "employee__company",
+        ).get(pk=self.get_object().pk)
+        self.check_employee_write(trip.employee)
+        if trip.status != EmployeeBusinessTrip.Status.APPROVED:
+            raise ValidationError("لا يمكن تسوية مأمورية غير معتمدة.")
+        try:
+            actual_expenses = Decimal(str(request.data.get("actual_expenses")))
+        except Exception as exc:
+            raise ValidationError({"actual_expenses": "أدخل إجمالي المصروفات الفعلية."}) from exc
+        if not actual_expenses.is_finite() or actual_expenses < 0:
+            raise ValidationError({"actual_expenses": "المصروف الفعلي يجب أن يكون رقمًا غير سالب."})
+        settlement_date = parse_date(str(request.data.get("settlement_date", "")))
+        if not settlement_date:
+            raise ValidationError({"settlement_date": "تاريخ التسوية مطلوب بصيغة YYYY-MM-DD."})
+        trip.actual_expenses = actual_expenses
+        trip.settlement_date = settlement_date
+        trip.settlement_note = str(request.data.get("settlement_note", "")).strip()
+        trip.settled_by = request.user
+        trip.status = EmployeeBusinessTrip.Status.SETTLED
+        trip.save(update_fields=(
+            "actual_expenses", "settlement_date", "settlement_note",
+            "settled_by", "status", "updated_at",
+        ))
+        return response.Response(self.get_serializer(trip).data)
 
 
 class EmployeeLoanViewSet(EmployeeScopedViewSet):
