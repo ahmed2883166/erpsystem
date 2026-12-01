@@ -1,5 +1,7 @@
+from datetime import timedelta
 from decimal import Decimal
 
+from django.utils import timezone
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
@@ -26,11 +28,14 @@ class PurchaseRFQWorkflowTests(APITestCase):
         self.supplier_c = Supplier.objects.create(company=self.company, code="RFQ-S3", name_ar="مورد ج")
 
     def test_rfq_invite_receive_compare_and_award(self):
+        today = timezone.localdate()
+        issue_date = today.isoformat()
+        closing_date = (today + timedelta(days=1)).isoformat()
         requisition = self.client.post("/api/purchasing/requisitions/", {
             "company": self.company.pk,
             "request_number": "REQ-RFQ-001",
-            "request_date": "2026-11-24",
-            "required_date": "2026-11-30",
+            "request_date": issue_date,
+            "required_date": closing_date,
             "department": "المخازن",
             "purpose": "طلب احتياج سيتم طرحه للمنافسة",
             "lines": [{
@@ -57,8 +62,8 @@ class PurchaseRFQWorkflowTests(APITestCase):
             "company": self.company.pk,
             "source_requisition": requisition_id,
             "rfq_number": "RFQ-INVALID-001",
-            "issue_date": "2026-11-24",
-            "closing_date": "2026-11-30",
+            "issue_date": issue_date,
+            "closing_date": closing_date,
             "invited_suppliers": [self.supplier_a.pk, self.supplier_b.pk, self.supplier_c.pk],
             "lines": [{"product": self.product.pk, "quantity": "4"}],
         }, format="json")
@@ -68,8 +73,8 @@ class PurchaseRFQWorkflowTests(APITestCase):
             "company": self.company.pk,
             "source_requisition": requisition_id,
             "rfq_number": "RFQ-2026-001",
-            "issue_date": "2026-11-24",
-            "closing_date": "2026-11-30",
+            "issue_date": issue_date,
+            "closing_date": closing_date,
             "terms": "التوريد للمخزن الرئيسي",
             "invited_suppliers": [self.supplier_a.pk, self.supplier_b.pk, self.supplier_c.pk],
             "lines": [{"product": self.product.pk, "quantity": "5"}],
@@ -82,14 +87,14 @@ class PurchaseRFQWorkflowTests(APITestCase):
 
         quote_a = self.client.post("/api/purchasing/quotations/", {
             "rfq": rfq_id, "supplier": self.supplier_a.pk, "quotation_number": "A-001",
-            "quotation_date": "2026-11-24", "valid_until": "2026-12-15",
+            "quotation_date": issue_date, "valid_until": "2026-12-15",
             "delivery_days": 7, "payment_terms": "30 يوم",
             "lines": [{"rfq_line": rfq_line_id, "unit_price": "12", "discount_percent": "5", "tax_rate": "14"}],
         }, format="json")
         self.assertEqual(quote_a.status_code, 201, quote_a.data)
         quote_b = self.client.post("/api/purchasing/quotations/", {
             "rfq": rfq_id, "supplier": self.supplier_b.pk, "quotation_number": "B-001",
-            "quotation_date": "2026-11-24", "valid_until": "2026-12-15",
+            "quotation_date": issue_date, "valid_until": "2026-12-15",
             "delivery_days": 3, "payment_terms": "نقدي",
             "lines": [{"rfq_line": rfq_line_id, "unit_price": "13", "discount_percent": "0", "tax_rate": "14"}],
         }, format="json")
@@ -105,7 +110,7 @@ class PurchaseRFQWorkflowTests(APITestCase):
         self.client.force_authenticate(self.user)
         late_quote = self.client.post("/api/purchasing/quotations/", {
             "rfq": rfq_id, "supplier": self.supplier_c.pk, "quotation_number": "C-LATE",
-            "quotation_date": "2026-11-24", "valid_until": "2026-12-15",
+            "quotation_date": issue_date, "valid_until": "2026-12-15",
             "delivery_days": 5, "payment_terms": "30 يوم",
             "lines": [{"rfq_line": rfq_line_id, "unit_price": "11"}],
         }, format="json")
@@ -113,7 +118,7 @@ class PurchaseRFQWorkflowTests(APITestCase):
         self.client.force_authenticate(self.manager)
         converted = self.client.post(f"/api/purchasing/rfqs/{rfq_id}/convert-award/", {
             "warehouse": self.warehouse.pk, "order_number": "PO-RFQ-001",
-            "order_date": "2026-11-24", "expected_date": "2026-12-05",
+            "order_date": issue_date, "expected_date": closing_date,
         }, format="json")
         self.assertEqual(converted.status_code, 201, converted.data)
         order = self.client.get(f"/api/purchasing/orders/{converted.data['purchase_order_id']}/")
@@ -126,7 +131,7 @@ class PurchaseRFQWorkflowTests(APITestCase):
         duplicate_requisition_conversion = self.client.post(
             f"/api/purchasing/requisitions/{requisition_id}/convert/",
             {"supplier": self.supplier_a.pk, "warehouse": self.warehouse.pk,
-             "order_number": "PO-REQ-DUPLICATE", "order_date": "2026-11-24"},
+             "order_number": "PO-REQ-DUPLICATE", "order_date": issue_date},
             format="json",
         )
         self.assertEqual(duplicate_requisition_conversion.status_code, 400)
