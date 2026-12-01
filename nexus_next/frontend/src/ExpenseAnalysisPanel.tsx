@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import AdmIcon from "./AdmIcon";
 import { api, type Branch, type CostCenter, type ExpenseAnalysisReport, type GeneralLedgerReport } from "./api";
 
 function localDate(date: Date) {
@@ -47,9 +48,9 @@ export default function ExpenseAnalysisPanel({companyId,branches}:{companyId:num
   return <section className="work-panel expense-analysis-panel">
     <div className="work-panel-head"><div><h2>تحليل المصروفات</h2><p>تحليل القيود المرحلة حسب الحساب والفرع ومركز التكلفة مع مقارنة شهرية</p></div>
       <div className="report-actions">
-        <button type="button" className="subtle-button" disabled={!report} onClick={()=>report&&downloadCsv(`expense-analysis-${from}-${to}.csv`,exportRows)}>تصدير Excel (CSV)</button>
+        <button type="button" className="subtle-button" disabled={!report} onClick={()=>report&&downloadCsv(`expense-analysis-${from}-${to}.csv`,exportRows)}><AdmIcon name="export" size={16} /> تصدير Excel (CSV)</button>
         <button type="button" className="subtle-button" disabled={!report} onClick={(event)=>{const target=event.currentTarget.closest(".expense-analysis-panel");if(target){target.classList.add("print-active");window.print();target.classList.remove("print-active");}}}>طباعة / PDF</button>
-        <button type="button" className="primary-button" disabled={busy||!companyId} onClick={()=>void load()}>{busy?"جارٍ التحميل…":"تحديث التقرير"}</button>
+        <button type="button" className="primary-button" disabled={busy||!companyId} onClick={()=>void load()}>{busy?"جارٍ التحميل…":<><AdmIcon name="refresh" size={16} /> تحديث التقرير</>}</button>
       </div>
     </div>
     <div className="asset-report-filters">
@@ -70,11 +71,11 @@ export default function ExpenseAnalysisPanel({companyId,branches}:{companyId:num
       <h3>تفصيل المصروفات حسب الحساب والفرع ومركز التكلفة</h3>
       <div className="table-toolbar"><input aria-label="البحث في تحليل المصروفات" placeholder="ابحث بكود الحساب أو الاسم أو الفرع…" value={tableSearch} onChange={e=>setTableSearch(e.target.value)}/><span className="module-count">{visibleExpenseRows.length} من {report.rows.length} بند</span></div>
       <div className="data-table-wrap"><table><thead><tr><th>كود الحساب</th><th>الحساب</th><th>الفرع</th><th>مركز التكلفة</th><th>التصنيف</th><th>مدين</th><th>دائن</th><th>الصافي</th><th>التفاصيل</th></tr></thead>
-        <tbody>{visibleExpenseRows.map((x,i)=><tr key={`${x.account_id}-${x.branch_id}-${x.cost_center_id}-${i}`}><td className="code-cell">{x.code}</td><td>{x.name_ar}</td><td>{x.branch_name}</td><td>{x.cost_center_name}</td><td>{x.category==="direct_cost"?"تكلفة مباشرة":"تشغيلي / إداري"}</td><td>{money(x.debit)}</td><td>{money(x.credit)}</td><td>{money(x.amount)}</td><td><button type="button" className="text-action-button" disabled={ledgerBusy} onClick={()=>void openLedger(x.account_id)}>{ledgerBusy?"جارٍ التحميل…":"دفتر الأستاذ ←"}</button></td></tr>)}</tbody>
+        <tbody>{visibleExpenseRows.map((x,i)=><tr key={`${x.account_id}-${x.branch_id}-${x.cost_center_id}-${i}`}><td className="code-cell">{x.code}</td><td>{x.name_ar}</td><td>{x.branch_name}</td><td>{x.cost_center_name}</td><td>{x.category==="direct_cost"?"تكلفة مباشرة":"تشغيلي / إداري"}</td><td>{money(x.debit)}</td><td>{money(x.credit)}</td><td>{money(x.amount)}</td><td><button type="button" className="text-action-button" disabled={ledgerBusy} onClick={()=>void openLedger(x.account_id)}>{ledgerBusy?"جارٍ التحميل…":<><AdmIcon name="reports" size={16} /> دفتر الأستاذ ←</>}</button></td></tr>)}</tbody>
         <tfoot><tr><th colSpan={8}>الإجمالي</th><th>{money(report.total)}</th></tr></tfoot>
       </table>{!report.rows.length&&<div className="table-empty">لا توجد مصروفات مرحلة خلال الفترة المحددة.</div>}{report.rows.length>0&&!visibleExpenseRows.length&&<div className="table-empty">لا توجد بنود مطابقة للبحث.</div>}</div>
       {ledger&&<section className="report-drilldown">
-        <div className="work-panel-head"><div><h3>دفتر الأستاذ — {ledger.account_code} · {ledger.account_name}</h3><p>حركة الحساب خلال نفس الفترة المحددة</p></div><button type="button" className="subtle-button" onClick={()=>setLedger(null)}>إغلاق التفاصيل</button></div>
+        <div className="work-panel-head"><div><h3>دفتر الأستاذ — {ledger.account_code} · {ledger.account_name}</h3><p>حركة الحساب خلال نفس الفترة المحددة</p></div><button type="button" className="subtle-button" onClick={()=>setLedger(null)}><AdmIcon name="close" size={16} /> إغلاق التفاصيل</button></div>
         <div className="asset-cashflow-totals"><span>رصيد أول المدة: {money(ledger.opening_balance)}</span><b>رصيد آخر المدة: {money(ledger.closing_balance)}</b></div>
         <div className="table-toolbar"><input aria-label="البحث في دفتر الأستاذ" placeholder="ابحث برقم القيد أو البيان أو التاريخ…" value={ledgerSearch} onChange={e=>setLedgerSearch(e.target.value)}/><span className="module-count">{visibleLedgerRows.length} من {ledger.rows.length} حركة</span></div>
         <div className="data-table-wrap"><table><thead><tr><th>التاريخ</th><th>رقم القيد</th><th>البيان</th><th>الفرع</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>
