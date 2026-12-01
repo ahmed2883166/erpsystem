@@ -625,6 +625,18 @@ class PurchasingRequisitionToSettlementE2ETests(APITestCase):
         self.assertEqual(integrated_rows["customers"]["status"], "matched", integrated_rows["customers"])
         self.assertEqual(Decimal(integrated_rows["suppliers"]["difference"]), Decimal("0"))
         self.assertEqual(Decimal(integrated_rows["customers"]["difference"]), Decimal("0"))
+        supplier_party = next(
+            item for item in integrated_rows["suppliers"]["party_balances"]
+            if item["party_id"] == self.supplier.pk
+        )
+        customer_party = next(
+            item for item in integrated_rows["customers"]["party_balances"]
+            if item["party_id"] == self.customer.pk
+        )
+        self.assertEqual(Decimal(supplier_party["difference"]), Decimal("0"))
+        self.assertEqual(supplier_party["status"], "matched")
+        self.assertEqual(Decimal(customer_party["difference"]), Decimal("0"))
+        self.assertEqual(customer_party["status"], "matched")
 
         trial_balance = self.client.get(
             f"/api/accounting/journal-entries/trial-balance/?company={self.company.pk}"
