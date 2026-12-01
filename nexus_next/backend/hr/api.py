@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ImproperlyConfigured, ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django_filters.rest_framework import DjangoFilterBackend
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -1888,12 +1888,31 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
         months = self._service_months(employee.hire_date, end_date)
         eligible = min(months, rule_set.max_service_months)
         salary = salary_for_date(employee, end_date)
-        base = salary * eligible * rule_set.monthly_multiplier
+        base = (salary * eligible * rule_set.monthly_multiplier).quantize(Decimal("0.0001"))
+        leave_balance = EmployeeLeaveBalance.objects.filter(
+            employee=employee, kind=LeaveRequest.Kind.ANNUAL, year=end_date.year,
+        ).first()
+        leave_days = max(Decimal("0"), leave_balance.available_days) if leave_balance else Decimal("0")
+        payroll_rule = PayrollRuleSet.objects.filter(
+            company_id=employee.company_id, is_active=True, effective_from__lte=end_date,
+        ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=end_date)).order_by("-effective_from").first()
+        payroll_configuration = payroll_rule.configuration if payroll_rule and isinstance(payroll_rule.configuration, dict) else {}
+        try:
+            leave_daily_divisor = Decimal(str(payroll_configuration.get("monthly_daily_divisor", 30)))
+        except Exception as exc:
+            raise ValidationError("مقسم اليوم في قواعد المرتبات غير صالح؛ راجع إعدادات الشركة.") from exc
+        if not leave_daily_divisor.is_finite() or leave_daily_divisor <= 0:
+            raise ValidationError("مقسم اليوم في قواعد المرتبات يجب أن يكون أكبر من صفر.")
+        leave_cash = (salary / leave_daily_divisor * leave_days).quantize(Decimal("0.0001"))
+        outstanding_loans = EmployeeLoan.objects.filter(
+            employee=employee, status=EmployeeLoan.Status.ACTIVE, issue_date__lte=end_date,
+        ).aggregate(total=Sum("outstanding_balance"))["total"] or Decimal("0")
+        outstanding_loans = outstanding_loans.quantize(Decimal("0.0001"))
         extras = serializer.validated_data.get("additional_entitlements", Decimal("0"))
         deductions = serializer.validated_data.get("deductions", Decimal("0"))
-        net = base + extras - deductions
+        net = base + leave_cash + extras - deductions - outstanding_loans
         if net <= 0:
-            raise ValidationError({"deductions": "يجب أن يكون صافي التسوية أكبر من صفر حتى يمكن اعتمادها وصرفها."})
+            raise ValidationError({"deductions": "صافي التسوية بعد خصم السلف والخصومات يجب أن يكون أكبر من صفر."})
         serializer.save(
             service_start_date=employee.hire_date,
             service_months=months,
@@ -1902,6 +1921,10 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
             monthly_multiplier_snapshot=rule_set.monthly_multiplier,
             max_service_months_snapshot=rule_set.max_service_months,
             base_entitlement=base,
+            leave_balance_days_snapshot=leave_days,
+            leave_daily_divisor_snapshot=leave_daily_divisor,
+            leave_cash_snapshot=leave_cash,
+            outstanding_loans_snapshot=outstanding_loans,
             net_amount=net,
             currency=employee.currency,
             status=EndOfServiceSettlement.Status.DRAFT,
@@ -1915,9 +1938,12 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
             raise ValidationError("لا يمكن تعديل تسوية بعد إرسالها للاعتماد.")
         extras = serializer.validated_data.get("additional_entitlements", settlement.additional_entitlements)
         deductions = serializer.validated_data.get("deductions", settlement.deductions)
-        net = settlement.base_entitlement + extras - deductions
+        net = (
+            settlement.base_entitlement + settlement.leave_cash_snapshot + extras
+            - deductions - settlement.outstanding_loans_snapshot
+        )
         if net <= 0:
-            raise ValidationError({"deductions": "يجب أن يكون صافي التسوية أكبر من صفر حتى يمكن اعتمادها وصرفها."})
+            raise ValidationError({"deductions": "صافي التسوية بعد خصم السلف والخصومات يجب أن يكون أكبر من صفر."})
         serializer.save(net_amount=net)
 
     def perform_destroy(self, instance):
