@@ -124,7 +124,7 @@ export default function HrEndOfServicePanel({
       <label>قاعدة الاحتساب<select required value={draft.rule_set} onChange={e=>setDraft({...draft,rule_set:e.target.value})}><option value="">اختر القاعدة السارية</option>{rules.filter(r=>r.is_active).map(r=><option key={r.id} value={r.id}>{r.name} · {r.effective_from}</option>)}</select></label>
       <label>تاريخ آخر يوم عمل<input required type="date" value={draft.service_end_date} onChange={e=>setDraft({...draft,service_end_date:e.target.value})}/></label>
       <label>استحقاقات إضافية<input type="number" min="0" step="0.0001" value={draft.additional_entitlements} onChange={e=>setDraft({...draft,additional_entitlements:e.target.value})}/></label>
-      <label>خصومات / عهد<input type="number" min="0" step="0.0001" value={draft.deductions} onChange={e=>setDraft({...draft,deductions:e.target.value})}/></label>
+      <label>خصومات أخرى غير السلف<input type="number" min="0" step="0.0001" value={draft.deductions} onChange={e=>setDraft({...draft,deductions:e.target.value})}/></label>
       <label className="form-wide">سبب انتهاء الخدمة<input required value={draft.reason} onChange={e=>setDraft({...draft,reason:e.target.value})}/></label>
       <label className="form-wide">ملاحظات<input value={draft.notes} onChange={e=>setDraft({...draft,notes:e.target.value})}/></label>
       <div className="form-actions form-wide"><button className="primary-button" disabled={busy || !rules.some(r=>r.is_active) || !exitedEmployees.length}>إنشاء مسودة التسوية</button></div>
