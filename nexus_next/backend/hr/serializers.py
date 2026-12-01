@@ -203,6 +203,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         user = getattr(request, "user", None)
         company_id = getattr(self.instance, "company_id", None)
+        if company_id is None and request:
+            company_id = request.query_params.get("company")
         if company_id is None:
             company_id = self.initial_data.get("company") if hasattr(self, "initial_data") else None
         role = None
