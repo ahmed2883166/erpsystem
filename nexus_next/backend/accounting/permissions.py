@@ -86,19 +86,42 @@ class WarehouseClerkExcludedPermission(BasePermission):
         if _is_hr_only_for_request(request.user, request, view):
             return False
         from companies.models import CompanyMembership
-        return not CompanyMembership.objects.filter(
-            user=request.user,
-            is_active=True,
-            company__is_active=True,
-            role=CompanyMembership.Role.WAREHOUSE_CLERK,
-        ).exists()
+        memberships = CompanyMembership.objects.filter(
+            user=request.user, is_active=True, company__is_active=True,
+        )
+        if memberships.filter(role=CompanyMembership.Role.WAREHOUSE_CLERK).exists():
+            return False
+        if request.method not in SAFE_METHODS:
+            company_id = _requested_company_id(request)
+            if company_id is None:
+                object_id = getattr(view, "kwargs", {}).get("pk")
+                queryset = getattr(view, "queryset", None)
+                if object_id is not None and queryset is not None:
+                    target = queryset.filter(pk=object_id).first()
+                    company_id = _resolve_object_company_id(target) if target is not None else None
+            auditors = memberships.filter(role=CompanyMembership.Role.INTERNAL_AUDITOR)
+            if company_id is None and auditors.exists():
+                return False
+            if company_id is not None and auditors.filter(company_id=company_id).exists():
+                return False
+        return True
 
     def has_object_permission(self, request, view, obj):
         if _is_hr_module(view):
             return True
-        company_id = getattr(obj, "company_id", None)
+        company_id = _resolve_object_company_id(obj)
         if company_id is not None and _has_hr_only_role(request.user, company_id):
             return False
+        if request.method not in SAFE_METHODS:
+            from companies.models import CompanyMembership
+            auditors = CompanyMembership.objects.filter(
+                user=request.user, is_active=True, company__is_active=True,
+                role=CompanyMembership.Role.INTERNAL_AUDITOR,
+            )
+            if company_id is None and auditors.exists():
+                return False
+            if company_id is not None and auditors.filter(company_id=company_id).exists():
+                return False
         return True
 
 
