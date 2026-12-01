@@ -1026,8 +1026,8 @@ class EndOfServiceRuleSetSerializer(serializers.ModelSerializer):
         end = attrs.get("effective_to", getattr(self.instance, "effective_to", None))
         multiplier = attrs.get("monthly_multiplier", getattr(self.instance, "monthly_multiplier", Decimal("1")))
         cap = attrs.get("max_service_months", getattr(self.instance, "max_service_months", 20))
-        if multiplier <= 0 or cap < 1:
-            raise serializers.ValidationError("معامل الاحتساب والحد الأقصى لأشهر الخدمة يجب أن يكونا أكبر من صفر.")
+        if multiplier <= 0 or cap < 1 or cap > 20:
+            raise serializers.ValidationError("معامل الاحتساب يجب أن يكون أكبر من صفر، والحد الأقصى لأشهر الخدمة بين 1 و20.")
         if start and end and end < start:
             raise serializers.ValidationError({"effective_to": "تاريخ نهاية القاعدة يسبق تاريخ بدايتها."})
         if company and start:
