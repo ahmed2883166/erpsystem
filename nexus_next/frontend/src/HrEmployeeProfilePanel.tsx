@@ -6,15 +6,22 @@ import {
   type HrEmployeeFamilyMember,
   type HrEmployeeContract,
   type HrEmploymentEvent,
+  type CompanyMembership,
 } from "./api";
 
 export default function HrEmployeeProfilePanel({
   employees,
   baseCurrencyId,
+  membershipRole,
 }: {
   employees: HrEmployee[];
   baseCurrencyId?: number;
+  membershipRole?: CompanyMembership["role"] | null;
 }) {
+  const canEditFamily = ["admin", "accountant", "hr_manager", "hr_officer"].includes(membershipRole || "");
+  const canEditContract = ["admin", "accountant", "hr_manager", "hr_officer"].includes(membershipRole || "");
+  const canEditEvents = ["admin", "hr_manager"].includes(membershipRole || "");
+  const canViewContractSalary = ["admin", "accountant", "hr_manager", "hr_auditor", "employee"].includes(membershipRole || "");
   const [employeeId, setEmployeeId] = useState("");
   const [family, setFamily] = useState<HrEmployeeFamilyMember[]>([]);
   const [contracts, setContracts] = useState<HrEmployeeContract[]>([]);
@@ -141,6 +148,7 @@ export default function HrEmployeeProfilePanel({
     {!selected && <div className="table-empty">اختر موظفًا لعرض بيانات أسرته وعقوده وحركاته الوظيفية.</div>}
     {selected && <>
       <div className="section-heading"><div><h3>بيانات الأسرة والمعالون</h3><p>الأرقام القومية محفوظة مشفرة وتخضع لصلاحيات الاطلاع.</p></div><span className="module-count">{family.length} فرد</span></div>
+      {canEditFamily && (
       <form className="form-grid" onSubmit={submitFamily}>
         <label>اسم فرد الأسرة<input required maxLength={180} value={familyDraft.full_name} onChange={(e) => setFamilyDraft({ ...familyDraft, full_name: e.target.value })}/></label>
         <label>صلة القرابة<select value={familyDraft.relation} onChange={(e) => setFamilyDraft({ ...familyDraft, relation: e.target.value as HrEmployeeFamilyMember["relation"] })}>{Object.entries(relationLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
@@ -151,27 +159,31 @@ export default function HrEmployeeProfilePanel({
         <label className="form-wide">ملاحظات<input value={familyDraft.notes} onChange={(e) => setFamilyDraft({ ...familyDraft, notes: e.target.value })}/></label>
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy}><AdmIcon name="add" size={16} /> إضافة فرد الأسرة</button></div>
       </form>
+      )}
       <div className="data-table-wrap"><table><thead><tr><th>الاسم</th><th>صلة القرابة</th><th>تاريخ الميلاد</th><th>معال</th><th>الهاتف</th></tr></thead><tbody>
         {family.map((member) => <tr key={member.id}><td>{member.full_name}</td><td>{relationLabels[member.relation]}</td><td>{member.birth_date || "—"}</td><td>{member.is_dependent ? "نعم" : "لا"}</td><td>{member.phone || "—"}</td></tr>)}
       </tbody></table>{!family.length && <div className="table-empty">لا توجد بيانات أسرة مسجلة.</div>}</div>
 
       <div className="section-heading"><div><h3>العقود وملحقاتها</h3><p>كل عقد يحفظ كنسخة مستقلة مع راتب العملة وتاريخ السريان.</p></div><span className="module-count">{contracts.length} عقد</span></div>
+      {canEditContract && (
       <form className="form-grid" onSubmit={submitContract}>
         <label>رقم / مرجع العقد<input required maxLength={50} value={contractDraft.reference} onChange={(e) => setContractDraft({ ...contractDraft, reference: e.target.value })}/></label>
         <label>نوع العقد<select value={contractDraft.contract_type} onChange={(e) => setContractDraft({ ...contractDraft, contract_type: e.target.value as HrEmployeeContract["contract_type"] })}><option value="permanent">دائم</option><option value="fixed">محدد المدة</option><option value="temporary">مؤقت</option><option value="part_time">دوام جزئي</option></select></label>
         <label>تاريخ البداية<input required type="date" value={contractDraft.start_date} onChange={(e) => setContractDraft({ ...contractDraft, start_date: e.target.value })}/></label>
         <label>تاريخ النهاية<input type="date" value={contractDraft.end_date} onChange={(e) => setContractDraft({ ...contractDraft, end_date: e.target.value })}/></label>
-        <label>الراتب الأساسي بالعقد<input required type="number" min="0" step="0.01" value={contractDraft.basic_salary_snapshot} onChange={(e) => setContractDraft({ ...contractDraft, basic_salary_snapshot: e.target.value })}/></label>
+        {canViewContractSalary && <label>الراتب الأساسي بالعقد<input required type="number" min="0" step="0.01" value={contractDraft.basic_salary_snapshot} onChange={(e) => setContractDraft({ ...contractDraft, basic_salary_snapshot: e.target.value })}/></label>}
         <label>اسم ملف العقد<input value={contractDraft.document_name} onChange={(e) => setContractDraft({ ...contractDraft, document_name: e.target.value })}/></label>
         <label className="form-wide">مرجع المستند (اختياري)<input value={contractDraft.document_reference} onChange={(e) => setContractDraft({ ...contractDraft, document_reference: e.target.value })}/></label>
         <label className="form-wide">ملاحظات<input value={contractDraft.notes} onChange={(e) => setContractDraft({ ...contractDraft, notes: e.target.value })}/></label>
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy || !baseCurrencyId}><AdmIcon name="save" size={16} /> حفظ نسخة العقد</button></div>
       </form>
-      <div className="data-table-wrap"><table><thead><tr><th>المرجع</th><th>النوع</th><th>الفترة</th><th>الراتب</th><th>الحالة</th><th>المستند</th></tr></thead><tbody>
-        {contracts.map((contract) => <tr key={contract.id}><td>{contract.reference}</td><td>{contract.contract_type}</td><td>{contract.start_date} — {contract.end_date || "مفتوح"}</td><td>{contract.basic_salary_snapshot}</td><td>{contract.status}</td><td>{contract.document_name || contract.document_reference || "—"}</td></tr>)}
+      )}
+      <div className="data-table-wrap"><table><thead><tr><th>المرجع</th><th>النوع</th><th>الفترة</th>{canViewContractSalary && <th>الراتب</th>}<th>الحالة</th><th>المستند</th></tr></thead><tbody>
+        {contracts.map((contract) => <tr key={contract.id}><td>{contract.reference}</td><td>{contract.contract_type}</td><td>{contract.start_date} — {contract.end_date || "مفتوح"}</td>{canViewContractSalary && <td>{contract.basic_salary_snapshot}</td>}<td>{contract.status}</td><td>{contract.document_name || contract.document_reference || "—"}</td></tr>)}
       </tbody></table>{!contracts.length && <div className="table-empty">لا توجد عقود مسجلة.</div>}</div>
 
       <div className="section-heading"><div><h3>التاريخ الوظيفي</h3><p>سجل زمني لا يسمح بتعديل أو حذف الحركات بعد تسجيلها.</p></div><span className="module-count">{events.length} حركة</span></div>
+      {canEditEvents && (
       <form className="form-grid" onSubmit={submitEvent}>
         <label>نوع الحركة<select value={eventDraft.event_type} onChange={(e) => setEventDraft({ ...eventDraft, event_type: e.target.value as HrEmploymentEvent["event_type"] })}>{Object.entries(eventLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label>تاريخ السريان<input required type="date" value={eventDraft.effective_date} onChange={(e) => setEventDraft({ ...eventDraft, effective_date: e.target.value })}/></label>
@@ -179,6 +191,7 @@ export default function HrEmployeeProfilePanel({
         <label className="form-wide">سبب الحركة<input required value={eventDraft.reason} onChange={(e) => setEventDraft({ ...eventDraft, reason: e.target.value })}/></label>
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy}><AdmIcon name="save" size={16} /> تسجيل الحركة الوظيفية</button></div>
       </form>
+      )}
       <div className="data-table-wrap"><table><thead><tr><th>التاريخ</th><th>الحركة</th><th>الحالة الجديدة</th><th>السبب</th></tr></thead><tbody>
         {events.map((row) => <tr key={row.id}><td>{row.effective_date}</td><td>{eventLabels[row.event_type]}</td><td>{row.new_status || "—"}</td><td>{row.reason}</td></tr>)}
       </tbody></table>{!events.length && <div className="table-empty">لا يوجد تاريخ وظيفي مسجل.</div>}</div>
