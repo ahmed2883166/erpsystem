@@ -1782,7 +1782,9 @@ class SupplierPaymentViewSet(PurchaseBaseViewSet):
             detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
             raise ValidationError(detail) from exc
         SupplierPayment.objects.filter(pk=payment.pk, status=SupplierPayment.Status.POSTED).update(
-            status=SupplierPayment.Status.REVERSED
+            status=SupplierPayment.Status.REVERSED,
+            reversed_by=request.user,
+            reversed_at=timezone.now(),
         )
         payment.refresh_from_db()
         data = self.get_serializer(payment).data
