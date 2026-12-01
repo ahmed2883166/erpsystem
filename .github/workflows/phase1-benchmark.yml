@@ -1,14 +1,6 @@
 name: NEXUS Phase 1 Benchmark
 
 on:
-  push:
-    branches:
-      - feature/company-setup-currency-tax-activity
-    paths:
-      - "management_dashboard.py"
-      - "accounting_core.py"
-      - "scripts/benchmark_phase1.py"
-      - ".github/workflows/phase1-benchmark.yml"
   workflow_dispatch:
 
 jobs:
