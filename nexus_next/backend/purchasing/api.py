@@ -1540,7 +1540,7 @@ class SupplierReturnViewSet(PurchaseBaseViewSet):
     serializer_class = SupplierReturnSerializer
     queryset = SupplierReturn.objects.select_related(
         "company", "supplier", "invoice", "invoice__receipt__warehouse",
-        "stock_movement", "journal_entry", "reversal_stock_movement", "reversal_journal_entry",
+        "stock_movement", "journal_entry", "journal_entry__posted_by", "reversal_stock_movement", "reversal_journal_entry", "reversal_journal_entry__posted_by", "created_by",
     ).prefetch_related("lines__invoice_line__receipt_line__product", "lines__movement_line")
     filterset_fields = ("company", "supplier", "invoice", "status", "return_date")
     search_fields = ("return_number", "supplier__name_ar", "invoice__invoice_number")
