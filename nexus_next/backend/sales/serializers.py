@@ -43,6 +43,7 @@ class SalesOrderLineInputSerializer(serializers.Serializer):
     tax_rate = serializers.DecimalField(max_digits=7, decimal_places=4, min_value=Decimal("0"), max_value=Decimal("100"), required=False, default=Decimal("0"))
     tax_code = serializers.PrimaryKeyRelatedField(queryset=TaxCode.objects.all(), required=False, allow_null=True)
     discount_percent = serializers.DecimalField(max_digits=7, decimal_places=4, min_value=Decimal("0"), max_value=Decimal("100"), required=False, default=Decimal("0"))
+    discount_reason = serializers.CharField(max_length=300, required=False, allow_blank=True)
 
 
 class SalesOrderLineSerializer(serializers.ModelSerializer):
@@ -61,7 +62,7 @@ class SalesOrderLineSerializer(serializers.ModelSerializer):
     class Meta:
         model = SalesOrderLine
         fields = ("id", "product", "product_code", "product_name", "quantity", "allocated_quantity",
-                  "remaining_quantity", "unit_price", "tax_rate", "tax_code", "discount_percent",
+                  "remaining_quantity", "unit_price", "tax_rate", "tax_code", "discount_percent", "discount_reason",
                   "discount_amount", "net_amount", "tax_amount", "total_amount")
         read_only_fields = fields
 
@@ -377,6 +378,7 @@ class SalesQuotationLineInputSerializer(serializers.Serializer):
     tax_rate = serializers.DecimalField(max_digits=7, decimal_places=4, min_value=Decimal("0"), max_value=Decimal("100"), required=False, default=Decimal("0"))
     tax_code = serializers.PrimaryKeyRelatedField(queryset=TaxCode.objects.all(), required=False, allow_null=True)
     discount_percent = serializers.DecimalField(max_digits=7, decimal_places=4, min_value=Decimal("0"), max_value=Decimal("100"), required=False)
+    discount_reason = serializers.CharField(max_length=300, required=False, allow_blank=True)
 
 
 class SalesQuotationLineSerializer(serializers.ModelSerializer):
@@ -387,7 +389,7 @@ class SalesQuotationLineSerializer(serializers.ModelSerializer):
     class Meta:
         model = SalesQuotationLine
         fields = ("id", "product", "product_code", "product_name", "quantity", "unit_price",
-                  "tax_rate", "tax_code", "discount_percent", "discount_rule",
+                  "tax_rate", "tax_code", "discount_percent", "discount_reason", "discount_rule",
                   "discount_rule_name", "discount_amount", "net_amount", "tax_amount", "total_amount")
 
 
@@ -574,6 +576,7 @@ class SalesInvoiceLineInputSerializer(serializers.Serializer):
                                         max_value=Decimal("100"), required=False)
     tax_code = serializers.PrimaryKeyRelatedField(queryset=TaxCode.objects.all(), required=False, allow_null=True)
     discount_percent = serializers.DecimalField(max_digits=7, decimal_places=4, min_value=Decimal("0"), max_value=Decimal("100"), required=False)
+    discount_reason = serializers.CharField(max_length=300, required=False, allow_blank=True)
 
 
 class SalesInvoiceLineSerializer(serializers.ModelSerializer):
@@ -585,7 +588,7 @@ class SalesInvoiceLineSerializer(serializers.ModelSerializer):
     class Meta:
         model = SalesInvoiceLine
         fields = ("id", "delivery_line", "product", "product_code", "product_name", "quantity",
-                  "unit_price", "transaction_unit_price", "transaction_net_amount", "transaction_discount_amount", "transaction_tax_amount", "transaction_total_amount", "tax_rate", "tax_code", "discount_percent", "discount_rule", "discount_rule_name", "discount_amount", "net_amount", "tax_amount", "total_amount")
+                  "unit_price", "transaction_unit_price", "transaction_net_amount", "transaction_discount_amount", "transaction_tax_amount", "transaction_total_amount", "tax_rate", "tax_code", "discount_percent", "discount_reason", "discount_rule", "discount_rule_name", "discount_amount", "net_amount", "tax_amount", "total_amount")
 
     def get_transaction_discount_amount(self, obj):
         if obj.transaction_unit_price is None or obj.transaction_net_amount is None:
