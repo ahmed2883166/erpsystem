@@ -565,6 +565,7 @@ class EmployeeBusinessTrip(models.Model):
     end_date = models.DateField()
     currency = models.ForeignKey("companies.Currency", on_delete=models.PROTECT)
     exchange_rate = models.DecimalField(max_digits=18, decimal_places=8, default=1)
+    exchange_rate_date = models.DateField(null=True, blank=True)
     per_diem_rate = models.DecimalField(max_digits=18, decimal_places=4, default=0)
     per_diem_days = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     expected_expenses = models.DecimalField(max_digits=18, decimal_places=4, default=0)
@@ -653,6 +654,17 @@ class EmployeeBusinessTrip(models.Model):
             raise ValidationError({"end_date": "تاريخ نهاية المأمورية يسبق تاريخ بدايتها."})
         if self.exchange_rate <= 0:
             raise ValidationError({"exchange_rate": "سعر الصرف يجب أن يكون أكبر من صفر."})
+        if self.employee_id and self.currency_id:
+            if self.currency_id == self.employee.company.base_currency_id:
+                if self.exchange_rate != Decimal("1"):
+                    raise ValidationError({"exchange_rate": "سعر صرف العملة الأساسية يجب أن يساوي 1."})
+            else:
+                from companies.models import ExchangeRate
+                if not self.exchange_rate_date or not ExchangeRate.objects.filter(
+                    company_id=self.employee.company_id, currency_id=self.currency_id,
+                    rate_date=self.exchange_rate_date, rate=self.exchange_rate,
+                ).exists():
+                    raise ValidationError({"exchange_rate": "سعر العملة الأجنبية يجب أن يطابق سعرًا معتمدًا مسجلًا للشركة وتاريخ السعر."})
         for field in ("per_diem_rate", "per_diem_days", "expected_expenses", "advance_amount"):
             if getattr(self, field) < 0:
                 raise ValidationError({field: "القيمة لا يمكن أن تكون سالبة."})
