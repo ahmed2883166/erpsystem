@@ -15,13 +15,12 @@ const statusLabels: Record<HrEndOfServiceSettlement["status"], string> = {
 };
 
 export default function HrEndOfServicePanel({
-  companyId, employees, accounts, treasuryAccounts, baseCurrencyId,
+  companyId, employees, accounts, treasuryAccounts,
 }: {
   companyId: number | null;
   employees: HrEmployee[];
   accounts: Account[];
   treasuryAccounts: TreasuryAccount[];
-  baseCurrencyId?: number;
 }) {
   const today = new Date().toISOString().slice(0, 10);
   const [rules, setRules] = useState<HrEndOfServiceRule[]>([]);
@@ -35,7 +34,6 @@ export default function HrEndOfServicePanel({
   const [notice, setNotice] = useState("");
 
   const exitedEmployees = employees.filter(e => e.status === "resigned" || e.status === "retired");
-  const eligibleTreasury = treasuryAccounts.filter(x => x.is_active && x.currency_code === (employees[0]?.currency_code || "EGP"));
   const expenseAccounts = accounts.filter(x => x.nature === "expense" && x.is_active && !x.is_group && x.allow_posting);
 
   async function load() {
