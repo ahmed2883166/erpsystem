@@ -235,20 +235,49 @@ class DocumentAuditHistoryView(APIView):
 
         company_id = int(company_raw)
         is_global_admin = request.user.is_superuser and not is_platform_owner(request.user)
-        if not is_global_admin and not CompanyMembership.objects.filter(
-            user=request.user,
-            company_id=company_id,
-            is_active=True,
-            company__is_active=True,
-            role__in=AUDIT_READ_ROLES,
-        ).exists():
-            raise PermissionDenied("لا تملك صلاحية مراجعة سجل هذه الشركة.")
+        is_platform_owner_user = is_platform_owner(request.user)
+        membership = None
+        if not is_global_admin and not is_platform_owner_user:
+            membership = CompanyMembership.objects.filter(
+                user=request.user,
+                company_id=company_id,
+                is_active=True,
+                company__is_active=True,
+            ).first()
+            if membership is None:
+                raise PermissionDenied("لا تملك صلاحية عرض مستندات هذه الشركة.")
+            hr_roles = (
+                CompanyMembership.Role.HR_MANAGER,
+                CompanyMembership.Role.HR_AUDITOR,
+            )
+            if document_type.startswith("hr.") and membership.role not in (
+                CompanyMembership.Role.ADMIN, *hr_roles,
+            ):
+                raise PermissionDenied("سجل مستندات الموارد البشرية متاح لمسؤولي الموارد البشرية المخولين فقط.")
+            if not document_type.startswith("hr.") and membership.role in (
+                CompanyMembership.Role.HR_MANAGER,
+                CompanyMembership.Role.HR_AUDITOR,
+                CompanyMembership.Role.HR_OFFICER,
+                CompanyMembership.Role.PAYROLL_OFFICER,
+                CompanyMembership.Role.ATTENDANCE_OFFICER,
+                CompanyMembership.Role.EMPLOYEE,
+            ):
+                raise PermissionDenied("لا تملك صلاحية عرض سجل هذا النوع من المستندات.")
 
-        events = _scoped_audit_events(request.user).filter(
+        events = AuditEvent.objects.select_related("actor", "company", "branch").filter(
             company_id=company_id,
             object_id=object_id,
             metadata__document_type=document_type,
-        ).order_by("created_at", "pk")
+        )
+        if not is_global_admin and not is_platform_owner_user:
+            events = events.filter(
+                Q(branch__isnull=True) | Q(branch__in=accessible_branches(request.user, company_id))
+            )
+        if document_type.startswith("hr.") and not is_global_admin:
+            events = events.filter(resource__startswith=HR_RESOURCE_PREFIX)
+        elif membership and membership.role != CompanyMembership.Role.ADMIN:
+            events = events.exclude(resource__startswith=HR_RESOURCE_PREFIX)
+        events = events.order_by("created_at", "pk")
         return Response({
             "count": events.count(),
             "results": [{
