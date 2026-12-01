@@ -406,6 +406,18 @@ class AuditEventApiTests(TestCase):
         response = self.client.get("/api/audit/events/?offset=-1")
         self.assertEqual(response.status_code, 400)
 
+    def test_audit_list_omits_network_identifiers(self):
+        AuditEvent.objects.create(
+            actor=self.user, company=self.company, branch=self.branch,
+            action="update", resource="accounting/accounts/2",
+            http_method="PATCH", status_code=200, succeeded=True,
+            ip_address="192.0.2.11", user_agent="private browser fingerprint",
+        )
+        response = self.client.get("/api/audit/events/?company=%s" % self.company.pk)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("ip_address", response.data["results"][0])
+        self.assertNotIn("user_agent", response.data["results"][0])
+
 
     def test_document_history_returns_only_exact_document_type_and_company(self):
         AuditEvent.objects.create(
