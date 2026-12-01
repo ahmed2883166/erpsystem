@@ -1935,3 +1935,162 @@ body { color:var(--ui-text); font-family:"Segoe UI",Tahoma,Arial,sans-serif; lin
 [data-theme="dark"] .app-shell .inventory-form input,
 [data-theme="dark"] .app-shell .inventory-form select,
 [data-theme="dark"] .app-shell .inventory-form textarea { background:#1b3034; border-color:#466064; color:var(--ui-text); }
+
+
+/* Screen-specific finishing: brighten legacy hero blocks, setup areas and advanced tools. */
+.app-shell .dashboard-hero,.app-shell .accounts-hero {
+  background:linear-gradient(118deg,#eaf5f1 0%,#e7f2f7 55%,#edf5fb 100%);
+  color:#2c514b; border:1px solid #dcebe5; border-radius:16px;
+}
+.app-shell .dashboard-hero h2,.app-shell .accounts-hero h2 { color:#28534c!important; }
+.app-shell .dashboard-hero p,.app-shell .accounts-hero p { color:#6f8982; }
+.app-shell .dashboard-hero-side {
+  background:rgba(255,255,255,.72); border-color:#d7e7e1; color:#58766e;
+  box-shadow:0 6px 18px rgba(39,91,77,.05);
+}
+.app-shell .dashboard-hero-side strong,.app-shell .accounts-company-line strong { color:#2d5c52; }
+.app-shell .dashboard-hero-side small,.app-shell .dashboard-hero-side span { color:#819892; }
+.app-shell .accounts-eyebrow { color:#5f9387; letter-spacing:.5px; }
+.app-shell .accounts-company-line span { background:#fff; border-color:#d8e9e2; color:#5f8177; }
+.app-shell .accounts-hero-mark { background:linear-gradient(145deg,#fff,#e7f4ef); border-color:#d4e8df; box-shadow:0 10px 25px rgba(35,100,82,.08); }
+.app-shell .accounts-hero-mark span,.app-shell .accounts-hero-mark i { color:#368a79; }
+.app-shell .accounts-premium-panel { background:var(--ui-surface); border-color:var(--ui-border); }
+.app-shell .accounts-stat-grid article,.app-shell .account-tree-shell,.app-shell .account-role-item {
+  background:#fff; border-color:#e3ece8;
+}
+.app-shell .accounts-stat-grid article strong { color:#315d54; }
+.app-shell .account-tree-toolbar-title h3,.app-shell .account-tree-name { color:#385b54; }
+.app-shell .account-tree-toolbar-title p,.app-shell .account-tree-legend { color:#83958f; }
+.app-shell .account-tree-search,.app-shell .account-tree-controls>select {
+  background:#fff; border-color:#dfeae5; color:#526c65;
+}
+.app-shell .account-tree-search input { background:transparent; }
+.app-shell .account-tree-row:hover { background:#f1f8f5; }
+.app-shell .account-tree-children { border-right-color:#e1ece7; }
+.app-shell .account-import-card,.app-shell .account-role-manager {
+  background:linear-gradient(145deg,#f8fbfa,#f0f7f4); border:1px solid #e0ece6;
+  border-radius:15px; box-shadow:0 6px 20px rgba(39,79,68,.045);
+}
+.app-shell .account-import-heading strong,.app-shell .account-role-manager-heading h3,
+.app-shell .account-role-manager-label strong { color:#31554e; }
+.app-shell .account-import-heading p,.app-shell .account-role-manager-heading p,
+.app-shell .account-import-card>small,.app-shell .account-import-preview>small,
+.app-shell .account-role-manager-label small,.app-shell .account-role-manager-footnote { color:#7c918a; }
+.app-shell .account-import-heading>span,.app-shell .account-role-manager-heading>span {
+  color:#347d6d; background:#e7f4ee; border-color:#cfe7dc;
+}
+.app-shell .account-import-controls input[type=file] {
+  background:#fff; color:#55716a; border-color:#cbded5;
+}
+.app-shell .account-import-summary span { background:#e9f3ee; color:#5d7b71; }
+.app-shell .account-import-summary b { color:#315b50; }
+.app-shell .account-role-manager-row { background:#fff; border-color:#e1ebe6; }
+.app-shell .account-role-manager-row select { background:#fff; color:#385b53; border-color:#dce9e3; }
+.app-shell .account-role-manager-label strong { color:#31554e; }
+.app-shell .account-role-manager-heading p { color:#7c918a; }
+.app-shell .finance-balance-strip>div {
+  background:#fff; border-color:#e3ece8; box-shadow:0 4px 14px rgba(38,79,68,.04);
+}
+.app-shell .finance-balance-strip span { color:#82948e; }
+.app-shell .finance-balance-strip strong { color:#315b52; }
+.app-shell .system-monitor .monitor-tabs { border-bottom-color:var(--ui-border); }
+.app-shell .system-monitor .monitor-tabs button,
+.app-shell .hr-payroll-panel .hr-tabs button,
+.app-shell .inventory-tabs button,
+.app-shell .treasury-panel .module-tabs button {
+  border:1px solid #e1ebe6; border-radius:10px; background:#f8fbfa; color:#607a72;
+}
+.app-shell .system-monitor .monitor-tabs button.active,
+.app-shell .hr-payroll-panel .hr-tabs button.active,
+.app-shell .inventory-tabs button.active,
+.app-shell .treasury-panel .module-tabs button.active {
+  background:#e7f4ee; border-color:#b9d9cb; color:#247568; font-weight:800;
+}
+.app-shell .setup-intro,.app-shell .setup-subform,.app-shell .company-profile-form {
+  background:#f8fbfa; border-color:#e0ebe6; border-radius:13px;
+}
+.app-shell .setup-intro strong,.app-shell .setup-step-heading h3 { color:#365b53; }
+.app-shell .setup-intro p,.app-shell .setup-section-title p { color:#7d918a; }
+.app-shell .setup-step-heading>span { background:#e4f2ec; color:#2c8172; }
+.app-shell .setup-company-summary>div { background:#fff; border-color:#e2ece7; border-radius:11px; }
+.app-shell .setup-company-summary span,.app-shell .setup-step-heading small { color:#83958f; }
+.app-shell .asset-form,.app-shell .treasury-form,.app-shell .inventory-form {
+  background:#f8fbfa; border-color:#e2ece7; border-radius:13px;
+}
+.app-shell .asset-form label,.app-shell .asset-depreciation-action label,
+.app-shell .treasury-form label,.app-shell .inventory-form label { color:#59736b; }
+.app-shell .asset-form input,.app-shell .asset-form select,
+.app-shell .treasury-form input,.app-shell .treasury-form select {
+  background:#fff; border-color:#dfeae5; color:#38554d; border-radius:9px;
+}
+.app-shell .asset-form-heading { border-bottom-color:#e4ede8; }
+.app-shell .asset-form-heading strong { color:#365b53; }
+.app-shell .asset-form-heading small { color:#83958f; }
+.app-shell .asset-report-filters { background:#f8fbfa; border-color:#e2ece7; border-radius:12px; }
+.app-shell .asset-report-filters label { color:#617a72; }
+.app-shell .asset-report-filters input,.app-shell .asset-report-filters select {
+  background:#fff; border-color:#dfeae5; color:#38554d;
+}
+.app-shell .hr-payroll-panel .asset-report-note,.app-shell .inventory-report-note,
+.app-shell .asset-report-note { background:#f3f8f5; color:#758a83; border:1px solid #e6efea; border-radius:10px; }
+.app-shell .report-drilldown,.app-shell .journal-detail-inline { background:#f8fbfa; border-color:#e1ebe6; border-radius:13px; }
+.app-shell .account-template-card { background:linear-gradient(110deg,#f0f7f4,#f7fbfa); border-color:#dcebe4; }
+.app-shell .template-copy strong { color:#315c52; }
+.app-shell .template-copy p { color:#6d8980; }
+.app-shell .template-copy small { color:#859892; }
+.app-shell .auth-brand-mark { background:linear-gradient(145deg,#35a69a,#24766f); box-shadow:0 7px 18px rgba(36,124,114,.18); }
+.app-shell .auth-eyebrow { color:#368a79; letter-spacing:.7px; }
+[data-theme="dark"] .app-shell .dashboard-hero,
+[data-theme="dark"] .app-shell .accounts-hero { background:linear-gradient(118deg,#24413f,#29494a 55%,#2c4b56); border-color:#3c5d59; color:var(--ui-text); }
+[data-theme="dark"] .app-shell .dashboard-hero h2,
+[data-theme="dark"] .app-shell .accounts-hero h2 { color:#e8f0ed!important; }
+[data-theme="dark"] .app-shell .dashboard-hero p,
+[data-theme="dark"] .app-shell .accounts-hero p,
+[data-theme="dark"] .app-shell .dashboard-hero-side small { color:#b0c8c0; }
+[data-theme="dark"] .app-shell .dashboard-hero-side { background:rgba(14,32,34,.42); border-color:#496663; }
+[data-theme="dark"] .app-shell .dashboard-hero-side strong,
+[data-theme="dark"] .app-shell .accounts-company-line strong { color:#e3f2eb; }
+[data-theme="dark"] .app-shell .accounts-hero-mark { background:#294743; border-color:#4a6961; }
+[data-theme="dark"] .app-shell .accounts-hero-mark span,
+[data-theme="dark"] .app-shell .accounts-hero-mark i { color:#a5ddca; }
+[data-theme="dark"] .app-shell .account-import-card,
+[data-theme="dark"] .app-shell .account-role-manager,
+[data-theme="dark"] .app-shell .setup-intro,
+[data-theme="dark"] .app-shell .setup-subform,
+[data-theme="dark"] .app-shell .company-profile-form,
+[data-theme="dark"] .app-shell .asset-form,
+[data-theme="dark"] .app-shell .treasury-form,
+[data-theme="dark"] .app-shell .inventory-form,
+[data-theme="dark"] .app-shell .asset-report-filters,
+[data-theme="dark"] .app-shell .report-drilldown,
+[data-theme="dark"] .app-shell .journal-detail-inline { background:var(--ui-surface-raised); border-color:var(--ui-border); }
+[data-theme="dark"] .app-shell .account-import-heading strong,
+[data-theme="dark"] .app-shell .account-role-manager-heading h3,
+[data-theme="dark"] .app-shell .account-role-manager-label strong,
+[data-theme="dark"] .app-shell .setup-intro strong,
+[data-theme="dark"] .app-shell .setup-step-heading h3,
+[data-theme="dark"] .app-shell .asset-form-heading strong { color:var(--ui-text); }
+[data-theme="dark"] .app-shell .account-role-manager-row,
+[data-theme="dark"] .app-shell .account-tree-shell,
+[data-theme="dark"] .app-shell .accounts-stat-grid article,
+[data-theme="dark"] .app-shell .account-role-item { background:var(--ui-surface); border-color:var(--ui-border); }
+[data-theme="dark"] .app-shell .account-role-manager-row select,
+[data-theme="dark"] .app-shell .account-tree-search,
+[data-theme="dark"] .app-shell .account-tree-controls>select,
+[data-theme="dark"] .app-shell .account-import-controls input[type=file] { background:#1b3034; color:var(--ui-text); border-color:var(--ui-border); }
+[data-theme="dark"] .app-shell .finance-balance-strip>div { background:var(--ui-surface); border-color:var(--ui-border); }
+[data-theme="dark"] .app-shell .finance-balance-strip strong { color:var(--ui-text); }
+[data-theme="dark"] .app-shell .system-monitor .monitor-tabs button,
+[data-theme="dark"] .app-shell .hr-payroll-panel .hr-tabs button,
+[data-theme="dark"] .app-shell .inventory-tabs button,
+[data-theme="dark"] .app-shell .treasury-panel .module-tabs button { background:var(--ui-surface); color:var(--ui-muted); border-color:var(--ui-border); }
+[data-theme="dark"] .app-shell .system-monitor .monitor-tabs button.active,
+[data-theme="dark"] .app-shell .hr-payroll-panel .hr-tabs button.active,
+[data-theme="dark"] .app-shell .inventory-tabs button.active,
+[data-theme="dark"] .app-shell .treasury-panel .module-tabs button.active { background:#2a4947; color:#bce9dc; border-color:#52796f; }
+@media(max-width:760px) {
+  .app-shell .accounts-hero { padding:21px 16px; }
+  .app-shell .account-import-heading,.app-shell .account-role-manager-heading { align-items:flex-start; flex-wrap:wrap; }
+  .app-shell .asset-form,.app-shell .treasury-form,.app-shell .inventory-form { gap:10px; padding:13px; }
+  .app-shell .account-tree-shell { max-width:100%; }
+}
