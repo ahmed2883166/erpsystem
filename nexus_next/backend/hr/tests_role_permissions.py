@@ -59,6 +59,9 @@ class HRRoleAPIPermissionTests(TestCase):
 
     def test_attendance_officer_can_record_attendance(self):
         client = self.client_for(CompanyMembership.Role.ATTENDANCE_OFFICER)
+        profile = client.get(f"/api/hr/employees/{self.employee.pk}/")
+        self.assertEqual(profile.status_code, 200, profile.data)
+        self.assertNotIn("basic_salary", profile.data)
         response = client.post("/api/hr/attendance/", {
             "employee": self.employee.pk,
             "work_date": "2026-12-01",
