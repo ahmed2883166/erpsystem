@@ -92,6 +92,12 @@ class CompanyRolePermission(BasePermission):
         # where DRF does not invoke object-level permissions.
         from companies.models import CompanyMembership
         company_id = _requested_company_id(request)
+        if company_id is None:
+            object_id = getattr(view, "kwargs", {}).get("pk")
+            queryset = getattr(view, "queryset", None)
+            if object_id is not None and queryset is not None:
+                target = queryset.filter(pk=object_id).only("id").first()
+                company_id = getattr(target, "company_id", None)
         if (
             request.method not in SAFE_METHODS
             and company_id is not None
