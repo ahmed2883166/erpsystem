@@ -492,6 +492,9 @@ class EmployeePayrollReportApiTests(TestCase):
         self.client.force_authenticate(user=self.user)
 
     def test_employee_user_must_have_active_membership_in_the_same_company(self):
+        membership = CompanyMembership.objects.get(user=self.user, company=self.company)
+        membership.role = CompanyMembership.Role.EMPLOYEE
+        membership.save(update_fields=("role",))
         serializer = EmployeeSerializer(
             instance=self.employee, data={"user": self.user.pk}, partial=True,
         )
