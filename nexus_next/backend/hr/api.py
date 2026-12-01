@@ -751,6 +751,8 @@ class LeaveRequestViewSet(EmployeeScopedViewSet):
         self.check_employee_write(leave.employee)
         if leave.status != LeaveRequest.Status.PENDING:
             raise ValidationError("لا يمكن تعديل طلب إجازة بعد اعتماده أو رفضه.")
+        if serializer.validated_data.get("employee", leave.employee).pk != leave.employee_id:
+            raise ValidationError("لا يمكن نقل طلب الإجازة إلى ملف موظف آخر.")
         employee = Employee.objects.select_for_update(of=("self",)).get(pk=leave.employee_id)
         self._check_no_overlapping_leave(
             employee, serializer.validated_data.get("start_date", leave.start_date),
@@ -758,11 +760,13 @@ class LeaveRequestViewSet(EmployeeScopedViewSet):
         )
         serializer.save()
 
+    @transaction.atomic
     def perform_destroy(self, instance):
-        self.check_employee_write(instance.employee, admin_only=True)
-        if instance.status != LeaveRequest.Status.PENDING:
+        leave = LeaveRequest.objects.select_for_update(of=("self",)).select_related("employee").get(pk=instance.pk)
+        self.check_employee_write(leave.employee, admin_only=True)
+        if leave.status != LeaveRequest.Status.PENDING:
             raise ValidationError("لا يمكن حذف طلب إجازة تمت معالجته.")
-        instance.delete()
+        leave.delete()
 
     @decorators.action(detail=True, methods=("post",))
     @transaction.atomic
