@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 from django.conf import settings
 
@@ -13,6 +14,7 @@ from django.http import HttpResponse, JsonResponse
 from rest_framework.test import APIClient
 
 from companies.models import Branch, Company, CompanyMembership, Currency
+from hr.models import Employee
 from types import SimpleNamespace
 from decimal import Decimal
 
@@ -58,6 +60,32 @@ class AuditTrailMiddlewareTests(TestCase):
         self.assertEqual(event.resource, "accounting/journal-entries")
         self.assertNotIn("private", str(event.metadata))
         self.assertNotIn("secret", str(event.metadata))
+
+    def test_audit_actor_snapshot_uses_employee_name_for_the_company(self):
+        Employee.objects.create(
+            company=self.company,
+            code="AUDIT-EMP-01",
+            full_name_ar="موظف التدقيق",
+            branch=self.branch,
+            hire_date=date(2026, 1, 1),
+            basic_salary="5000",
+            currency=self.currency,
+            user=self.user,
+        )
+        middleware = AuditTrailMiddleware(
+            lambda _request: JsonResponse({"id": 74}, status=201)
+        )
+        request = self.factory.post(
+            "/api/accounting/journal-entries/",
+            data=json.dumps({"company": self.company.pk}),
+            content_type="application/json",
+        )
+        request.user = self.user
+        middleware(request)
+
+        event = AuditEvent.objects.get()
+        self.assertEqual(event.actor_name_snapshot, "موظف التدقيق")
+        self.assertEqual(event.actor_username_snapshot, self.user.get_username())
 
     def test_document_audit_captures_before_and_after_values(self):
         def update_branch(_request):
