@@ -1,7 +1,7 @@
 from rest_framework.routers import DefaultRouter
 
 from .api import (
-    AttendanceViewSet, DepartmentViewSet, JobGradeViewSet, EmployeeComponentViewSet, EmployeeFamilyMemberViewSet, EmployeeContractViewSet, EmployeeEmploymentEventViewSet,
+    AttendanceViewSet, EmployeeDisciplinaryActionViewSet, DepartmentViewSet, JobGradeViewSet, EmployeeComponentViewSet, EmployeeFamilyMemberViewSet, EmployeeContractViewSet, EmployeeEmploymentEventViewSet,
     EmployeeLoanViewSet, EmployeeViewSet, JobPositionViewSet, LoanInstallmentViewSet,
     LeaveRequestViewSet, EmployeeSalaryHistoryViewSet, PayrollComponentViewSet, PayrollCycleViewSet,
     PayrollRuleSetViewSet, RecruitmentRequestViewSet, RecruitmentCandidateViewSet,
@@ -23,6 +23,7 @@ router.register("employment-events", EmployeeEmploymentEventViewSet, basename="h
 router.register("payroll-components", PayrollComponentViewSet, basename="payroll-component")
 router.register("employee-components", EmployeeComponentViewSet, basename="employee-component")
 router.register("attendance", AttendanceViewSet, basename="hr-attendance")
+router.register("disciplinary-actions", EmployeeDisciplinaryActionViewSet, basename="hr-disciplinary-action")
 router.register("leave-requests", LeaveRequestViewSet, basename="hr-leave")
 router.register("employee-loans", EmployeeLoanViewSet, basename="hr-loan")
 router.register("loan-installments", LoanInstallmentViewSet, basename="hr-loan-installment")
