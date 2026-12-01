@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import AdmIcon from "./AdmIcon";
 import { formatMoney } from "./formatters";
 import { api, bankReconciliationApi, stockApi, treasuryApi, type Branch, type BankReconciliation, type BankReconciliationSummary, type InventoryReconciliation, type InventoryValuationIntegrity, type SubledgerReconciliation, type TreasuryAccount } from "./api";
 
@@ -87,7 +88,7 @@ export default function OperationalReconciliationPanel({ companyId, currency, br
   };
 
   return <section className="work-panel print-active">
-    <div className="work-panel-head"><div><h2>مطابقات المخزون والبنوك</h2><p>مراجعة الفروق والحركات المعلقة — دون ترحيل أو تعديل</p></div><div className="report-actions"><button type="button" className="subtle-button" onClick={exportCsv} disabled={!subledger && !inventory && !integrity && !summary}>تصدير CSV</button><button type="button" className="subtle-button" onClick={() => window.print()}>طباعة / PDF</button><span className="coming-soon">{busy ? "جارٍ التحديث…" : "قراءة فقط"}</span></div></div>
+    <div className="work-panel-head"><div><h2>مطابقات المخزون والبنوك</h2><p>مراجعة الفروق والحركات المعلقة — دون ترحيل أو تعديل</p></div><div className="report-actions"><button type="button" className="subtle-button" onClick={exportCsv} disabled={!subledger && !inventory && !integrity && !summary}><AdmIcon name="export" size={16} /> تصدير CSV</button><button type="button" className="subtle-button" onClick={() => window.print()}><AdmIcon name="print" size={16} /> طباعة / PDF</button><span className="coming-soon">{busy ? "جارٍ التحديث…" : "قراءة فقط"}</span></div></div>
     <div className="asset-report-filters"><label>الفرع<select value={branchId} onChange={(event) => setBranchId(event.target.value)}><option value="">كل الفروع المسموح بها</option>{branches.map((item) => <option key={item.id} value={item.id}>{item.name_ar} ({item.code})</option>)}</select></label><span>{selectedBranch ? selectedBranch.name_ar : "النطاق المجمع حسب صلاحيات المستخدم"}</span></div>
     {error && <div className="error-banner">{error}</div>}
     <div className="activity-panel">
