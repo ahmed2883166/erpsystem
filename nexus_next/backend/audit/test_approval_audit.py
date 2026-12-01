@@ -39,7 +39,7 @@ class ApprovalAuditTrailTests(TestCase):
                 )
                 with patch(
                     "audit.middleware._target_before_request",
-                    return_value=(17, self.company.pk, self.branch.pk),
+                    return_value=(17, self.company.pk, self.branch.pk, {}, None),
                 ):
                     middleware(request)
 
