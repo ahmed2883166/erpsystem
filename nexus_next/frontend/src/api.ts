@@ -1697,6 +1697,7 @@ export const hrApi = {
   endOfServiceSettlements: (companyId:number) => request<HrEndOfServiceSettlement[]>(`/api/hr/end-of-service-settlements/?company=${companyId}&ordering=-service_end_date`),
   createEndOfServiceSettlement: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrEndOfServiceSettlement>("/api/hr/end-of-service-settlements/", {method:"POST",body:JSON.stringify(payload)}); },
   endOfServiceAction: async (id:number,action:"submit"|"approve"|"reject") => { await request<{detail:string}>("/api/csrf/"); return request<HrEndOfServiceSettlement>(`/api/hr/end-of-service-settlements/${id}/${action}/`, {method:"POST",body:"{}"}); },
+  clearEndOfServiceCustody: async (id:number,notes:string) => { await request<{detail:string}>("/api/csrf/"); return request<HrEndOfServiceSettlement>(`/api/hr/end-of-service-settlements/${id}/clear-custody/`, {method:"POST",body:JSON.stringify({notes})}); },
   payEndOfServiceSettlement: async (id:number,payload:{treasury_account:number;expense_account:number;payable_account:number;transaction_date?:string}) => { await request<{detail:string}>("/api/csrf/"); return request<HrEndOfServiceSettlement & {approval_pending?:boolean;detail?:string}>(`/api/hr/end-of-service-settlements/${id}/pay/`, {method:"POST",body:JSON.stringify({treasury_account_id:payload.treasury_account,expense_account_id:payload.expense_account,payable_account_id:payload.payable_account,transaction_date:payload.transaction_date})}); },
   insuranceEvents: (companyId:number) => request<HrInsuranceEvent[]>(`/api/hr/insurance-events/?company=${companyId}&ordering=-effective_date`),
   createInsuranceEvent: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrInsuranceEvent>("/api/hr/insurance-events/", {method:"POST",body:JSON.stringify(payload)}); },
@@ -1721,7 +1722,7 @@ export type HrEndOfServiceSettlement = {
   service_months:number;eligible_months:number;basic_salary_snapshot:string;monthly_multiplier_snapshot:string;
   max_service_months_snapshot:number;base_entitlement:string;leave_balance_days_snapshot:string;leave_daily_divisor_snapshot:string;
   leave_cash_snapshot:string;outstanding_loans_snapshot:string;additional_entitlements:string;deductions:string;net_amount:string;
-  currency:number;currency_code:string;status:"draft"|"pending"|"approved"|"rejected"|"paid";reason:string;notes:string;
+  currency:number;currency_code:string;status:"draft"|"pending"|"approved"|"rejected"|"paid";custody_cleared:boolean;custody_clearance_notes:string;custody_cleared_by:number|null;custody_cleared_at:string|null;reason:string;notes:string;
   created_by:number|null;approved_by:number|null;approved_at:string|null;paid_by:number|null;paid_at:string|null;
   treasury_transaction:number|null;settlement_expense_account?:number|null;settlement_payable_account?:number|null;settlement_journal_entry?:number|null;approval_pending?:boolean;detail?:string;
 };
