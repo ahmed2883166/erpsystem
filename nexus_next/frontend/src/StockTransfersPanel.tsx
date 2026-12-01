@@ -1,4 +1,5 @@
 import AdmIcon from "./AdmIcon";
+import DocumentAuditHistoryButton from "./DocumentAuditHistoryButton";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   stockApi,
@@ -203,7 +204,7 @@ export default function StockTransfersPanel({
             <td>{transfer.created_by_name || "غير مسجل في السجل القديم"}</td><td>{transfer.dispatched_by_name || (transfer.status === "draft" ? "لم يُشحن بعد" : "غير مسجل في السجل القديم")}</td><td>{transfer.dispatched_at ? new Date(transfer.dispatched_at).toLocaleString("ar-EG") : "—"}</td>
             <td>{transfer.lines.length}</td><td>{transfer.receipts_count}</td>
             <td><span className={transfer.status === "received" ? "status-pill posted" : transfer.status === "partially_received" ? "status-pill draft" : "status-pill"}>{statusLabel(transfer.status)}</span></td>
-            <td>{transfer.status === "draft" ? <button type="button" className="primary-button" disabled={busyTransfer === transfer.id} onClick={() => void dispatch(transfer)}>{busyTransfer === transfer.id ? "جارٍ الشحن…" : <><AdmIcon name="check" size={16} /> شحن التحويل</>}</button> : "—"}</td>
+            <td><DocumentAuditHistoryButton companyId={companyId} documentId={transfer.id} documentType="inventory.stocktransfer" /> {transfer.status === "draft" ? <button type="button" className="primary-button" disabled={busyTransfer === transfer.id} onClick={() => void dispatch(transfer)}>{busyTransfer === transfer.id ? "جارٍ الشحن…" : <><AdmIcon name="check" size={16} /> شحن التحويل</>}</button> : "—"}</td>
           </tr>)}
           {!transfers.length && <tr><td colSpan={11}>{busy ? "جارٍ تحميل التحويلات…" : "لا توجد تحويلات مسجلة بعد."}</td></tr>}</tbody>
         </table></div>
