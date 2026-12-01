@@ -80,7 +80,7 @@ class Command(BaseCommand):
             with transaction.atomic():
                 for row in rows:
                     employee_id, *values = row
-                    updates = {field: value for field, value in zip(fields, values) if value}
+                    updates = {field: value for field, value in zip(fields, values, strict=True) if value}
                     if updates:
                         rotated += len(updates)
                         if not dry_run:

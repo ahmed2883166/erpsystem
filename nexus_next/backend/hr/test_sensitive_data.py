@@ -104,20 +104,19 @@ class EmployeeSensitiveDataTests(TestCase):
             MFA_ENCRYPTION_KEY=old_mfa_key,
         ):
             call_command("rotate_encryption_keys", batch_size=100)
-
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT national_id, insurance_number, bank_account FROM hr_employee WHERE id = %s",
-                [self.employee.pk],
-            )
-            stored = cursor.fetchone()
-        decrypted = [
-            Fernet(new_field_key.encode("ascii")).decrypt(value.removeprefix("enc:v1:").encode("ascii")).decode("utf-8")
-            for value in stored
-        ]
-        self.assertEqual(decrypted, ["29001011234567", "INS-123456", "EG123456789"])
-        self.employee.refresh_from_db()
-        self.assertEqual(self.employee.national_id_hash, sensitive_value_hash("29001011234567"))
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT national_id, insurance_number, bank_account FROM hr_employee WHERE id = %s",
+                    [self.employee.pk],
+                )
+                stored = cursor.fetchone()
+            decrypted = [
+                Fernet(new_field_key.encode("ascii")).decrypt(value.removeprefix("enc:v1:").encode("ascii")).decode("utf-8")
+                for value in stored
+            ]
+            self.assertEqual(decrypted, ["29001011234567", "INS-123456", "EG123456789"])
+            self.employee.refresh_from_db()
+            self.assertEqual(self.employee.national_id_hash, sensitive_value_hash("29001011234567"))
 
     def test_employee_search_matches_encrypted_identifiers_by_hmac(self):
         request = SimpleNamespace(query_params={"search": "29001011234567"})
