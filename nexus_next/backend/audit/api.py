@@ -17,6 +17,7 @@ AUDIT_READ_ROLES = (
     CompanyMembership.Role.ACCOUNTANT,
     CompanyMembership.Role.HR_MANAGER,
     CompanyMembership.Role.HR_AUDITOR,
+    CompanyMembership.Role.INTERNAL_AUDITOR,
 )
 HR_RESOURCE_PREFIX = "hr/"
 
@@ -41,6 +42,9 @@ def _scoped_audit_events(user):
     accountant_company_ids = memberships.filter(
         role=CompanyMembership.Role.ACCOUNTANT
     ).values_list("company_id", flat=True)
+    internal_auditor_company_ids = memberships.filter(
+        role=CompanyMembership.Role.INTERNAL_AUDITOR
+    ).values_list("company_id", flat=True)
     hr_company_ids = memberships.filter(
         role__in=(CompanyMembership.Role.HR_MANAGER, CompanyMembership.Role.HR_AUDITOR)
     ).values_list("company_id", flat=True)
@@ -52,6 +56,10 @@ def _scoped_audit_events(user):
         Q(company_id__in=admin_company_ids)
         | (
             Q(company_id__in=accountant_company_ids)
+            & ~Q(resource__startswith=HR_RESOURCE_PREFIX)
+        )
+        | (
+            Q(company_id__in=internal_auditor_company_ids)
             & ~Q(resource__startswith=HR_RESOURCE_PREFIX)
         )
         | (
@@ -100,6 +108,7 @@ class AuditEventListView(APIView):
                         actor__company_memberships__role__in=(
                             CompanyMembership.Role.ADMIN,
                             CompanyMembership.Role.ACCOUNTANT,
+                            CompanyMembership.Role.INTERNAL_AUDITOR,
                         ),
                         resource__in=("authentication.login", "authentication.logout"),
                     )
