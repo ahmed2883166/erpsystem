@@ -3,6 +3,7 @@ import { hrApi, type Branch, type HrDepartment, type HrPosition, type HrRecruitm
 
 const requestStatus: Record<string,string> = {draft:"مسودة",pending:"بانتظار الاعتماد",approved:"معتمد",rejected:"مرفوض",closed:"مغلق"};
 const stageLabel: Record<string,string> = {applied:"تقديم",screening:"فرز أولي",interview:"مقابلة",offer:"عرض وظيفي",hired:"تم التعيين",rejected:"مرفوض",withdrawn:"انسحب"};
+const stageTransitions: Record<string,string[]> = {applied:["screening","rejected","withdrawn"],screening:["interview","rejected","withdrawn"],interview:["rejected","withdrawn"]};
 const offerStatus: Record<string,string> = {draft:"مسودة",sent:"مرسل",accepted:"مقبول",declined:"مرفوض",expired:"منتهي"};
 
 export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{companyId:number;baseCurrencyId?:number;branches:Branch[]}) {
@@ -94,7 +95,7 @@ export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{
       <label className="form-wide">ملاحظات<input value={candidateDraft.notes} onChange={e=>setCandidateDraft({...candidateDraft,notes:e.target.value})}/></label>
       <div className="form-actions form-wide"><button className="primary-button" disabled={busy||!requests.some(r=>r.status==="approved")}>تسجيل المرشح</button></div>
     </form>
-    <div className="data-table-wrap"><table><thead><tr><th>المرشح</th><th>طلب</th><th>الهاتف</th><th>المرحلة</th><th>تحديث المرحلة</th></tr></thead><tbody>{candidates.map(c=><tr key={c.id}><td>{c.full_name}</td><td>#{c.request}</td><td>{c.phone||"—"}</td><td>{stageLabel[c.stage]}</td><td><select value={c.stage} disabled={busy||c.stage==="hired"} onChange={e=>void run(()=>hrApi.advanceRecruitmentCandidate(c.id,e.target.value as HrRecruitmentCandidate["stage"]),"تم تحديث مرحلة المرشح.")}>{Object.entries(stageLabel).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></td></tr>)}</tbody></table>{!candidates.length&&<div className="table-empty">لا يوجد مرشحون مسجلون.</div>}</div>
+    <div className="data-table-wrap"><table><thead><tr><th>المرشح</th><th>طلب</th><th>الهاتف</th><th>المرحلة</th><th>تحديث المرحلة</th></tr></thead><tbody>{candidates.map(c=><tr key={c.id}><td>{c.full_name}</td><td>#{c.request}</td><td>{c.phone||"—"}</td><td>{stageLabel[c.stage]}</td><td><select value={c.stage} disabled={busy||!stageTransitions[c.stage]?.length} onChange={e=>void run(()=>hrApi.advanceRecruitmentCandidate(c.id,e.target.value as HrRecruitmentCandidate["stage"]),"تم تحديث مرحلة المرشح.")}><option value={c.stage}>{stageLabel[c.stage]}</option>{(stageTransitions[c.stage]||[]).map(v=><option key={v} value={v}>{stageLabel[v]}</option>)}</select></td></tr>)}</tbody></table>{!candidates.length&&<div className="table-empty">لا يوجد مرشحون مسجلون.</div>}</div>
 
     <div className="section-heading"><div><h3>المقابلات والعروض الوظيفية</h3><p>العرض المالي يستخدم العملة الأساسية للشركة، ولا ينشئ موظفًا أو راتبًا تلقائيًا قبل قبول العرض واستكمال إجراءات التعيين.</p></div></div>
     <form className="form-grid" onSubmit={submitInterview}>
@@ -105,7 +106,7 @@ export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{
       <div className="form-actions form-wide"><button className="primary-button" disabled={busy||!candidates.length}>تسجيل المقابلة</button></div>
     </form>
     <form className="form-grid" onSubmit={submitOffer}>
-      <label>المرشح المؤهل للعرض<select required value={offerDraft.candidate} onChange={e=>setOfferDraft({...offerDraft,candidate:e.target.value})}><option value="">اختر مرشحًا في مرحلة المقابلة</option>{candidates.filter(c=>["interview","offer"].includes(c.stage)).map(c=><option key={c.id} value={c.id}>{c.full_name}</option>)}</select></label>
+      <label>المرشح المؤهل للعرض<select required value={offerDraft.candidate} onChange={e=>setOfferDraft({...offerDraft,candidate:e.target.value})}><option value="">اختر مرشحًا في مرحلة المقابلة</option>{candidates.filter(c=>c.stage==="interview").map(c=><option key={c.id} value={c.id}>{c.full_name}</option>)}</select></label>
       <label>الراتب المعروض<input required type="number" min="0" step="0.0001" value={offerDraft.salary} onChange={e=>setOfferDraft({...offerDraft,salary:e.target.value})}/></label>
       <label>نوع العقد<select value={offerDraft.contract_type} onChange={e=>setOfferDraft({...offerDraft,contract_type:e.target.value as typeof offerDraft.contract_type})}><option value="permanent">دائم</option><option value="fixed">محدد المدة</option><option value="temporary">مؤقت</option><option value="part_time">دوام جزئي</option></select></label>
       <label>تاريخ بدء العمل المقترح<input required type="date" value={offerDraft.proposed_start_date} onChange={e=>setOfferDraft({...offerDraft,proposed_start_date:e.target.value})}/></label>
