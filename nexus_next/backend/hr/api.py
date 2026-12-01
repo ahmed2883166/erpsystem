@@ -722,16 +722,40 @@ class LeaveRequestViewSet(EmployeeScopedViewSet):
     serializer_class = LeaveRequestSerializer
     filterset_fields = ("employee", "employee__company", "kind", "status")
 
+    def _check_no_overlapping_leave(self, employee, start_date, end_date, exclude_id=None):
+        overlapping = LeaveRequest.objects.select_for_update(of=("self",)).filter(
+            employee_id=employee.pk,
+            status__in=(LeaveRequest.Status.PENDING, LeaveRequest.Status.APPROVED),
+            start_date__lte=end_date,
+            end_date__gte=start_date,
+        )
+        if exclude_id:
+            overlapping = overlapping.exclude(pk=exclude_id)
+        if overlapping.exists():
+            raise ValidationError("توجد إجازة أخرى معلقة أو معتمدة تتداخل مع هذه الفترة.")
+
+    @transaction.atomic
     def perform_create(self, serializer):
         employee = serializer.validated_data["employee"]
         self.check_employee_write(employee)
+        employee = Employee.objects.select_for_update(of=("self",)).get(pk=employee.pk)
+        self._check_no_overlapping_leave(
+            employee, serializer.validated_data["start_date"],
+            serializer.validated_data["end_date"],
+        )
         serializer.save(created_by=self.request.user)
 
+    @transaction.atomic
     def perform_update(self, serializer):
         leave = serializer.instance
         self.check_employee_write(leave.employee)
         if leave.status != LeaveRequest.Status.PENDING:
             raise ValidationError("لا يمكن تعديل طلب إجازة بعد اعتماده أو رفضه.")
+        employee = Employee.objects.select_for_update(of=("self",)).get(pk=leave.employee_id)
+        self._check_no_overlapping_leave(
+            employee, serializer.validated_data.get("start_date", leave.start_date),
+            serializer.validated_data.get("end_date", leave.end_date), exclude_id=leave.pk,
+        )
         serializer.save()
 
     def perform_destroy(self, instance):
