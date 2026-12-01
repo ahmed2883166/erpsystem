@@ -131,6 +131,11 @@ class HRRoleAPIPermissionTests(TestCase):
         posting = client.post(f"/api/hr/payroll-cycles/{cycle.pk}/post/", {}, format="json")
         self.assertEqual(posting.status_code, 403)
 
+    def test_warehouse_clerk_cannot_read_hr_module(self):
+        client = self.client_for(CompanyMembership.Role.WAREHOUSE_CLERK)
+        response = client.get(f"/api/hr/employees/?company={self.company.pk}")
+        self.assertEqual(response.status_code, 403)
+
     def test_hr_roles_cannot_read_accounting_or_treasury_modules(self):
         client = self.client_for(CompanyMembership.Role.HR_MANAGER)
         accounting = client.get(f"/api/accounting/accounts/?company={self.company.pk}")
