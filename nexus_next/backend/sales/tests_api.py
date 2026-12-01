@@ -836,7 +836,7 @@ class SalesWorkflowTests(APITestCase):
             "invoice_number": "INV-DISCOUNT-APPROVAL", "invoice_date": "2026-03-10",
             "lines": [{
                 "delivery_line": line_id, "unit_price": "100", "tax_rate": "14",
-                "discount_percent": "10",
+                "discount_percent": "10", "discount_reason": "خصم اختباري",
             }],
         }, format="json")
         self.assertEqual(invoice.status_code, 201, invoice.data)
@@ -957,7 +957,7 @@ class SalesWorkflowTests(APITestCase):
             "invoice_number": "INV-DISCOUNT-WITHIN", "invoice_date": "2026-03-10",
             "lines": [{
                 "delivery_line": line_id, "unit_price": "100", "tax_rate": "0",
-                "discount_percent": "7.5",
+                "discount_percent": "7.5", "discount_reason": "خصم اختباري",
             }],
         }, format="json")
         self.assertEqual(invoice.status_code, 201, invoice.data)
@@ -975,7 +975,7 @@ class SalesWorkflowTests(APITestCase):
         invoice = self.client.post("/api/sales-documents/invoices/", {
             "company": self.company.pk, "customer": self.customer.pk, "delivery": delivery_id,
             "invoice_number": "INV-DISCOUNT-REJECT", "invoice_date": "2026-03-10",
-            "lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "1"}],
+            "lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "1", "discount_reason": "خصم اختباري"}],
         }, format="json")
         self.assertEqual(invoice.status_code, 201, invoice.data)
         approval = SalesInvoiceApproval.objects.get(invoice_id=invoice.data["id"])
@@ -1000,7 +1000,7 @@ class SalesWorkflowTests(APITestCase):
         invoice = self.client.post("/api/sales-documents/invoices/", {
             "company": self.company.pk, "customer": self.customer.pk, "delivery": delivery_id,
             "invoice_number": "INV-DISCOUNT-IMMUTABLE", "invoice_date": "2026-03-10",
-            "lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "1"}],
+            "lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "1", "discount_reason": "خصم اختباري"}],
         }, format="json")
         self.assertEqual(invoice.status_code, 201, invoice.data)
         approval = SalesInvoiceApproval.objects.get(invoice_id=invoice.data["id"])
@@ -1067,7 +1067,7 @@ class SalesWorkflowTests(APITestCase):
         invoice = self.client.post("/api/sales-documents/invoices/", {
             "company": self.company.pk, "customer": self.customer.pk, "delivery": delivery_id,
             "invoice_number": "INV-SELF-APPROVAL", "invoice_date": "2026-03-10",
-            "lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "1"}],
+            "lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "1", "discount_reason": "خصم اختباري"}],
         }, format="json")
         self.assertEqual(invoice.status_code, 201, invoice.data)
         approval = SalesInvoiceApproval.objects.get(invoice_id=invoice.data["id"])
@@ -1086,7 +1086,7 @@ class SalesWorkflowTests(APITestCase):
         invoice = self.client.post("/api/sales-documents/invoices/", {
             "company": self.company.pk, "customer": self.customer.pk, "delivery": delivery_id,
             "invoice_number": "INV-DISCOUNT-REVISE", "invoice_date": "2026-03-10",
-            "lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "10"}],
+            "lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "10", "discount_reason": "خصم اختباري"}],
         }, format="json")
         self.assertEqual(invoice.status_code, 201, invoice.data)
         first = SalesInvoiceApproval.objects.get(invoice_id=invoice.data["id"])
@@ -1102,7 +1102,7 @@ class SalesWorkflowTests(APITestCase):
         self.client.force_authenticate(self.user)
         revised = self.client.patch(
             f"/api/sales-documents/invoices/{invoice.data['id']}/",
-            {"lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "8"}]},
+            {"lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "8", "discount_reason": "خصم اختباري"}]},
             format="json",
         )
         self.assertEqual(revised.status_code, 200, revised.data)
@@ -1138,13 +1138,13 @@ class SalesWorkflowTests(APITestCase):
         invoice = self.client.post("/api/sales-documents/invoices/", {
             "company": self.company.pk, "customer": self.customer.pk, "delivery": delivery_id,
             "invoice_number": "INV-DISCOUNT-SUPERSEDE", "invoice_date": "2026-03-10",
-            "lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "10"}],
+            "lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "10", "discount_reason": "خصم اختباري"}],
         }, format="json")
         self.assertEqual(invoice.status_code, 201, invoice.data)
         approval = SalesInvoiceApproval.objects.get(invoice_id=invoice.data["id"])
         revised = self.client.patch(
             f"/api/sales-documents/invoices/{invoice.data['id']}/",
-            {"lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "2"}]},
+            {"lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "2", "discount_reason": "خصم اختباري"}]},
             format="json",
         )
         self.assertEqual(revised.status_code, 200, revised.data)
@@ -1179,7 +1179,7 @@ class SalesWorkflowTests(APITestCase):
         invoice = self.client.post("/api/sales-documents/invoices/", {
             "company": self.company.pk, "customer": self.customer.pk, "delivery": delivery_id,
             "invoice_number": "INV-DISCOUNT-REAPPROVE", "invoice_date": "2026-03-10",
-            "lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "10"}],
+            "lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "10", "discount_reason": "خصم اختباري"}],
         }, format="json")
         self.assertEqual(invoice.status_code, 201, invoice.data)
         manager = get_user_model().objects.create_user(username="reapproval-manager", password="test-password")
@@ -1194,7 +1194,7 @@ class SalesWorkflowTests(APITestCase):
         self.client.force_authenticate(self.user)
         revised = self.client.patch(
             f"/api/sales-documents/invoices/{invoice.data['id']}/",
-            {"lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "12"}]},
+            {"lines": [{"delivery_line": line_id, "unit_price": "100", "discount_percent": "12", "discount_reason": "خصم اختباري"}]},
             format="json",
         )
         self.assertEqual(revised.status_code, 200, revised.data)
@@ -2172,7 +2172,7 @@ class SalesWorkflowTests(APITestCase):
             "company": self.company.pk, "customer": self.customer.pk,
             "delivery": delivery_id, "invoice_number": "INV-DISCOUNT-OVERRIDE",
             "invoice_date": "2026-03-10",
-            "lines": [{"delivery_line": line_id, "unit_price": "100", "tax_rate": "0", "discount_percent": "2"}],
+            "lines": [{"delivery_line": line_id, "unit_price": "100", "tax_rate": "0", "discount_percent": "2", "discount_reason": "خصم اختباري"}],
         }, format="json")
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data["invoice_lines"][0]["discount_percent"], "2.0000")
@@ -2521,7 +2521,7 @@ class SalesWorkflowTests(APITestCase):
             "lines": [{
                 "product": service.pk, "quantity": "2",
                 "transaction_unit_price": "100", "tax_rate": "14",
-                "discount_percent": "10",
+                "discount_percent": "10", "discount_reason": "خصم اختباري",
             }],
         }, format="json")
         self.assertEqual(created.status_code, 201, created.data)
@@ -2556,7 +2556,7 @@ class SalesWorkflowTests(APITestCase):
             "lines": [{
                 "product": service.pk, "quantity": "2",
                 "transaction_unit_price": "100", "tax_rate": "14",
-                "discount_percent": "10",
+                "discount_percent": "10", "discount_reason": "خصم اختباري",
             }],
         }, format="json")
         self.assertEqual(invoice.status_code, 201, invoice.data)
@@ -2758,7 +2758,7 @@ class SalesWorkflowTests(APITestCase):
             "requested_delivery_date": "2026-03-20",
             "lines": [{
                 "product": self.product.pk, "quantity": "2",
-                "unit_price": "100", "tax_rate": "14", "discount_percent": "10",
+                "unit_price": "100", "tax_rate": "14", "discount_percent": "10", "discount_reason": "خصم اختباري",
             }],
         }, format="json")
         self.assertEqual(created.status_code, 201, created.data)
