@@ -44,14 +44,14 @@ export default function HrPayrollReportsPanel({companyId,country}:{companyId:num
       ? ["كود الموظف","الموظف","الفرع","القسم","العملة","الفترة","الأساسي","الاستحقاقات","استقطاعات الموظف","حصة الشركة","الصافي","تكلفة الشركة","الحالة"]
       : reportType==="cost"
       ? ["كود الموظف","الموظف","الفرع","القسم","العملة","الفترة","تكلفة الشركة","الصافي","حصة الشركة","الحالة"]
-      : reportType==="reconciliation" ? ["الفرع","الفترة","نوع القيد","رقم القيد","التاريخ","العملة","مدين","دائن","الفرق","الحالة"] : ["كود الموظف","الموظف","الفرع","القسم","العملة","الفترة","البند","النوع","الوعاء / الأساس","القيمة","تاريخ الاستحقاق","الحالة"];
+      : reportType==="reconciliation" ? ["الفرع","الفترة","نوع القيد","رقم القيد","التاريخ","العملة","مدين","دائن","الفرق","الحالة"] : reportType==="insurance" ? ["كود الموظف","الموظف","الرقم التأميني","الفرع","القسم","العملة","الفترة","البند","النوع","وعاء التأمينات","القيمة","الحالة"] : ["كود الموظف","الموظف","الفرع","القسم","العملة","الفترة","البند","النوع","الوعاء / الأساس","القيمة","تاريخ الاستحقاق","الحالة"];
     const rows = report.rows.map(row => reportType==="reconciliation"
       ? [row.branch,row.period_start+" - "+row.period_end,row.journal_type,row.entry_number,row.entry_date,row.currency,row.debit,row.credit,row.difference,row.balanced?"متزن":"يحتاج مراجعة"]
       : reportType==="payroll"
       ? [row.employee_code,row.employee_name,row.branch,row.department,row.currency,`${row.period_start} - ${row.period_end}`,row.basic_salary,row.earnings,row.employee_deductions,row.employer_share,row.net_pay,row.company_cost,cycleLabels[row.cycle_status]||row.cycle_status]
       : reportType==="cost"
       ? [row.employee_code,row.employee_name,row.branch,row.department,row.currency,`${row.period_start} - ${row.period_end}`,row.company_cost,row.net_pay,row.employer_share,cycleLabels[row.cycle_status]||row.cycle_status]
-      : [row.employee_code,row.employee_name,row.branch,row.department,row.currency,`${row.period_start} - ${row.period_end}`,row.name,row.share_type==="employer"?"حصة الشركة":row.share_type==="employee"?"حصة الموظف":row.kind,row.base_amount,row.amount,row.due_date,cycleLabels[row.cycle_status]||row.cycle_status]);
+      : reportType==="insurance" ? [row.employee_code,row.employee_name,row.insurance_number,row.branch,row.department,row.currency,`${row.period_start} - ${row.period_end}`,row.name,row.share_type==="employer"?"حصة الشركة":"حصة الموظف",row.base_amount,row.amount,cycleLabels[row.cycle_status]||row.cycle_status] : [row.employee_code,row.employee_name,row.branch,row.department,row.currency,`${row.period_start} - ${row.period_end}`,row.name,row.share_type==="employer"?"حصة الشركة":row.share_type==="employee"?"حصة الموظف":row.kind,row.base_amount,row.amount,row.due_date,cycleLabels[row.cycle_status]||row.cycle_status]);
     const csv=[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\r\n");
     const blob=new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"});
     const url=URL.createObjectURL(blob); const anchor=document.createElement("a");
@@ -100,12 +100,14 @@ export default function HrPayrollReportsPanel({companyId,country}:{companyId:num
           <thead><tr><th>كود الموظف</th><th>الموظف</th><th>الفرع</th><th>القسم</th><th>الفترة</th>
             {reportType==="payroll"&&<><th>الأساسي</th><th>الاستحقاقات</th><th>الاستقطاعات</th><th>حصة الشركة</th><th>الصافي</th><th>تكلفة الشركة</th></>}
             {reportType==="cost"&&<><th>الصافي</th><th>حصة الشركة</th><th>تكلفة الشركة</th></>}
+            {reportType==="insurance"&&<th>الرقم التأميني</th>}
             {(reportType==="tax"||reportType==="insurance"||reportType==="loans")&&<><th>البند</th><th>{reportType==="tax"?"الوعاء الضريبي":reportType==="insurance"?"وعاء التأمينات":"رقم القسط"}</th><th>النوع</th><th>القيمة</th><th>تاريخ الاستحقاق</th></>}
             <th>حالة الدورة</th></tr></thead>
           <tbody>{report.rows.map((row,index)=><tr key={`${row.cycle_id}-${row.employee_id}-${row.installment_id||row.code||index}`}>
             <td>{row.employee_code}</td><td>{row.employee_name}</td><td>{row.branch}</td><td>{row.department||"—"}</td><td>{row.period_start} — {row.period_end}</td>
             {reportType==="payroll"&&<><td>{money(row.basic_salary)}</td><td>{money(row.earnings)}</td><td>{money(row.employee_deductions)}</td><td>{money(row.employer_share)}</td><td><strong>{money(row.net_pay)}</strong></td><td>{money(row.company_cost)}</td></>}
             {reportType==="cost"&&<><td>{money(row.net_pay)}</td><td>{money(row.employer_share)}</td><td><strong>{money(row.company_cost)}</strong></td></>}
+            {reportType==="insurance"&&<td>{row.insurance_number||"—"}</td>}
             {(reportType==="tax"||reportType==="insurance"||reportType==="loans")&&<><td>{row.name||row.code||"—"}</td><td>{reportType==="loans"?(row.installment_id??"—"):money(row.base_amount)}</td><td>{row.share_type==="employer"?"حصة الشركة":row.share_type==="employee"?"حصة الموظف":row.kind==="deduction"?"استقطاع":"—"}</td><td><strong>{money(row.amount)}</strong></td><td>{row.due_date||"—"}</td></>}
             <td>{cycleLabels[row.cycle_status]||row.cycle_status}</td>
           </tr>)}</tbody>
