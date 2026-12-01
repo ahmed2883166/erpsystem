@@ -479,7 +479,7 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
             raise ValidationError("تم تحويل هذا المرشح إلى موظف بالفعل.")
         with transaction.atomic():
             offer = RecruitmentOffer.objects.select_for_update().get(pk=offer.pk)
-            candidate = RecruitmentCandidate.objects.select_for_update().select_related(
+            candidate = RecruitmentCandidate.objects.select_for_update(of=("self",)).select_related(
                 "request", "request__company", "request__branch", "request__department", "request__position",
             ).get(pk=candidate.pk)
             recruitment = candidate.request
