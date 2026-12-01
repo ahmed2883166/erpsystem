@@ -28,14 +28,8 @@ _RECOVERY_CODE_COUNT = 10
 
 
 def requires_mfa(user):
-    return bool(
-        user.is_staff or user.is_superuser
-        or PlatformOwner.objects.filter(user=user, is_active=True).exists()
-        or CompanyMembership.objects.filter(
-            user=user, is_active=True, company__is_active=True,
-            role__in=(CompanyMembership.Role.ADMIN, CompanyMembership.Role.ACCOUNTANT),
-        ).exists()
-    )
+    """MFA is enforced only for users who explicitly enabled it."""
+    return bool(user.totp_enabled)
 
 
 def _fernet():
