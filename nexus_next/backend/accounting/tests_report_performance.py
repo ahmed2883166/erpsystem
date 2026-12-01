@@ -204,7 +204,7 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
                 )
                 cursor.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) " + query["sql"])
                 print(
-                    "\\n".join(row[0] for row in cursor.fetchall()),
+                    "\n".join(row[0] for row in cursor.fetchall()),
                     flush=True,
                 )
 
