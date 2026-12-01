@@ -102,7 +102,7 @@ def _safe_model_snapshot(instance):
                 for field in fields:
                     try:
                         value = getattr(line, field, None)
-                    except Exception:
+                    except (AttributeError, ObjectDoesNotExist):
                         continue
                     if value is None or isinstance(value, (str, int, float, bool)):
                         row[field] = value
