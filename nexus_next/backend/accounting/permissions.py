@@ -104,6 +104,35 @@ class CompanyRolePermission(BasePermission):
             ).exists()
         ):
             return False
+        # Operational roles are restricted server-side, not only by hidden navigation.
+        from companies.models import CompanyMembership
+        operational_roles = (
+            CompanyMembership.Role.PURCHASING_MANAGER, CompanyMembership.Role.PURCHASING_OFFICER,
+            CompanyMembership.Role.SALES_MANAGER, CompanyMembership.Role.SALES_OFFICER,
+            CompanyMembership.Role.WAREHOUSE_MANAGER, CompanyMembership.Role.WAREHOUSE_CLERK,
+        )
+        operational_memberships = CompanyMembership.objects.filter(
+            user=request.user, is_active=True, company__is_active=True, role__in=operational_roles,
+        )
+        if operational_memberships.exists():
+            if company_id is None:
+                return False
+            company_roles = set(operational_memberships.filter(company_id=company_id).values_list('role', flat=True))
+            module = view.__class__.__module__
+            is_inventory = module.startswith('inventory.')
+            is_purchasing = module.startswith('purchasing.')
+            is_sales = module.startswith('sales.')
+            allowed = False
+            if is_purchasing and company_roles.intersection({'purchasing_manager', 'purchasing_officer'}):
+                allowed = True
+            if is_sales and company_roles.intersection({'sales_manager', 'sales_officer'}):
+                allowed = True
+            if is_inventory and request.method in SAFE_METHODS:
+                allowed = bool(company_roles.intersection({'purchasing_manager', 'purchasing_officer', 'sales_manager', 'sales_officer', 'warehouse_manager', 'warehouse_clerk'}))
+            elif is_inventory:
+                allowed = bool(company_roles.intersection({'warehouse_manager', 'warehouse_clerk'}))
+            if not allowed:
+                return False
         # Warehouse clerks are restricted to inventory endpoints, including read-only APIs.
         from companies.models import CompanyMembership
         if CompanyMembership.objects.filter(
