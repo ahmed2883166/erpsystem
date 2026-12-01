@@ -17,6 +17,7 @@ export default function CustomersPanel({ companyId }: Props) {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -64,7 +65,10 @@ const refresh = async () => {
   const filtered = useMemo(() => rows.filter((customer) =>
     [customer.code, customer.name_ar, customer.name_en, customer.tax_number, customer.phone, customer.mobile]
       .join(" ").toLocaleLowerCase("ar").includes(search.toLocaleLowerCase("ar"))
-  ), [rows, search]);
+      && (statusFilter === "all" || (statusFilter === "active" ? customer.is_active : !customer.is_active))
+  ), [rows, search, statusFilter]);
+  const activeCount = rows.filter((customer) => customer.is_active).length;
+  const inactiveCount = rows.length - activeCount;
 
   // التحقق من نموذج العميل ثم إنشاء السجل أو تحديثه عبر API.
 const submit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -214,23 +218,43 @@ const submit = async (event: React.FormEvent<HTMLFormElement>) => {
           <button className="primary-button" type="submit" disabled={saving}>{saving ? "جارٍ الحفظ…" : editingId ? "حفظ التعديلات" : "حفظ العميل"}</button>
         </div>
       </form>}
-      {companyId && <div className="customer-toolbar">
-        <div className="customer-count">عدد العملاء <strong>{filtered.length.toLocaleString("ar-EG")}</strong></div>
-        <input aria-label="بحث في العملاء" placeholder="ابحث بالكود أو الاسم أو الرقم الضريبي…" value={search} onChange={(event) => setSearch(event.target.value)} />
-        <button className="subtle-button" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "تحديث…" : "تحديث القائمة"}</button>
-      </div>}
-      {companyId && <div className="data-table-wrap"><table>
-        <thead><tr><th>الكود</th><th>اسم العميل</th><th>النوع</th><th>الهاتف</th><th>الرقم الضريبي</th><th>حد الائتمان</th><th>السداد</th><th>الحالة</th><th>كشف الحساب</th><th>إجراءات</th></tr></thead>
-        <tbody>{filtered.map((customer) => <tr key={customer.id}>
-          <td className="code-cell">{customer.code}</td><td>{customer.name_ar}</td>
-          <td>{customer.customer_type === "company" ? "شركة" : "فرد"}</td>
-          <td>{customer.mobile || customer.phone || "—"}</td><td>{customer.tax_number || "—"}</td>
-          <td>{money(customer.credit_limit)}</td><td>{customer.payment_terms_days} يوم</td>
-          <td><span className={customer.is_active ? "customer-status-active" : "customer-status-inactive"}>{customer.is_active ? "نشط" : "موقوف"}</span></td>
-          <td><button className="text-action-button" type="button" onClick={() => void loadStatement(customer)}>كشف الحساب ←</button></td>
-          <td><div className="table-actions"><button className="subtle-button" type="button" disabled={saving} onClick={() => editCustomer(customer)}>تعديل</button><button className="subtle-button" type="button" disabled={saving} onClick={() => void toggleCustomerActive(customer)}>{customer.is_active ? "إيقاف" : "تنشيط"}</button></div></td>
-        </tr>)}</tbody>
-      </table>{!loading && filtered.length === 0 && <div className="table-empty">لا توجد سجلات مطابقة. أضف أول عميل للشركة.</div>}</div>}
+      {companyId && <>
+        <div className="party-metrics">
+          <div className="party-metric"><span>إجمالي العملاء</span><strong>{rows.length.toLocaleString("ar-EG")}</strong><small>كل السجلات</small></div>
+          <div className="party-metric is-active"><span>عملاء نشطون</span><strong>{activeCount.toLocaleString("ar-EG")}</strong><small>متاحون للتعامل</small></div>
+          <div className="party-metric is-muted"><span>عملاء موقوفون</span><strong>{inactiveCount.toLocaleString("ar-EG")}</strong><small>مع الاحتفاظ بالتاريخ</small></div>
+        </div>
+        <div className="customer-toolbar party-toolbar">
+          <div className="customer-count">عرض <strong>{filtered.length.toLocaleString("ar-EG")}</strong> من {rows.length.toLocaleString("ar-EG")}</div>
+          <input aria-label="بحث في العملاء" placeholder="ابحث بالاسم أو الكود أو الهاتف أو الرقم الضريبي…" value={search} onChange={(event) => setSearch(event.target.value)} />
+          <select aria-label="تصفية حالة العملاء" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | "active" | "inactive")}>
+            <option value="all">كل الحالات</option><option value="active">النشطون</option><option value="inactive">الموقوفون</option>
+          </select>
+          <button className="subtle-button" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "تحديث…" : "تحديث"}</button>
+        </div>
+        {loading && <div className="party-loading">جارٍ تحميل سجل العملاء…</div>}
+        <div className="party-card-grid">
+          {filtered.map((customer) => <article className="party-record-card" key={customer.id}>
+            <div className="party-card-top">
+              <div className="party-avatar">{customer.name_ar.trim().charAt(0) || "ع"}</div>
+              <div className="party-identity"><strong>{customer.name_ar}</strong><span>{customer.code} <i>•</i> {customer.customer_type === "company" ? "شركة" : "فرد"}</span></div>
+              <span className={customer.is_active ? "customer-status-active" : "customer-status-inactive"}>{customer.is_active ? "نشط" : "موقوف"}</span>
+            </div>
+            <div className="party-card-details">
+              <div><span>الهاتف</span><strong dir="ltr">{customer.mobile || customer.phone || "—"}</strong></div>
+              <div><span>الرقم الضريبي</span><strong>{customer.tax_number || "—"}</strong></div>
+              <div><span>حد الائتمان</span><strong>{money(customer.credit_limit)}</strong></div>
+              <div><span>مدة السداد</span><strong>{customer.payment_terms_days} يوم</strong></div>
+            </div>
+            <div className="party-card-actions">
+              <button className="text-action-button" type="button" onClick={() => void loadStatement(customer)}>كشف الحساب <span>←</span></button>
+              <button className="subtle-button" type="button" disabled={saving} onClick={() => editCustomer(customer)}>تعديل</button>
+              <button className="subtle-button" type="button" disabled={saving} onClick={() => void toggleCustomerActive(customer)}>{customer.is_active ? "إيقاف" : "تنشيط"}</button>
+            </div>
+          </article>)}
+          {!loading && filtered.length === 0 && <div className="party-empty"><strong>لا توجد نتائج</strong><span>غيّر كلمات البحث أو فلتر الحالة، أو أضف عميلاً جديداً.</span></div>}
+        </div>
+      </>}
 
       {showDiscountRules && companyId && <section className="customer-statement">
         <div className="customer-statement-head"><div><h3>قواعد الخصم التجاري</h3><p>قاعدة واحدة فقط لكل بند: الأولوية الأعلى ثم الأكثر تخصيصًا. الخصم اليدوي له الأولوية.</p></div><button className="subtle-button" type="button" onClick={() => {resetRuleForm();setShowDiscountRules(false);}}>إغلاق</button></div>
