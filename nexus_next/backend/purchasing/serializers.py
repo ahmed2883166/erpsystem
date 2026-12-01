@@ -649,6 +649,9 @@ class SupplierRefundSerializer(serializers.ModelSerializer):
     payment_account_name = serializers.CharField(source="payment_account.name_ar", read_only=True)
     journal_number = serializers.CharField(source="journal_entry.entry_number", read_only=True, allow_null=True)
     reversal_journal_number = serializers.CharField(source="reversal_journal_entry.entry_number", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    posted_by_name = EmployeeActorNameField(source="journal_entry.posted_by", read_only=True, allow_null=True)
+    reversed_by_name = EmployeeActorNameField(source="reversed_by", read_only=True, allow_null=True)
 
     class Meta:
         model = SupplierRefund
@@ -657,9 +660,9 @@ class SupplierRefundSerializer(serializers.ModelSerializer):
             "refund_number", "refund_date", "method", "payment_account", "payment_account_name",
             "amount", "reference", "notes", "status", "journal_entry", "journal_number",
             "reversal_journal_entry", "reversal_journal_number", "reversal_date", "reversed_at", "reversed_by",
-            "created_at", "posted_at",
+            "created_at", "posted_at", "created_by_name", "posted_by_name", "reversed_by_name",
         )
-        read_only_fields = ("status", "journal_entry", "journal_number", "reversal_journal_entry", "reversal_journal_number", "reversal_date", "reversed_at", "reversed_by", "created_at", "posted_at")
+        read_only_fields = ("status", "journal_entry", "journal_number", "reversal_journal_entry", "reversal_journal_number", "reversal_date", "reversed_at", "reversed_by", "created_at", "posted_at", "created_by_name", "posted_by_name", "reversed_by_name")
 
     def validate(self, attrs):
         company = attrs.get("company")
@@ -933,6 +936,8 @@ class SupplierReturnSerializer(serializers.ModelSerializer):
     reversal_movement_status = serializers.CharField(source="reversal_stock_movement.status", read_only=True, allow_null=True)
     transaction_currency_code = serializers.CharField(source="invoice.transaction_currency.code", read_only=True, allow_null=True)
     transaction_exchange_rate = serializers.DecimalField(source="invoice.exchange_rate", max_digits=20, decimal_places=10, read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    posted_by_name = EmployeeActorNameField(source="journal_entry.posted_by", read_only=True, allow_null=True)
 
     class Meta:
         model = SupplierReturn
@@ -943,14 +948,14 @@ class SupplierReturnSerializer(serializers.ModelSerializer):
             "transaction_net_amount", "transaction_tax_amount", "transaction_grand_total",
             "movement_status", "journal_entry", "journal_number", "reversal_date",
             "reversal_journal_entry", "reversal_journal_number", "reversal_movement_status",
-            "notes", "lines", "return_lines", "created_at", "posted_at", "reversed_at",
+            "notes", "lines", "return_lines", "created_at", "posted_at", "reversed_at", "created_by_name", "posted_by_name",
         )
         read_only_fields = (
             "status", "net_amount", "tax_amount", "grand_total", "transaction_net_amount",
             "transaction_tax_amount", "transaction_grand_total", "transaction_currency_code",
             "transaction_exchange_rate", "movement_status",
             "journal_entry", "journal_number", "reversal_date", "reversal_journal_entry",
-            "reversal_journal_number", "reversal_movement_status", "return_lines", "created_at", "posted_at", "reversed_at",
+            "reversal_journal_number", "reversal_movement_status", "return_lines", "created_at", "posted_at", "reversed_at", "created_by_name", "posted_by_name",
         )
 
     def validate(self, attrs):
