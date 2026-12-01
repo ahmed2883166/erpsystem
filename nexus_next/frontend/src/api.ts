@@ -1704,7 +1704,8 @@ export type HrEndOfServiceRule = {id:number;company:number;name:string;effective
 export type HrEndOfServiceSettlement = {
   id:number;employee:number;employee_name:string;rule_set:number;rule_name:string;service_start_date:string;service_end_date:string;
   service_months:number;eligible_months:number;basic_salary_snapshot:string;monthly_multiplier_snapshot:string;
-  max_service_months_snapshot:number;base_entitlement:string;additional_entitlements:string;deductions:string;net_amount:string;
+  max_service_months_snapshot:number;base_entitlement:string;leave_balance_days_snapshot:string;leave_daily_divisor_snapshot:string;
+  leave_cash_snapshot:string;outstanding_loans_snapshot:string;additional_entitlements:string;deductions:string;net_amount:string;
   currency:number;currency_code:string;status:"draft"|"pending"|"approved"|"rejected"|"paid";reason:string;notes:string;
   created_by:number|null;approved_by:number|null;approved_at:string|null;paid_by:number|null;paid_at:string|null;
   treasury_transaction:number|null;approval_pending?:boolean;detail?:string;
