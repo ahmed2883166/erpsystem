@@ -297,7 +297,7 @@ class RecruitmentRequestViewSet(CompanyScopedViewSet):
     @decorators.action(detail=True, methods=("post",))
     def reject(self, request, pk=None):
         item = self.get_object()
-        self.check_company_write(item.company_id, roles=("admin",))
+        self.check_company_write(item.company_id, roles=("admin", "hr_manager"))
         if item.status != RecruitmentRequest.Status.PENDING:
             raise ValidationError("لا يمكن رفض إلا طلب قيد المراجعة.")
         item.status = RecruitmentRequest.Status.REJECTED
