@@ -222,7 +222,7 @@ class CompanyMembershipSerializer(serializers.ModelSerializer):
 
     def get_employee_name(self, obj):
         profile = obj.user.hr_employee_profiles.filter(company_id=obj.company_id).only("full_name_ar").first()
-        return profile.full_name_ar if profile else (obj.display_name or obj.username)
+        return profile.full_name_ar if profile else (obj.user.display_name or obj.user.username)
 
     class Meta:
         model = CompanyMembership
