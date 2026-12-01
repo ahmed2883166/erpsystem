@@ -71,13 +71,15 @@ class SalesOrderSerializer(serializers.ModelSerializer):
     order_lines = SalesOrderLineSerializer(source="lines", many=True, read_only=True)
     customer_name = serializers.CharField(source="customer.name_ar", read_only=True)
     warehouse_name = serializers.CharField(source="warehouse.name_ar", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.get_full_name", read_only=True, allow_null=True)
+    confirmed_by_name = serializers.CharField(source="confirmed_by.get_full_name", read_only=True, allow_null=True)
 
     class Meta:
         model = SalesOrder
         fields = ("id", "company", "customer", "customer_name", "warehouse", "warehouse_name",
                   "order_number", "order_date", "requested_delivery_date", "status",
                   "net_total", "discount_total", "tax_total", "grand_total", "notes",
-                  "lines", "order_lines", "created_at", "updated_at")
+                  "lines", "order_lines", "created_by_name", "confirmed_by_name", "confirmed_at", "created_at", "updated_at")
         read_only_fields = ("status", "net_total", "discount_total", "tax_total", "grand_total",
                             "order_lines", "created_at", "updated_at")
 
@@ -394,6 +396,10 @@ class SalesQuotationSerializer(serializers.ModelSerializer):
     quotation_lines = SalesQuotationLineSerializer(source="lines", many=True, read_only=True)
     customer_name = serializers.CharField(source="customer.name_ar", read_only=True)
     converted_delivery_number = serializers.CharField(source="converted_delivery.delivery_number", read_only=True, allow_null=True)
+    created_by_name = serializers.CharField(source="created_by.get_full_name", read_only=True, allow_null=True)
+    sent_by_name = serializers.CharField(source="sent_by.get_full_name", read_only=True, allow_null=True)
+    accepted_by_name = serializers.CharField(source="accepted_by.get_full_name", read_only=True, allow_null=True)
+    rejected_by_name = serializers.CharField(source="rejected_by.get_full_name", read_only=True, allow_null=True)
 
     class Meta:
         model = SalesQuotation
@@ -401,7 +407,7 @@ class SalesQuotationSerializer(serializers.ModelSerializer):
                   "quotation_date", "valid_until", "status", "net_total", "discount_total",
                   "tax_total", "grand_total", "notes", "quotation_lines", "lines",
                   "converted_delivery", "converted_delivery_number", "print_template_snapshot", "created_at",
-                  "updated_at", "sent_at", "accepted_at", "converted_at")
+                  "updated_at", "sent_at", "accepted_at", "converted_at", "created_by_name", "sent_by_name", "accepted_by_name", "rejected_by_name")
         read_only_fields = ("status", "net_total", "discount_total", "tax_total", "grand_total",
                             "quotation_lines", "converted_delivery", "converted_delivery_number",
                             "created_at", "updated_at", "sent_at", "accepted_at", "converted_at", "print_template_snapshot")
@@ -599,13 +605,15 @@ class SalesInvoiceSerializer(serializers.ModelSerializer):
     approval_status = serializers.SerializerMethodField()
     transaction_currency_code = serializers.CharField(source="transaction_currency.code", read_only=True, allow_null=True)
     transaction_discount_total = serializers.SerializerMethodField()
+    created_by_name = serializers.CharField(source="created_by.get_full_name", read_only=True, allow_null=True)
+    posted_by_name = serializers.CharField(source="posted_by.get_full_name", read_only=True, allow_null=True)
 
     class Meta:
         model = SalesInvoice
         fields = ("id", "company", "customer", "customer_name", "delivery", "delivery_number", "branch",
                   "invoice_number", "invoice_date", "transaction_currency", "transaction_currency_code", "exchange_rate", "exchange_rate_date", "transaction_net_total", "transaction_discount_total", "transaction_tax_total", "transaction_grand_total", "status", "net_total", "discount_total", "discount_approval_limit", "invoice_approval_limit", "tax_total", "grand_total",
                   "paid_total", "balance_due", "approval_status", "notes", "journal_entry", "journal_number",
-                  "invoice_lines", "lines", "print_template_snapshot", "created_at", "posted_at")
+                  "invoice_lines", "lines", "print_template_snapshot", "created_by_name", "posted_by_name", "created_at", "posted_at")
         read_only_fields = ("status", "transaction_net_total", "transaction_tax_total", "transaction_grand_total", "net_total", "discount_total", "discount_approval_limit", "invoice_approval_limit", "tax_total", "grand_total",
                             "balance_due", "journal_entry", "journal_number", "invoice_lines",
                             "created_at", "posted_at", "print_template_snapshot")
