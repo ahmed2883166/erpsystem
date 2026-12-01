@@ -447,6 +447,35 @@ class AuditEventApiTests(TestCase):
         self.assertEqual(response.status_code, 403)
 
 
+    def test_document_history_respects_explicit_branch_membership(self):
+        second_branch = Branch.objects.create(
+            company=self.company, code="A2", name_ar="فرع خارج النطاق",
+        )
+        membership = CompanyMembership.objects.get(user=self.user, company=self.company)
+        membership.all_branches = False
+        membership.save()
+        membership.branches.add(self.branch)
+        for object_id, branch in (("61", self.branch), ("62", second_branch)):
+            AuditEvent.objects.create(
+                actor=self.user, company=self.company, branch=branch,
+                action="create", resource="sales/invoices", object_id=object_id,
+                http_method="POST", status_code=201, succeeded=True,
+                metadata={"document_type": "sales.salesinvoice"},
+            )
+        allowed = self.client.get(
+            "/api/audit/document-history/",
+            {"company": self.company.pk, "object_id": "61", "document_type": "sales.salesinvoice"},
+        )
+        denied = self.client.get(
+            "/api/audit/document-history/",
+            {"company": self.company.pk, "object_id": "62", "document_type": "sales.salesinvoice"},
+        )
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(allowed.data["count"], 1)
+        self.assertEqual(denied.status_code, 200)
+        self.assertEqual(denied.data["count"], 0)
+
+
     def test_sales_role_cannot_read_purchasing_document_history(self):
         operator = get_user_model().objects.create_user(
             username="audit-sales-operator", password="test-password",
