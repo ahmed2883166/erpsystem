@@ -18,7 +18,8 @@ class SalesReturnViewSet(SalesBaseViewSet):
     queryset = SalesReturn.objects.select_related(
         "company", "invoice", "invoice__customer", "invoice__delivery", "invoice__branch", "invoice__transaction_currency",
         "warehouse", "branch", "stock_movement", "journal_entry", "cost_journal_entry",
-        "reversal_stock_movement", "reversal_journal_entry", "reversed_by",
+        "reversal_stock_movement", "reversal_journal_entry", "reversal_journal_entry__posted_by",
+        "journal_entry__posted_by", "created_by", "reversed_by",
     ).prefetch_related("lines__invoice_line__delivery_line__product", "lines__invoice_line__product")
     filterset_fields = ("company", "invoice", "status", "return_date")
     search_fields = ("return_number", "invoice__invoice_number", "invoice__customer__name_ar")
