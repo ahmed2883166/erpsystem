@@ -114,10 +114,11 @@ const load = async () => {
       setBranches(branchRows.filter(x=>x.is_active && x.company===companyId));
       setCurrencies(currencyRows.filter(x=>x.is_active));
       setEmployeeDraft(old=>({...old,branch:old.branch || String(branchRows.find(x=>x.is_active&&x.company===companyId)?.id||""),currency:String(baseCurrencyId||"")}));
+      setBusinessTripDraft(old=>({...old,currency:String(baseCurrencyId||"")}));
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات الموارد البشرية."); }
     finally { setBusy(false); }
   };
-  useEffect(()=>{ setEmployees([]);setCycles([]);setResults([]);setPayReport(null);setSalaryHistoryRows([]);setError("");setNotice(""); if(companyId) void load(); },[companyId]);
+  useEffect(()=>{ setEmployees([]);setCycles([]);setBusinessTrips([]);setResults([]);setPayReport(null);setSalaryHistoryRows([]);setError("");setNotice(""); if(companyId) void load(); },[companyId]);
   useEffect(()=>{
     if(!salaryDraft.employee){setSalaryHistoryRows([]);return;}
     let active=true;
