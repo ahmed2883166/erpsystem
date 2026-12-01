@@ -5,7 +5,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from companies.models import Branch, Company, CompanyMembership, Currency
-from hr.models import Employee, PayrollCycle
+from hr.models import Employee, EmployeeContract, PayrollCycle
 
 
 class HRRoleAPIPermissionTests(TestCase):
@@ -80,6 +80,19 @@ class HRRoleAPIPermissionTests(TestCase):
         self.assertEqual(list_response.status_code, 200, list_response.data)
         employee_rows = list_response.data["results"] if isinstance(list_response.data, dict) else list_response.data
         self.assertNotIn("basic_salary", employee_rows[0])
+
+    def test_hr_officer_contract_list_hides_salary_snapshot(self):
+        EmployeeContract.objects.create(
+            employee=self.employee, reference="HR-CONTRACT-001",
+            contract_type=Employee.ContractType.PERMANENT,
+            start_date=date(2026, 1, 1), basic_salary_snapshot="8000",
+            currency=self.currency,
+        )
+        client = self.client_for(CompanyMembership.Role.HR_OFFICER)
+        response = client.get(f"/api/hr/employee-contracts/?company={self.company.pk}")
+        self.assertEqual(response.status_code, 200, response.data)
+        rows = response.data["results"] if isinstance(response.data, dict) else response.data
+        self.assertNotIn("basic_salary_snapshot", rows[0])
 
     def test_payroll_officer_can_read_salary_but_cannot_edit_employee_master_data(self):
         client = self.client_for(CompanyMembership.Role.PAYROLL_OFFICER)
