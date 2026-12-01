@@ -1947,7 +1947,7 @@ class LoanInstallmentViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         """Restrict confidential loan installments to authorized HR roles or the employee/manager."""
-        qs = _scope_employee_records(self.queryset, self.request.user, employee_path="loan__employee")
+        qs = _scope_employee_records(self.queryset, self.request.user, employee_path="loan__employee", hr_roles=("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor"))
         company_id = self.request.query_params.get("company")
         if company_id:
             qs = qs.filter(loan__employee__company_id=company_id)
@@ -1978,16 +1978,16 @@ class EndOfServiceRuleSetViewSet(CompanyScopedViewSet):
 
     def perform_create(self, serializer):
         company = serializer.validated_data["company"]
-        self.check_company_write(company.pk, roles=("admin",))
+        self.check_company_write(company.pk, roles=("admin", "hr_manager", "payroll_officer"))
         serializer.save()
 
     def perform_update(self, serializer):
         company = serializer.validated_data.get("company", serializer.instance.company)
-        self.check_company_write(company.pk, roles=("admin",))
+        self.check_company_write(company.pk, roles=("admin", "hr_manager", "payroll_officer"))
         serializer.save()
 
     def perform_destroy(self, instance):
-        self.check_company_write(instance.company_id, roles=("admin",))
+        self.check_company_write(instance.company_id, roles=("admin", "hr_manager", "payroll_officer"))
         if instance.settlements.exists():
             raise ValidationError("لا يمكن حذف قاعدة مرتبطة بتسويات؛ عطّلها وأنشئ إصدارًا جديدًا.")
         instance.delete()
