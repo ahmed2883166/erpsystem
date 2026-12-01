@@ -372,6 +372,8 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
         self.check_recruitment_write(offer.candidate.request.company_id, admin_only=True)
         if offer.status != RecruitmentOffer.Status.DRAFT:
             raise ValidationError("لا يمكن إرسال إلا عرض في حالة المسودة.")
+        if offer.expires_on and offer.expires_on < timezone.localdate():
+            raise ValidationError("انتهت صلاحية العرض قبل إرساله.")
         offer.status = RecruitmentOffer.Status.SENT
         offer.save(update_fields=("status",))
         return response.Response(self.get_serializer(offer).data)
@@ -413,8 +415,11 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
         active_count = Employee.objects.filter(
             company_id=recruitment.company_id, position_id=position.pk, status=Employee.Status.ACTIVE,
         ).count()
-        if active_count >= position.approved_headcount:
-            raise ValidationError("لا توجد طاقة وظيفية شاغرة لهذا المسمى؛ راجع العدد المعتمد.")
+        other_reserved = sum(RecruitmentRequest.objects.filter(
+            position_id=position.pk, status=RecruitmentRequest.Status.APPROVED,
+        ).exclude(pk=recruitment.pk).values_list("headcount", flat=True))
+        if active_count + other_reserved >= position.approved_headcount:
+            raise ValidationError("لا توجد طاقة وظيفية متاحة بعد احتساب الطلبات المعتمدة الأخرى؛ راجع العدد المعتمد.")
         hired_count = RecruitmentCandidate.objects.filter(
             request=recruitment, stage=RecruitmentCandidate.Stage.HIRED,
         ).count()
@@ -442,7 +447,7 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
                 reference=f"REC-OFFER-{offer.pk}",
                 contract_type=offer.contract_type,
                 start_date=offer.proposed_start_date,
-                end_date=offer.expires_on,
+                end_date=None,
                 basic_salary_snapshot=offer.salary,
                 currency=offer.currency,
                 status=EmployeeContract.Status.ACTIVE,
