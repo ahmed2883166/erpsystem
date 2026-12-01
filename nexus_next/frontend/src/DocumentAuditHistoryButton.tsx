@@ -28,6 +28,7 @@ const dateTime = (value: string) => new Date(value).toLocaleString("ar-EG", {
 export default function DocumentAuditHistoryButton({ companyId, documentId, documentType }: Props) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<AuditEvent[]>([]);
+  const [count, setCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -38,10 +39,28 @@ export default function DocumentAuditHistoryButton({ companyId, documentId, docu
     setError("");
     setItems([]);
     try {
-      const result = await api.documentAuditHistory(companyId, String(documentId), documentType);
+      const result = await api.documentAuditHistory(companyId, String(documentId), documentType, 100, 0);
       setItems(result.results);
+      setCount(result.count);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "تعذر تحميل سجل إجراءات المستند.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadMore = async () => {
+    if (!companyId || busy || items.length >= count) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api.documentAuditHistory(
+        companyId, String(documentId), documentType, 100, items.length,
+      );
+      setItems(current => [...current, ...result.results]);
+      setCount(result.count);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "تعذر تحميل بقية سجل الإجراءات.");
     } finally {
       setBusy(false);
     }
@@ -66,6 +85,12 @@ export default function DocumentAuditHistoryButton({ companyId, documentId, docu
           </tr>)}
           {!items.length && <tr><td colSpan={5}>لا توجد إجراءات مسجلة لهذا المستند بعد.</td></tr>}</tbody>
         </table></div>}
+        {!busy && !error && items.length < count && (
+          <div className="modal-actions">
+            <span>تم عرض {items.length} من {count}</span>
+            <button type="button" className="subtle-button" onClick={() => void loadMore()}>تحميل المزيد</button>
+          </div>
+        )}
         <div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setOpen(false)}>إغلاق</button></div>
       </section>
     </div>}
