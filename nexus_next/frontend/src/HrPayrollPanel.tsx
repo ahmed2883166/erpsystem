@@ -407,6 +407,8 @@ const exportEmployeePayReport = () => {
   }),{net:0,cost:0,employer:0}),[results]);
   const dynamicPayrollColumns=Array.from(new Map(results.flatMap(r=>r.lines.filter(line=>line.code!=="EMPLOYER_SHARE_DISPLAY"&&line.code!=="EMPLOYER_SHARE_OFFSET").map(line=>[line.code,{code:line.code,name:line.name,kind:line.kind}]))).values());
   const money=(v:string|number)=>formatMoney(v);
+  const canEditEmployeeMaster = ["admin", "accountant", "hr_manager", "hr_officer"].includes(membershipRole || "");
+  const canViewCompensation = ["admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor", "employee"].includes(membershipRole || "");
   const allowedTabs = useMemo(() => {
     const all = ["employees", "profile", "recruitment", "components", "attendance", "assignments", "discipline", "businessTrips", "leaves", "loans", "rules", "payroll", "endOfService", "insuranceBenefits", "payrollReports"];
     const roleTabs: Record<string, string[]> = {
@@ -446,13 +448,14 @@ const exportEmployeePayReport = () => {
     </div>
     {error&&<div className="error-banner">{error}</div>}{notice&&<div className="success-banner">{notice}</div>}
     {tab==="employees"&&<>
+      {canEditEmployeeMaster && (
       <form className="journal-form" onSubmit={submitEmployee}>
         <label>كود الموظف<input required maxLength={30} value={employeeDraft.code} onChange={e=>setEmployeeDraft({...employeeDraft,code:e.target.value})}/></label>
         <label>اسم الموظف<input required value={employeeDraft.full_name_ar} onChange={e=>setEmployeeDraft({...employeeDraft,full_name_ar:e.target.value})}/></label>
         <label>{country==="EG"?"الرقم القومي (14 رقمًا)":"رقم الهوية"}<input inputMode="numeric" maxLength={country==="EG"?14:32} pattern={country==="EG"?"[0-9]{14}":undefined} value={employeeDraft.national_id} onChange={e=>setEmployeeDraft({...employeeDraft,national_id:e.target.value.replace(/\D/g,"")})}/></label>
         <label>الرقم التأميني<input inputMode="numeric" value={employeeDraft.insurance_number} onChange={e=>setEmployeeDraft({...employeeDraft,insurance_number:e.target.value})}/></label>
-        <label>الموقف من التأمينات<select value={employeeDraft.is_insured ? "insured" : "not_insured"} onChange={e=>setEmployeeDraft({...employeeDraft,is_insured:e.target.value==="insured",insurance_wage:employeeDraft.insurance_wage})}><option value="insured">خاضع للتأمينات</option><option value="not_insured">غير خاضع للتأمينات</option></select></label>
-        {employeeDraft.is_insured && <label>الأجر التأميني<input required type="number" min="0.01" step="0.01" value={employeeDraft.insurance_wage} onChange={e=>setEmployeeDraft({...employeeDraft,insurance_wage:e.target.value})}/></label>}
+        {canViewCompensation && <label>الموقف من التأمينات<select value={employeeDraft.is_insured ? "insured" : "not_insured"} onChange={e=>setEmployeeDraft({...employeeDraft,is_insured:e.target.value==="insured",insurance_wage:employeeDraft.insurance_wage})}><option value="insured">خاضع للتأمينات</option><option value="not_insured">غير خاضع للتأمينات</option></select></label>}
+        {canViewCompensation && employeeDraft.is_insured && <label>الأجر التأميني<input required type="number" min="0.01" step="0.01" value={employeeDraft.insurance_wage} onChange={e=>setEmployeeDraft({...employeeDraft,insurance_wage:e.target.value})}/></label>}
         <label>الموقف من العمل<select value={employeeDraft.employment_status} onChange={e=>setEmployeeDraft({...employeeDraft,employment_status:e.target.value as HrEmployee["employment_status"],pension_date:e.target.value==="retired"?employeeDraft.pension_date:"",termination_date:e.target.value==="resigned"?employeeDraft.termination_date:""})}><option value="permanent">مثبت</option><option value="comprehensive_reward">مكافأة شاملة</option><option value="unpaid_leave">إجازة بدون عمل</option><option value="resigned">استقالة</option><option value="retired">معاش</option></select></label>
         {employeeDraft.employment_status==="retired" && <label>تاريخ الإحالة للمعاش<input required type="date" value={employeeDraft.pension_date} onChange={e=>setEmployeeDraft({...employeeDraft,pension_date:e.target.value})}/></label>}
         {employeeDraft.employment_status==="resigned" && <label>تاريخ انتهاء الخدمة<input required type="date" value={employeeDraft.termination_date} onChange={e=>setEmployeeDraft({...employeeDraft,termination_date:e.target.value})}/></label>}
@@ -460,13 +463,14 @@ const exportEmployeePayReport = () => {
         <label>عملة الراتب (عملة الشركة الأساسية)<select required disabled value={String(baseCurrencyId||employeeDraft.currency)}>{currencies.filter(x=>x.id===Number(baseCurrencyId||employeeDraft.currency)).map(x=><option key={x.id} value={x.id}>{x.code} — {x.name_ar}</option>)}</select></label>
         <label>تاريخ الميلاد<input type="date" max={employeeDraft.hire_date} value={employeeDraft.birth_date} onChange={e=>setEmployeeDraft({...employeeDraft,birth_date:e.target.value})}/></label>
         <label>تاريخ التعيين<input required type="date" value={employeeDraft.hire_date} onChange={e=>setEmployeeDraft({...employeeDraft,hire_date:e.target.value})}/></label>
-        <label>الراتب الأساسي<input required type="number" min="0" step="0.01" value={employeeDraft.basic_salary} onChange={e=>setEmployeeDraft({...employeeDraft,basic_salary:e.target.value})}/></label>
+        {canViewCompensation && <label>الراتب الأساسي<input required type="number" min="0" step="0.01" value={employeeDraft.basic_salary} onChange={e=>setEmployeeDraft({...employeeDraft,basic_salary:e.target.value})}/></label>}
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy||!branches.length||!currencies.length}>{busy?"جارٍ الحفظ…":"حفظ ملف الموظف"}</button></div>
       </form>
+      )}
       <div className="section-heading" style={{marginTop:24}}><div><h2>سجل الموظفين</h2><p>البيانات الأساسية والحالة الوظيفية</p></div><span className="module-count">{employees.length} موظف</span></div>
       <div className="table-toolbar"><input aria-label="البحث في سجل الموظفين" placeholder="ابحث بكود الموظف أو الاسم أو الفرع…" value={employeeSearch} onChange={e=>setEmployeeSearch(e.target.value)}/><span className="module-count">{employees.filter(e=>`${e.code} ${e.full_name_ar} ${e.branch_name}`.toLocaleLowerCase("ar").includes(employeeSearch.trim().toLocaleLowerCase("ar"))).length} من {employees.length} موظف</span></div>
-      <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>اسم الموظف</th><th>الفرع</th><th>تاريخ التعيين</th><th>الأساسي</th><th>الموقف من العمل</th><th>الحالة التشغيلية</th></tr></thead><tbody>
-        {employees.filter(e=>`${e.code} ${e.full_name_ar} ${e.branch_name}`.toLocaleLowerCase("ar").includes(employeeSearch.trim().toLocaleLowerCase("ar"))).map(e=><tr key={e.id}><td className="code-cell">{e.code}</td><td>{e.full_name_ar}</td><td>{e.branch_name}</td><td>{e.hire_date}</td><td>{money(e.basic_salary)} {e.currency_code}</td><td>{employmentStatusLabels[e.employment_status]||e.employment_status}</td><td><span className="status-pill">{statusLabels[e.status]||e.status}</span></td></tr>)}
+      <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>اسم الموظف</th><th>الفرع</th><th>تاريخ التعيين</th>{canViewCompensation && <th>الأساسي</th>}<th>الموقف من العمل</th><th>الحالة التشغيلية</th></tr></thead><tbody>
+        {employees.filter(e=>`${e.code} ${e.full_name_ar} ${e.branch_name}`.toLocaleLowerCase("ar").includes(employeeSearch.trim().toLocaleLowerCase("ar"))).map(e=><tr key={e.id}><td className="code-cell">{e.code}</td><td>{e.full_name_ar}</td><td>{e.branch_name}</td><td>{e.hire_date}</td>{canViewCompensation && <td>{money(e.basic_salary)} {e.currency_code}</td>}<td>{employmentStatusLabels[e.employment_status]||e.employment_status}</td><td><span className="status-pill">{statusLabels[e.status]||e.status}</span></td></tr>)}
       </tbody></table>{!employees.length&&<div className="table-empty">{busy?"جارٍ التحميل…":"لا يوجد موظفون مسجلون."}</div>}{employees.length>0&&!employees.some(e=>`${e.code} ${e.full_name_ar} ${e.branch_name}`.toLocaleLowerCase("ar").includes(employeeSearch.trim().toLocaleLowerCase("ar")))&&<div className="table-empty">لا يوجد موظفون مطابقون للبحث.</div>}</div>
     </>}
     {tab==="components"&&<>
