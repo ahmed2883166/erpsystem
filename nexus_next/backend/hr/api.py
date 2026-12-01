@@ -286,13 +286,16 @@ class RecruitmentScopedViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         if self.request.user.is_superuser and not is_platform_owner(self.request.user):
             return self.queryset
+        hr_companies = CompanyMembership.objects.filter(
+            user=self.request.user, is_active=True, role__in=("admin", "accountant"),
+        ).values("company_id")
         if self.scope_via_candidate:
             return self.queryset.filter(
-                candidate__request__company__in=accessible_companies(self.request.user),
+                candidate__request__company__in=hr_companies,
                 candidate__request__branch__in=accessible_branches(self.request.user),
             )
         return self.queryset.filter(
-            request__company__in=accessible_companies(self.request.user),
+            request__company__in=hr_companies,
             request__branch__in=accessible_branches(self.request.user),
         )
 
