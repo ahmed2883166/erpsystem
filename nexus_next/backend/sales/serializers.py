@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework import serializers
+from companies.identity import EmployeeActorNameField
 
 from accounting.models import ChartOfAccount, TaxCode
 from companies.access import resolve_warehouse_branch
@@ -72,8 +73,8 @@ class SalesOrderSerializer(serializers.ModelSerializer):
     order_lines = SalesOrderLineSerializer(source="lines", many=True, read_only=True)
     customer_name = serializers.CharField(source="customer.name_ar", read_only=True)
     warehouse_name = serializers.CharField(source="warehouse.name_ar", read_only=True)
-    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
-    confirmed_by_name = serializers.CharField(source="confirmed_by.get_full_name", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    confirmed_by_name = EmployeeActorNameField(source="confirmed_by", read_only=True, allow_null=True)
 
     class Meta:
         model = SalesOrder
@@ -180,8 +181,8 @@ class SalesDeliverySerializer(serializers.ModelSerializer):
     movement_status = serializers.CharField(source="stock_movement.status", read_only=True)
     customer_name = serializers.CharField(source="customer.name_ar", read_only=True)
     warehouse_name = serializers.CharField(source="warehouse.name_ar", read_only=True)
-    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
-    delivered_by_name = serializers.CharField(source="stock_movement.posted_by.username", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    delivered_by_name = EmployeeActorNameField(source="stock_movement.posted_by", read_only=True, allow_null=True)
     delivered_at = serializers.DateTimeField(source="stock_movement.posted_at", read_only=True, allow_null=True)
     line_items = serializers.SerializerMethodField()
 
@@ -632,8 +633,8 @@ class SalesInvoiceSerializer(serializers.ModelSerializer):
     approval_status = serializers.SerializerMethodField()
     transaction_currency_code = serializers.CharField(source="transaction_currency.code", read_only=True, allow_null=True)
     transaction_discount_total = serializers.SerializerMethodField()
-    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
-    posted_by_name = serializers.CharField(source="posted_by.username", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    posted_by_name = EmployeeActorNameField(source="posted_by", read_only=True, allow_null=True)
 
     class Meta:
         model = SalesInvoice
