@@ -215,6 +215,12 @@ class RecruitmentRequestViewSet(CompanyScopedViewSet):
             qs = qs.filter(branch__in=accessible_branches(self.request.user))
         return qs
 
+    def perform_destroy(self, instance):
+        self.check_company_write(instance.company_id, roles=("admin",))
+        if instance.status != RecruitmentRequest.Status.DRAFT:
+            raise ValidationError("لا يمكن حذف طلب تم إرساله للاعتماد؛ استخدم إجراء الإغلاق أو الرفض.")
+        instance.delete()
+
     def perform_update(self, serializer):
         if serializer.instance.status != RecruitmentRequest.Status.DRAFT:
             raise ValidationError("لا يمكن تعديل طلب توظيف بعد إرساله للاعتماد.")
@@ -327,8 +333,8 @@ class RecruitmentCandidateViewSet(RecruitmentScopedViewSet):
 
     def perform_destroy(self, instance):
         self.check_recruitment_write(instance.request.company_id, instance.request.branch_id, admin_only=True)
-        if hasattr(instance, "offer") or instance.employee_id:
-            raise ValidationError("لا يمكن حذف مرشح مرتبط بعرض أو بملف موظف.")
+        if hasattr(instance, "offer") or instance.employee_id or instance.interviews.exists():
+            raise ValidationError("لا يمكن حذف مرشح له مقابلات أو عرض وظيفي أو ملف موظف؛ غيّر حالته بدلًا من الحذف.")
         instance.delete()
 
     @decorators.action(detail=True, methods=("post",))
@@ -391,6 +397,12 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
         if serializer.instance.status != RecruitmentOffer.Status.DRAFT:
             raise ValidationError("لا يمكن تعديل عرض تم إرساله أو الرد عليه.")
         serializer.save()
+
+    def perform_destroy(self, instance):
+        self.check_recruitment_write(instance.candidate.request.company_id, instance.candidate.request.branch_id, admin_only=True)
+        if instance.status != RecruitmentOffer.Status.DRAFT:
+            raise ValidationError("لا يمكن حذف عرض تم إرساله أو الرد عليه.")
+        instance.delete()
 
     @decorators.action(detail=True, methods=("post",))
     def send(self, request, pk=None):
