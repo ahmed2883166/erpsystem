@@ -1,7 +1,7 @@
 from rest_framework.permissions import SAFE_METHODS
 
 from accounting.permissions import CompanyRolePermission, is_company_module_action_denied
-from companies.access import has_company_role
+from companies.access import has_company_role, is_platform_owner
 
 
 class InventoryAccessPermission(CompanyRolePermission):
