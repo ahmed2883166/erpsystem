@@ -755,6 +755,8 @@ class EmployeeFamilyMemberSerializer(serializers.ModelSerializer):
 
 
 class EmployeeDisciplinaryActionSerializer(serializers.ModelSerializer):
+    employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
+
     class Meta:
         model = EmployeeDisciplinaryAction
         fields = "__all__"
