@@ -84,6 +84,10 @@ const navigation: { id: Section; label: string; icon: string; group: string }[] 
   { id: "access", label: "المستخدمون والصلاحيات", icon: "users", group: "الإدارة" },
   { id: "about", label: "حول البرنامج وحقوق الملكية", icon: "about", group: "الإدارة" },
 ];
+const hrOnlyRoles: CompanyMembership["role"][] = [
+  "hr_manager", "hr_officer", "payroll_officer", "attendance_officer", "hr_auditor", "employee",
+];
+const isHrOnlyRole = (role: CompanyMembership["role"] | null) => hrOnlyRoles.some((item) => item === role);
 const modules = [
   { title: "المحاسبة العامة", detail: "القيود، دليل الحسابات، مراكز التكلفة", icon: "accounts", tone: "blue", section: "accounts" as Section },
   { title: "المبيعات والعملاء", detail: "تسليم مخزني وفواتير وتحصيل وأرصدة", icon: "sales", tone: "violet", section: "sales-workflow" as Section },
@@ -705,12 +709,15 @@ export default function App() {
   const [journalError, setJournalError] = useState("");
   const [draft, setDraft] = useState({ branch: "", fiscal_year: "", entry_number: "", entry_date: localISODate(), description: "", source_type: "manual" as "manual" | "opening" | "closing" });
   const [journalLines, setJournalLines] = useState<DraftLine[]>([{ account: "", debit: "", credit: "", description: "", cost_center: "" }, { account: "", debit: "", credit: "", description: "", cost_center: "" }]);
-  const visibleNavigation = useMemo(
-    () => membershipRole === "warehouse_clerk"
-      ? navigation.filter((item) => item.id === "inventory" || item.id === "about")
-      : navigation,
-    [membershipRole],
-  );
+  const visibleNavigation = useMemo(() => {
+    if (membershipRole === "warehouse_clerk") {
+      return navigation.filter((item) => item.id === "inventory" || item.id === "about");
+    }
+    if (isHrOnlyRole(membershipRole)) {
+      return navigation.filter((item) => item.id === "hr" || item.id === "about");
+    }
+    return navigation;
+  }, [membershipRole]);
   const current = useMemo(() => visibleNavigation.find((item) => item.id === active), [active, visibleNavigation]);
 
   useEffect(() => {
@@ -762,6 +769,7 @@ export default function App() {
       if (cancelled) return;
       setMembershipRole(membership.role);
       if (membership.role === "warehouse_clerk") setActive("inventory");
+      else if (isHrOnlyRole(membership.role)) setActive("hr");
     }).catch((reason: Error) => {
       if (!cancelled) setError(reason.message || "تعذر تحميل صلاحيات المستخدم.");
     });
@@ -769,8 +777,8 @@ export default function App() {
   }, [companyId]);
 
   useEffect(() => {
-    if (!companyId || !membershipRole || membershipRole === "warehouse_clerk") {
-      if (membershipRole === "warehouse_clerk") { setAccounts([]); setCostCenters([]); }
+    if (!companyId || !membershipRole || membershipRole === "warehouse_clerk" || isHrOnlyRole(membershipRole)) {
+      if (membershipRole === "warehouse_clerk" || isHrOnlyRole(membershipRole)) { setAccounts([]); setCostCenters([]); }
       return;
     }
     setJournalPage(1);
@@ -788,7 +796,7 @@ export default function App() {
   }, [companyId, membershipRole]);
 
   useEffect(() => {
-    if (!companyId || !membershipRole || membershipRole === "warehouse_clerk") { setJournals([]); setJournalCount(0); return; }
+    if (!companyId || !membershipRole || membershipRole === "warehouse_clerk" || isHrOnlyRole(membershipRole)) { setJournals([]); setJournalCount(0); return; }
     let cancelled = false;
     setJournalLoading(true);
     api.journals(companyId, journalPage, search).then((page) => {
@@ -808,7 +816,7 @@ export default function App() {
   }, [companyId]);
 
   useEffect(() => {
-    if (active !== "overview" || !companyId || !membershipRole || membershipRole === "warehouse_clerk") return;
+    if (active !== "overview" || !companyId || !membershipRole || membershipRole === "warehouse_clerk" || isHrOnlyRole(membershipRole)) return;
     let cancelled = false;
     setAgingLoading(true); setAgingError("");
     Promise.all([
@@ -960,7 +968,7 @@ const postDraft = async (entry: Journal) => {
         <div className="page-content">
           <section className="welcome-row"><div><p className="eyebrow">{today} · Admrail ERP v2</p><h1>{active === "overview" ? "أهلاً بك في Admrail ERP v2" : current?.label}</h1>
             <p className="welcome-copy">{active === "overview" ? "نظرة موحدة على أعمال شركتك وبياناتها." : "بيانات مباشرة من خدمات النظام المحاسبية."}</p></div>
-            {companyId !== null && membershipRole !== null && membershipRole !== "warehouse_clerk" && active !== "customers" && active !== "suppliers" && active !== "purchasing" && active !== "inventory" && <button className="primary-button" onClick={() => { setActive("journals"); setReviewingJournal(false); setJournalLines([{ account: "", debit: "", credit: "", description: "", cost_center: "" }, { account: "", debit: "", credit: "", description: "", cost_center: "" }]); setJournalModal(true); setJournalError(""); }}><span>＋</span> قيد جديد</button>}</section>
+            {companyId !== null && membershipRole !== null && membershipRole !== "warehouse_clerk" && !isHrOnlyRole(membershipRole) && active !== "customers" && active !== "suppliers" && active !== "purchasing" && active !== "inventory" && <button className="primary-button" onClick={() => { setActive("journals"); setReviewingJournal(false); setJournalLines([{ account: "", debit: "", credit: "", description: "", cost_center: "" }, { account: "", debit: "", credit: "", description: "", cost_center: "" }]); setJournalModal(true); setJournalError(""); }}><span>＋</span> قيد جديد</button>}</section>
 
           {error && <div className="error-banner"><strong>تعذر تحميل البيانات</strong><span>{error}</span></div>}
           {active === "overview" && <Suspense fallback={panelFallback}><DashboardPanel key={companyId ?? "none"} companyId={companyId} currency={selectedCompany?.base_currency_code || ""} branches={branches} onNavigate={(section) => setActive(section)} /></Suspense>}
