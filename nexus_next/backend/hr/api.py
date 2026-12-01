@@ -465,6 +465,15 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
                 currency=offer.currency,
                 created_by=request.user,
             )
+            EmployeeSalaryHistory.objects.create(
+                employee=employee,
+                effective_date=offer.proposed_start_date,
+                previous_salary=Decimal("0"),
+                new_salary=offer.salary,
+                change_type=EmployeeSalaryHistory.ChangeType.ADJUSTMENT,
+                reason=f"الراتب الابتدائي من عرض التوظيف رقم {offer.pk}.",
+                changed_by=request.user,
+            )
             EmployeeContract.objects.create(
                 employee=employee,
                 reference=f"REC-OFFER-{offer.pk}",
