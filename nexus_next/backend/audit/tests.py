@@ -259,6 +259,15 @@ class AuditEventApiTests(TestCase):
         self.assertEqual(response.data["count"], 2)
         self.assertFalse(any(item["resource"].startswith("hr/") for item in response.data["results"]))
 
+    def test_internal_auditor_is_read_only_for_company_apis(self):
+        membership = CompanyMembership.objects.get(user=self.user, company=self.company)
+        membership.role = "internal_auditor"
+        membership.save()
+        response = self.client.post("/api/accounting/journal-entries/", {
+            "company": self.company.pk,
+        }, format="json")
+        self.assertEqual(response.status_code, 403, response.data)
+
     def test_company_admin_can_read_all_company_audit_modules(self):
         membership = CompanyMembership.objects.get(user=self.user, company=self.company)
         membership.role = "admin"
