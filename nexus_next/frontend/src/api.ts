@@ -1664,7 +1664,10 @@ export const hrApi = {
   createRecruitmentCandidate: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentCandidate>("/api/hr/recruitment-candidates/", {method:"POST",body:JSON.stringify(payload)}); },
   updateRecruitmentCandidate: async (id:number,payload:Partial<HrRecruitmentCandidate>) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentCandidate>(`/api/hr/recruitment-candidates/${id}/`, {method:"PATCH",body:JSON.stringify(payload)}); },
   createRecruitmentInterview: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentInterview>("/api/hr/recruitment-interviews/", {method:"POST",body:JSON.stringify(payload)}); },
+  advanceRecruitmentCandidate: async (id:number,stage:HrRecruitmentCandidate["stage"]) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentCandidate>(`/api/hr/recruitment-candidates/${id}/advance/`, {method:"POST",body:JSON.stringify({stage})}); },
+  recruitmentOffers: (companyId:number) => request<HrRecruitmentOffer[]>(`/api/hr/recruitment-offers/?candidate__request__company=${companyId}&ordering=-created_at`),
   createRecruitmentOffer: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentOffer>("/api/hr/recruitment-offers/", {method:"POST",body:JSON.stringify(payload)}); },
+  recruitmentOfferAction: async (id:number,action:"send"|"accept"|"decline"|"hire") => { await request<{detail:string}>("/api/csrf/"); return request<{offer:HrRecruitmentOffer;employee_id?:number}>(`/api/hr/recruitment-offers/${id}/${action}/`, {method:"POST"}); },
 };
 
 export type HrPayrollComponent = {id:number;company:number;code:string;name_ar:string;kind:"earning"|"deduction"|"employer_share";method:"fixed"|"percent_basic"|"per_day"|"per_hour"|"friday_double_day"|"employee_insurance"|"employer_insurance"|"progressive_tax"|"manual";default_value:string;affects_taxable_base:boolean;affects_insurance_base:boolean;requires_approval:boolean;is_active:boolean;expense_account:number|null;payable_account:number|null};
