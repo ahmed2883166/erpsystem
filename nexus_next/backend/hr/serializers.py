@@ -101,10 +101,13 @@ class JobPositionSerializer(serializers.ModelSerializer):
 
 
 class RecruitmentRequestSerializer(serializers.ModelSerializer):
+    requested_by_name = EmployeeActorNameField(source="requested_by", read_only=True, allow_null=True)
+    approved_by_name = EmployeeActorNameField(source="approved_by", read_only=True, allow_null=True)
+
     class Meta:
         model = RecruitmentRequest
         fields = "__all__"
-        read_only_fields = ("status", "requested_by", "approved_by", "approved_at", "created_at", "updated_at")
+        read_only_fields = ("status", "requested_by", "requested_by_name", "approved_by", "approved_by_name", "approved_at", "created_at", "updated_at")
 
     def validate(self, attrs):
         company = attrs.get("company", getattr(self.instance, "company", None))
