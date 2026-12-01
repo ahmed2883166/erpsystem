@@ -22,13 +22,13 @@ from approvals.services import refresh_financial_approval
 from companies.access import accessible_branches, accessible_companies, can_access_branch, can_access_company, has_company_role, is_platform_owner
 from .models import (
     AttendanceRecord, Department, Employee, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
-    JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
+    JobGrade, JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
 )
 from .serializers import (
     AttendanceRecordSerializer, DepartmentSerializer, EmployeeComponentSerializer, EmployeeFamilyMemberSerializer, EmployeeContractSerializer, EmployeeEmploymentEventSerializer,
     EmployeeLoanSerializer, EmployeeSerializer, JobPositionSerializer, LoanInstallmentSerializer,
-    LeaveRequestSerializer, EmployeeSalaryHistorySerializer, PayrollComponentSerializer, PayrollCycleSerializer,
+    LeaveRequestSerializer, EmployeeSalaryHistorySerializer, JobGradeSerializer, PayrollComponentSerializer, PayrollCycleSerializer,
     PayrollResultSerializer, PayrollRuleSetSerializer, RecruitmentRequestSerializer, RecruitmentCandidateSerializer,
     RecruitmentInterviewSerializer, RecruitmentOfferSerializer,
 )
@@ -512,6 +512,14 @@ class DepartmentViewSet(CompanyScopedViewSet):
     filterset_fields = ("company", "branch", "is_active")
     search_fields = ("code", "name_ar")
     ordering_fields = ("code", "name_ar")
+
+
+class JobGradeViewSet(CompanyScopedViewSet):
+    queryset = JobGrade.objects.select_related("company").all()
+    serializer_class = JobGradeSerializer
+    filterset_fields = ("company", "is_active")
+    search_fields = ("code", "name_ar")
+    ordering_fields = ("code", "name_ar", "min_salary", "max_salary")
 
 
 class JobPositionViewSet(CompanyScopedViewSet):
