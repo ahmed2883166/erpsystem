@@ -12,6 +12,36 @@ from companies.models import Branch, Company
 from .models import AuditEvent
 
 logger = logging.getLogger(__name__)
+
+_AUDIT_SNAPSHOT_FIELDS = {
+    "status", "approval_status", "order_number", "invoice_number", "receipt_number",
+    "quotation_number", "movement_number", "transfer_number", "entry_number",
+    "entry_date", "invoice_date", "order_date", "receipt_date", "quotation_date",
+    "unit_price", "price", "discount_percent", "discount_total", "net_total",
+    "tax_total", "grand_total", "quantity", "received_quantity", "approved_by_id",
+    "reviewed_by_id", "created_by_id", "posted_by_id", "received_by_id",
+    "dispatched_by_id", "confirmed_by_id", "awarded_by_id", "supplier_id",
+    "customer_id", "warehouse_id", "branch_id", "reason", "source_type",
+}
+
+
+def _safe_model_snapshot(instance):
+    """Capture operational document fields only; never persist HR or credential data."""
+    if instance is None or instance._meta.app_label == "hr":
+        return {}
+    values = {}
+    for field in instance._meta.concrete_fields:
+        name = field.attname
+        if name not in _AUDIT_SNAPSHOT_FIELDS:
+            continue
+        value = getattr(instance, name, None)
+        if value is None or isinstance(value, (str, int, float, bool)):
+            values[name] = value
+        elif hasattr(value, "isoformat"):
+            values[name] = value.isoformat()
+        else:
+            values[name] = str(value)
+    return values
 _ACTIONS = {
     "POST": AuditEvent.Action.CREATE,
     "PUT": AuditEvent.Action.UPDATE,
@@ -48,7 +78,7 @@ def _target_before_request(request):
     try:
         match = resolve(request.path_info)
     except Resolver404:
-        return None, None, None
+        return None, None, None, None, None
     view_class = getattr(match.func, "cls", None)
     queryset = getattr(view_class, "queryset", None)
     serializer_class = getattr(view_class, "serializer_class", None)
@@ -57,18 +87,18 @@ def _target_before_request(request):
     )
     object_id = _numeric_id(match.kwargs.get("pk") or match.kwargs.get("id"))
     if model is None or object_id is None:
-        return object_id, None, None
+        return object_id, None, None, None, model
     instance = model._default_manager.filter(pk=object_id).first()
     if instance is None:
         return object_id, None, None
     if isinstance(instance, Company):
-        return object_id, instance.pk, None
+        return object_id, instance.pk, None, _safe_model_snapshot(instance), model
     company_id = getattr(instance, "company_id", None)
     branch_id = getattr(instance, "branch_id", None)
     if company_id is None and branch_id:
         branch = Branch.objects.filter(pk=branch_id).only("company_id").first()
         company_id = branch.company_id if branch else None
-    return object_id, company_id, branch_id
+    return object_id, company_id, branch_id, _safe_model_snapshot(instance), model
 
 
 class AuditTrailMiddleware:
@@ -90,13 +120,13 @@ class AuditTrailMiddleware:
         )
         should_audit = (request.path.startswith("/api/") and method in _ACTIONS) or is_global_superuser_read
         try:
-            prior_object_id, prior_company_id, prior_branch_id = (
-                _target_before_request(request) if should_audit else (None, None, None)
+            prior_object_id, prior_company_id, prior_branch_id, prior_snapshot, target_model = (
+                _target_before_request(request) if should_audit else (None, None, None, None, None)
             )
         except Exception:
             # Audit context lookup must never prevent the business request from running.
             logger.exception("Could not resolve the target before request")
-            prior_object_id, prior_company_id, prior_branch_id = None, None, None
+            prior_object_id, prior_company_id, prior_branch_id, prior_snapshot, target_model = None, None, None, None, None
         raw_body = b""
         if should_audit and "json" in request.META.get("CONTENT_TYPE", "").lower():
             try:
@@ -144,6 +174,10 @@ class AuditTrailMiddleware:
             path_parts = [part for part in request.path.rstrip("/").split("/") if part]
             if object_id is None and path_parts:
                 object_id = _numeric_id(path_parts[-1])
+            after_snapshot = {}
+            if target_model is not None and object_id is not None and response.status_code < 400:
+                current = target_model._default_manager.filter(pk=object_id).first()
+                after_snapshot = _safe_model_snapshot(current)
 
             action = _ACTIONS.get(method, AuditEvent.Action.ACTION)
             if method == "POST" and path_parts and path_parts[-1].lower() in _ACTION_ENDPOINTS:
@@ -167,6 +201,8 @@ class AuditTrailMiddleware:
             AuditEvent.objects.create(
                 request_id=request_id,
                 actor=actor,
+                actor_username_snapshot=actor.get_username() if actor else "",
+                actor_name_snapshot=(actor.get_full_name() or actor.get_username()) if actor else "مستخدم غير مسجل",
                 company=company,
                 branch=branch,
                 action=action,
@@ -177,11 +213,13 @@ class AuditTrailMiddleware:
                 succeeded=response.status_code < 400,
                 ip_address=ip_address,
                 user_agent=request.META.get("HTTP_USER_AGENT", "")[:300],
-                metadata=(
-                    {"status_code": response.status_code, "superuser_api_read": True,
-                     "global_company_branch_visibility_applies": True}
-                    if is_global_superuser_read else {"status_code": response.status_code}
-                ),
+                metadata={
+                    "status_code": response.status_code,
+                    **({"superuser_api_read": True, "global_company_branch_visibility_applies": True}
+                       if is_global_superuser_read else {}),
+                    **({"before": prior_snapshot} if prior_snapshot else {}),
+                    **({"after": after_snapshot} if after_snapshot else {}),
+                },
             )
         except Exception:
             # Auditing must never turn a completed business request into a 500.
