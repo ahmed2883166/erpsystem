@@ -737,6 +737,11 @@ export const api = {
     if (department) q.set("department", department);
     return request<AuditEventResponse>(`/api/audit/events/?${q.toString()}`);
   },
+  // جلب سجل إجراءات مستند واحد بمعرّفه ونوعه لمنع اختلاط سجلات مستندات مختلفة.
+  documentAuditHistory: (companyId: number, objectId: string, documentType: string) => {
+    const q = new URLSearchParams({ company: String(companyId), object_id: objectId, document_type: documentType });
+    return request<AuditEventResponse>(`/api/audit/document-history/?${q.toString()}`);
+  },
   // جلب أكواد الضرائب المعرفة للشركة.
   taxCodes: (companyId: number) => request<TaxCode[]>(`/api/accounting/tax-codes/?company=${companyId}&ordering=code`),
   // جلب مراكز التكلفة مع ترتيبها حسب الكود.
