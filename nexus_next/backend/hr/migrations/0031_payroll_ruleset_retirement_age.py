@@ -17,4 +17,11 @@ class Migration(migrations.Migration):
                 verbose_name="سن التقاعد المعتمد",
             ),
         ),
+        migrations.AddConstraint(
+            model_name="payrollruleset",
+            constraint=models.CheckConstraint(
+                condition=models.Q(retirement_age__in=(60, 61)),
+                name="ck_hr_ruleset_retirement_age",
+            ),
+        ),
     ]

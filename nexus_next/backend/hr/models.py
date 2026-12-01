@@ -780,7 +780,10 @@ class PayrollRuleSet(CompanyScopedModel):
 
     class Meta:
         ordering = ("-effective_from",)
-        constraints = [models.CheckConstraint(condition=Q(effective_to__isnull=True) | Q(effective_to__gte=models.F("effective_from")), name="ck_hr_ruleset_dates")]
+        constraints = [
+            models.CheckConstraint(condition=Q(effective_to__isnull=True) | Q(effective_to__gte=models.F("effective_from")), name="ck_hr_ruleset_dates"),
+            models.CheckConstraint(condition=Q(retirement_age__in=(60, 61)), name="ck_hr_ruleset_retirement_age"),
+        ]
 
     def clean(self):
         super().clean()
