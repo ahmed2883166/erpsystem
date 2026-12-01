@@ -75,7 +75,8 @@ class HRRoleAPIPermissionTests(TestCase):
             self.assertNotIn(field, response.data)
         list_response = client.get(f"/api/hr/employees/?company={self.company.pk}")
         self.assertEqual(list_response.status_code, 200, list_response.data)
-        self.assertNotIn("basic_salary", list_response.data[0])
+        employee_rows = list_response.data["results"] if isinstance(list_response.data, dict) else list_response.data
+        self.assertNotIn("basic_salary", employee_rows[0])
 
     def test_payroll_officer_can_read_salary_but_cannot_edit_employee_master_data(self):
         client = self.client_for(CompanyMembership.Role.PAYROLL_OFFICER)
@@ -84,7 +85,8 @@ class HRRoleAPIPermissionTests(TestCase):
         self.assertIn("basic_salary", read_response.data)
         list_response = client.get(f"/api/hr/employees/?company={self.company.pk}")
         self.assertEqual(list_response.status_code, 200, list_response.data)
-        self.assertIn("basic_salary", list_response.data[0])
+        employee_rows = list_response.data["results"] if isinstance(list_response.data, dict) else list_response.data
+        self.assertIn("basic_salary", employee_rows[0])
         write_response = client.patch(
             f"/api/hr/employees/{self.employee.pk}/",
             {"phone": "01000000000"},
