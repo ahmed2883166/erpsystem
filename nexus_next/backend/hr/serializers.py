@@ -200,9 +200,28 @@ class EmployeeSerializer(serializers.ModelSerializer):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if self.instance is not None and not self._can_view_sensitive_data(self.instance):
-            for field in ("national_id", "insurance_number", "bank_account"):
-                self.fields[field].read_only = True
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        company_id = getattr(self.instance, "company_id", None)
+        if company_id is None:
+            company_id = self.initial_data.get("company") if hasattr(self, "initial_data") else None
+        role = None
+        if user and user.is_authenticated and company_id:
+            role = CompanyMembership.objects.filter(
+                user=user, company_id=company_id, is_active=True,
+            ).values_list("role", flat=True).first()
+        self._membership_role = role
+        self._can_view_compensation = bool(
+            user and user.is_authenticated and (
+                user.is_superuser or user.has_perm("hr.view_sensitive_employee_data")
+                or role in ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
+                or (self.instance is not None and self.instance.user_id == user.pk)
+            )
+        )
+        if not self._can_view_compensation:
+            for field in ("basic_salary", "insurance_wage", "payment_method", "bank_name", "bank_account"):
+                if field in self.fields:
+                    self.fields[field].read_only = True
 
     def _can_view_sensitive_data(self, instance):
         request = self.context.get("request")
@@ -212,15 +231,19 @@ class EmployeeSerializer(serializers.ModelSerializer):
                 instance.user_id == user.pk
                 or (instance.manager_id and instance.manager.user_id == user.pk)
                 or user.has_perm("hr.view_sensitive_employee_data")
+                or self._membership_role in ("admin", "accountant", "hr_manager", "hr_officer", "hr_auditor")
             )
         )
 
     def to_representation(self, instance):
-        """Expose full identifiers only to the employee or explicitly authorized staff."""
+        """Expose only the employee data permitted by the current company role."""
         data = super().to_representation(instance)
         if not self._can_view_sensitive_data(instance):
             for field in ("national_id", "insurance_number", "bank_account"):
                 data[field] = "••••••••" if data[field] else ""
+        if not self._can_view_compensation:
+            for field in ("basic_salary", "insurance_wage", "payment_method", "bank_name", "bank_account"):
+                data.pop(field, None)
         return data
 
     class Meta:
