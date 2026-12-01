@@ -542,6 +542,8 @@ class EmployeeBusinessTripSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError({"exchange_rate": "سعر صرف العملة الأساسية يجب أن يساوي 1."})
             else:
                 from companies.models import ExchangeRate
+                if exchange_rate_date and start_date and exchange_rate_date > start_date:
+                    raise serializers.ValidationError({"exchange_rate_date": "تاريخ سعر الصرف لا يجوز أن يتجاوز تاريخ بداية المأمورية."})
                 if not exchange_rate_date or not ExchangeRate.objects.filter(
                     company_id=employee.company_id, currency_id=currency.pk,
                     rate_date=exchange_rate_date, rate=exchange_rate,
