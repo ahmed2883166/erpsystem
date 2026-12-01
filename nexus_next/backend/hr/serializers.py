@@ -113,8 +113,6 @@ class RecruitmentRequestSerializer(serializers.ModelSerializer):
         position = attrs.get("position", getattr(self.instance, "position", None))
         if branch and company and branch.company_id != company.pk:
             raise serializers.ValidationError({"branch": "الفرع لا يتبع الشركة المحددة."})
-        if employee_membership and branch and not employee_membership.all_branches and not employee_membership.branches.filter(pk=branch.pk).exists():
-            raise serializers.ValidationError({"user": "نطاق حساب الموظف يجب أن يشمل فرع ملفه الوظيفي."})
         if department and company and department.company_id != company.pk:
             raise serializers.ValidationError({"department": "الإدارة لا تتبع الشركة المحددة."})
         if position and company and position.company_id != company.pk:
