@@ -277,7 +277,7 @@ class RecruitmentCandidateViewSet(RecruitmentScopedViewSet):
     scope_via_candidate = False
     queryset = RecruitmentCandidate.objects.select_related("request", "request__company", "request__branch", "request__position").all()
     serializer_class = RecruitmentCandidateSerializer
-    filterset_fields = ("request", "stage")
+    filterset_fields = ("request", "request__company", "stage")
     search_fields = ("full_name", "email", "phone")
     ordering_fields = ("created_at", "stage")
 
