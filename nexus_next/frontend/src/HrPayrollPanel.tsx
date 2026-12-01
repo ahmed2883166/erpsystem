@@ -59,7 +59,7 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [notice, setNotice] = useState("");
   const [employeeSearch,setEmployeeSearch]=useState("");
   const [employeeDraft, setEmployeeDraft] = useState({code:"",full_name_ar:"",national_id:"",insurance_number:"",is_insured:false,insurance_wage:"0",employment_status:"permanent" as HrEmployee["employment_status"],pension_date:"",termination_date:"",branch:"",currency:"",hire_date:new Date().toISOString().slice(0,10),basic_salary:"0"});
-  const [componentDraft, setComponentDraft] = useState({code:"",name_ar:"",kind:"earning" as HrPayrollComponent["kind"],method:"fixed" as HrPayrollComponent["method"],default_value:"0",expense_account:"",payable_account:"",affects_taxable_base:false,affects_insurance_base:false,requires_approval:false});
+  const [componentDraft, setComponentDraft] = useState({code:"",name_ar:"",kind:"earning" as HrPayrollComponent["kind"],method:"fixed" as HrPayrollComponent["method"],default_value:"0",expense_account:"",payable_account:"",affects_taxable_base:false,affects_insurance_base:false,pay_during_unpaid_leave:false,requires_approval:false});
   const [attendanceDraft, setAttendanceDraft] = useState({employee:"",work_date:new Date().toISOString().slice(0,10),status:"present" as HrAttendance["status"],worked_hours:"8",overtime_hours:"0",friday_worked:false,late_minutes:"0"});
   const [attendanceMonth, setAttendanceMonth] = useState(() => {
     const now = new Date();
@@ -164,7 +164,7 @@ const submitComponent = async (event:FormEvent) => {
     setBusy(true);setError("");setNotice("");
     try {
       await hrApi.createPayrollComponent({...componentDraft,company:companyId,default_value:componentDraft.default_value,expense_account:componentDraft.expense_account?Number(componentDraft.expense_account):null,payable_account:componentDraft.payable_account?Number(componentDraft.payable_account):null,is_active:true});
-      setComponentDraft({code:"",name_ar:"",kind:"earning",method:"fixed",default_value:"0",expense_account:"",payable_account:"",affects_taxable_base:false,affects_insurance_base:false,requires_approval:false});
+      setComponentDraft({code:"",name_ar:"",kind:"earning",method:"fixed",default_value:"0",expense_account:"",payable_account:"",affects_taxable_base:false,affects_insurance_base:false,pay_during_unpaid_leave:false,requires_approval:false});
       setNotice("تم حفظ عنصر المرتب وربط حساباته وإعداداته.");await load();
     } catch(reason){setError(reason instanceof Error?reason.message:"تعذر حفظ عنصر المرتب.");}
     finally{setBusy(false);}
@@ -435,6 +435,7 @@ const exportEmployeePayReport = () => {
         <label>حساب الالتزام (للاستقطاع/حصة صاحب العمل)<select value={componentDraft.payable_account} onChange={e=>setComponentDraft({...componentDraft,payable_account:e.target.value})}><option value="">اختر حساب الالتزام</option>{accounts.filter(a=>a.nature==="liability"&&a.is_active&&!a.is_group&&a.allow_posting).map(a=><option key={a.id} value={a.id}>{a.code} — {a.name_ar}</option>)}</select></label>
         {country === "EG" && <label className="checkbox-filter"><input type="checkbox" checked={componentDraft.affects_taxable_base} onChange={e=>setComponentDraft({...componentDraft,affects_taxable_base:e.target.checked})}/> يدخل في وعاء ضريبة المرتبات</label>}
         <label className="checkbox-filter"><input type="checkbox" checked={componentDraft.affects_insurance_base} onChange={e=>setComponentDraft({...componentDraft,affects_insurance_base:e.target.checked})}/> يدخل في وعاء التأمينات</label>
+        {componentDraft.kind === "earning" && <label className="checkbox-filter"><input type="checkbox" checked={componentDraft.pay_during_unpaid_leave} onChange={e=>setComponentDraft({...componentDraft,pay_during_unpaid_leave:e.target.checked})}/> يستمر صرف هذا البدل أثناء الإجازة بدون راتب</label>}
         <label className="checkbox-filter"><input type="checkbox" checked={componentDraft.requires_approval} onChange={e=>setComponentDraft({...componentDraft,requires_approval:e.target.checked})}/> يتطلب اعتمادًا قبل الصرف</label>
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy}>حفظ عنصر المرتب</button></div>
       </form>
