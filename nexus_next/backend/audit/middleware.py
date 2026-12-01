@@ -55,6 +55,34 @@ def _safe_model_snapshot(instance):
             values[name] = value.isoformat()
         else:
             values[name] = str(value)
+    line_config = _AUDIT_LINE_FIELDS.get(instance._meta.model_name)
+    if line_config:
+        relation_path, fields = line_config
+        related = instance
+        for part in relation_path.split("."):
+            related = getattr(related, part, None)
+            if related is None:
+                break
+        if related is not None:
+            rows = []
+            for line in related.all().order_by("pk")[:201]:
+                row = {}
+                for field in fields:
+                    try:
+                        value = getattr(line, field, None)
+                    except Exception:
+                        continue
+                    if value is None or isinstance(value, (str, int, float, bool)):
+                        row[field] = value
+                    elif hasattr(value, "isoformat"):
+                        row[field] = value.isoformat()
+                    else:
+                        row[field] = str(value)
+                rows.append(row)
+            values["line_items"] = rows[:200]
+            if len(rows) > 200:
+                values["line_items_truncated"] = True
+                values["line_items_captured"] = 200
     return values
 _ACTIONS = {
     "POST": AuditEvent.Action.CREATE,
@@ -62,7 +90,23 @@ _ACTIONS = {
     "PATCH": AuditEvent.Action.UPDATE,
     "DELETE": AuditEvent.Action.DELETE,
 }
-_ACTION_ENDPOINTS = {"post", "reverse", "dispose", "depreciate", "approve", "reject", "transfer", "confirm", "cancel", "reconcile", "reopen"}
+_ACTION_ENDPOINTS = {
+    "post", "reverse", "dispose", "depreciate", "approve", "reject", "transfer",
+    "confirm", "cancel", "reconcile", "reopen", "submit", "review", "award",
+    "send", "accept", "decline", "advance", "hire", "settle", "complete",
+    "pay", "mark-paid", "close", "open", "receive", "deliver", "dispatch",
+}
+
+_AUDIT_LINE_FIELDS = {
+    "purchaseorder": ("lines", ("product_id", "quantity", "unit_price", "tax_rate", "received_quantity")),
+    "purchaserequisition": ("lines", ("product_id", "requested_quantity", "estimated_unit_price")),
+    "purchaseinvoice": ("lines", ("receipt_line_id", "description", "expense_account_id", "cost_center_id", "billed_quantity", "unit_price", "transaction_unit_price", "tax_rate", "tax_code_id", "net_amount", "tax_amount", "total_amount")),
+    "salesorder": ("lines", ("product_id", "quantity", "unit_price", "tax_rate", "tax_code_id", "discount_percent", "discount_amount", "net_amount", "tax_amount", "total_amount")),
+    "salesquotation": ("lines", ("product_id", "quantity", "unit_price", "tax_rate", "tax_code_id", "discount_percent", "discount_rule_id", "discount_amount", "net_amount", "tax_amount", "total_amount")),
+    "salesinvoice": ("lines", ("product_id", "delivery_line_id", "quantity", "unit_price", "transaction_unit_price", "tax_rate", "tax_code_id", "discount_percent", "discount_rule_id", "discount_amount", "net_amount", "tax_amount", "total_amount")),
+    "purchasereceipt": ("stock_movement.lines", ("product_id", "quantity", "unit_cost", "cost_amount", "expiry_date", "destination_location_id")),
+    "salesdelivery": ("stock_movement.lines", ("product_id", "quantity", "expiry_date", "source_location_id")),
+}
 
 
 def _numeric_id(value):
