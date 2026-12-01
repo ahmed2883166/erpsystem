@@ -31,6 +31,7 @@ class PurchaseRFQWorkflowTests(APITestCase):
         today = timezone.localdate()
         issue_date = today.isoformat()
         closing_date = (today + timedelta(days=1)).isoformat()
+        quotation_valid_until = (today + timedelta(days=14)).isoformat()
         requisition = self.client.post("/api/purchasing/requisitions/", {
             "company": self.company.pk,
             "request_number": "REQ-RFQ-001",
@@ -87,14 +88,14 @@ class PurchaseRFQWorkflowTests(APITestCase):
 
         quote_a = self.client.post("/api/purchasing/quotations/", {
             "rfq": rfq_id, "supplier": self.supplier_a.pk, "quotation_number": "A-001",
-            "quotation_date": issue_date, "valid_until": "2026-12-15",
+            "quotation_date": issue_date, "valid_until": quotation_valid_until,
             "delivery_days": 7, "payment_terms": "30 يوم",
             "lines": [{"rfq_line": rfq_line_id, "unit_price": "12", "discount_percent": "5", "tax_rate": "14"}],
         }, format="json")
         self.assertEqual(quote_a.status_code, 201, quote_a.data)
         quote_b = self.client.post("/api/purchasing/quotations/", {
             "rfq": rfq_id, "supplier": self.supplier_b.pk, "quotation_number": "B-001",
-            "quotation_date": issue_date, "valid_until": "2026-12-15",
+            "quotation_date": issue_date, "valid_until": quotation_valid_until,
             "delivery_days": 3, "payment_terms": "نقدي",
             "lines": [{"rfq_line": rfq_line_id, "unit_price": "13", "discount_percent": "0", "tax_rate": "14"}],
         }, format="json")
@@ -110,7 +111,7 @@ class PurchaseRFQWorkflowTests(APITestCase):
         self.client.force_authenticate(self.user)
         late_quote = self.client.post("/api/purchasing/quotations/", {
             "rfq": rfq_id, "supplier": self.supplier_c.pk, "quotation_number": "C-LATE",
-            "quotation_date": issue_date, "valid_until": "2026-12-15",
+            "quotation_date": issue_date, "valid_until": quotation_valid_until,
             "delivery_days": 5, "payment_terms": "30 يوم",
             "lines": [{"rfq_line": rfq_line_id, "unit_price": "11"}],
         }, format="json")
