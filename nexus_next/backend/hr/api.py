@@ -21,12 +21,12 @@ from approvals.services import refresh_financial_approval
 
 from companies.access import accessible_branches, accessible_companies, can_access_branch, can_access_company, has_company_role, is_platform_owner
 from .models import (
-    AttendanceRecord, Department, Employee, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
+    AttendanceRecord, Department, Employee, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobGrade, JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
 )
 from .serializers import (
-    AttendanceRecordSerializer, DepartmentSerializer, EmployeeComponentSerializer, EmployeeFamilyMemberSerializer, EmployeeContractSerializer, EmployeeEmploymentEventSerializer,
+    AttendanceRecordSerializer, DepartmentSerializer, EmployeeDisciplinaryActionSerializer, EmployeeComponentSerializer, EmployeeFamilyMemberSerializer, EmployeeContractSerializer, EmployeeEmploymentEventSerializer,
     EmployeeLoanSerializer, EmployeeSerializer, JobPositionSerializer, LoanInstallmentSerializer,
     LeaveRequestSerializer, EmployeeSalaryHistorySerializer, JobGradeSerializer, PayrollComponentSerializer, PayrollCycleSerializer,
     PayrollResultSerializer, PayrollRuleSetSerializer, RecruitmentRequestSerializer, RecruitmentCandidateSerializer,
@@ -756,6 +756,61 @@ class LeaveRequestViewSet(EmployeeScopedViewSet):
         leave.approved_by = request.user
         leave.save(update_fields=("status", "approved_by"))
         return response.Response(self.get_serializer(leave).data)
+
+
+class EmployeeDisciplinaryActionViewSet(EmployeeScopedViewSet):
+    queryset = EmployeeDisciplinaryAction.objects.select_related(
+        "employee", "employee__company", "created_by", "decided_by",
+    ).all()
+    serializer_class = EmployeeDisciplinaryActionSerializer
+    filterset_fields = ("employee", "employee__company", "kind", "status", "incident_date")
+    ordering_fields = ("incident_date", "created_at", "deduction_amount")
+
+    def perform_create(self, serializer):
+        employee = serializer.validated_data["employee"]
+        self.check_employee_write(employee, admin_only=True)
+        serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        action = serializer.instance
+        self.check_employee_write(action.employee, admin_only=True)
+        if action.status != EmployeeDisciplinaryAction.Status.PENDING:
+            raise ValidationError("لا يمكن تعديل جزاء بعد اتخاذ قرار بشأنه.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self.check_employee_write(instance.employee, admin_only=True)
+        if instance.status != EmployeeDisciplinaryAction.Status.PENDING:
+            raise ValidationError("لا يمكن حذف جزاء معتمد أو مرفوض.")
+        instance.delete()
+
+    def _decide(self, request, approve):
+        action = EmployeeDisciplinaryAction.objects.select_for_update().select_related(
+            "employee", "employee__company",
+        ).get(pk=self.get_object().pk)
+        self.check_employee_write(action.employee, admin_only=True)
+        if action.status != EmployeeDisciplinaryAction.Status.PENDING:
+            raise ValidationError("تم اتخاذ قرار بشأن هذا الجزاء بالفعل.")
+        if action.created_by_id == request.user.pk or action.employee.user_id == request.user.pk:
+            raise PermissionDenied("لا يجوز اعتماد أو رفض جزاء يخصك أو أنشأته بنفسك.")
+        action.status = (
+            EmployeeDisciplinaryAction.Status.APPROVED if approve
+            else EmployeeDisciplinaryAction.Status.REJECTED
+        )
+        action.decided_by = request.user
+        action.decided_at = timezone.now()
+        action.save(update_fields=("status", "decided_by", "decided_at"))
+        return response.Response(self.get_serializer(action).data)
+
+    @decorators.action(detail=True, methods=("post",))
+    @transaction.atomic
+    def approve(self, request, pk=None):
+        return self._decide(request, True)
+
+    @decorators.action(detail=True, methods=("post",))
+    @transaction.atomic
+    def reject(self, request, pk=None):
+        return self._decide(request, False)
 
 
 class EmployeeLoanViewSet(EmployeeScopedViewSet):
