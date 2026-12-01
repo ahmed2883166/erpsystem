@@ -25,7 +25,7 @@ class FixedAssetViewSet(viewsets.ModelViewSet):
     serializer_class = FixedAssetSerializer
     queryset = FixedAsset.objects.select_related("company", "branch", "custodian_employee", "asset_account",
         "accumulated_depreciation_account", "depreciation_expense_account",
-        "acquisition_counter_account", "disposal_gain_loss_account", "disposal_loss_account", "acquisition_journal", "acquisition_treasury_transaction", "disposal_treasury_transaction", "vendor_invoice").prefetch_related("depreciations", "impairments", "impairment_reversals", "vendor_invoice__payments").all()
+        "acquisition_counter_account", "disposal_gain_loss_account", "disposal_loss_account", "acquisition_journal", "acquisition_treasury_transaction", "disposal_treasury_transaction", "vendor_invoice", "created_by", "updated_by").prefetch_related("depreciations", "impairments", "impairment_reversals", "vendor_invoice__payments").all()
 
     def get_queryset(self):
         """تجهيز السجلات المسموح بعرضها بعد تطبيق نطاق الشركة والفرع."""
@@ -52,7 +52,7 @@ class FixedAssetViewSet(viewsets.ModelViewSet):
         self._write(data["company"].pk)
         try:
             with transaction.atomic():
-                asset = serializer.save()
+                asset = serializer.save(created_by=self.request.user)
                 if self.request.data.get("acquisition_mode") != "supplier_invoice":
                     acquire_asset(asset.pk, self.request.data.get("fiscal_year"), self.request.user)
                 serializer.instance.refresh_from_db()
@@ -74,7 +74,7 @@ class FixedAssetViewSet(viewsets.ModelViewSet):
         if instance.acquisition_journal_id or instance.acquisition_treasury_transaction_id or getattr(instance, "vendor_invoice", None):
             raise ValidationError("الأصل المرتبط بحركة اقتناء أو فاتورة مورد أو المثبت محاسبيًا لا يمكن تعديل بياناته أو حساباته.")
         self._write(company.pk)
-        serializer.save()
+        serializer.save(updated_by=self.request.user)
 
     def perform_destroy(self, instance):
         """حذف أو تعطيل السجل وفق قيود الارتباط والحالة المالية."""
