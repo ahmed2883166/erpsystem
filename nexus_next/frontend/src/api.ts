@@ -1663,6 +1663,7 @@ export const hrApi = {
   recruitmentCandidates: (companyId:number) => request<HrRecruitmentCandidate[]>(`/api/hr/recruitment-candidates/?request__company=${companyId}&ordering=-created_at`),
   createRecruitmentCandidate: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentCandidate>("/api/hr/recruitment-candidates/", {method:"POST",body:JSON.stringify(payload)}); },
   updateRecruitmentCandidate: async (id:number,payload:Partial<HrRecruitmentCandidate>) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentCandidate>(`/api/hr/recruitment-candidates/${id}/`, {method:"PATCH",body:JSON.stringify(payload)}); },
+  recruitmentInterviews: (companyId:number) => request<HrRecruitmentInterview[]>(`/api/hr/recruitment-interviews/?candidate__request__company=${companyId}&ordering=-scheduled_at`),
   createRecruitmentInterview: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentInterview>("/api/hr/recruitment-interviews/", {method:"POST",body:JSON.stringify(payload)}); },
   advanceRecruitmentCandidate: async (id:number,stage:HrRecruitmentCandidate["stage"]) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentCandidate>(`/api/hr/recruitment-candidates/${id}/advance/`, {method:"POST",body:JSON.stringify({stage})}); },
   recruitmentOffers: (companyId:number) => request<HrRecruitmentOffer[]>(`/api/hr/recruitment-offers/?candidate__request__company=${companyId}&ordering=-created_at`),
