@@ -998,7 +998,9 @@ class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
     @transaction.atomic
     def settle(self, request, pk=None):
         trip = EmployeeBusinessTrip.objects.select_for_update(of=("self",)).select_related(
-            "employee", "employee__company",
+            "employee", "employee__company", "employee__branch",
+            "advance_transaction", "advance_transaction__source_account",
+            "advance_receivable_account",
         ).get(pk=self.get_object().pk)
         self.check_employee_write(trip.employee)
         if trip.status != EmployeeBusinessTrip.Status.APPROVED:
@@ -1006,6 +1008,7 @@ class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
         if trip.advance_amount > 0 and (
             not trip.advance_transaction_id
             or trip.advance_transaction.status != TreasuryTransaction.Status.POSTED
+            or not trip.advance_receivable_account_id
         ):
             raise ValidationError("يجب صرف السلفة وترحيل سندها من الخزينة قبل تسوية المأمورية.")
         try:
@@ -1019,16 +1022,184 @@ class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
             raise ValidationError({"settlement_date": "تاريخ التسوية مطلوب بصيغة YYYY-MM-DD."})
         if settlement_date < trip.end_date:
             raise ValidationError({"settlement_date": "لا يمكن تسوية المأمورية قبل تاريخ انتهائها."})
+        fiscal_year = FiscalYear.objects.filter(
+            company_id=trip.employee.company_id,
+            start_date__lte=settlement_date, end_date__gte=settlement_date,
+            status=FiscalYear.Status.OPEN,
+        ).first()
+        if not fiscal_year:
+            raise ValidationError({"settlement_date": "لا توجد سنة مالية مفتوحة تغطي تاريخ التسوية."})
+
+        from accounting.models import ChartOfAccount, JournalEntry, JournalLine
+        from accounting.services import post_journal
+
+        actual_base = (actual_expenses * trip.exchange_rate).quantize(Decimal("0.0001"))
+        advance_base = trip.advance_amount_base.quantize(Decimal("0.0001"))
+        refund_amount = max(Decimal("0"), advance_base - actual_base)
+        extra_due = max(Decimal("0"), actual_base - advance_base)
+
+        expense_account = None
+        if actual_base > 0:
+            try:
+                expense_account_id = int(request.data.get("expense_account_id"))
+            except (TypeError, ValueError):
+                raise ValidationError({"expense_account_id": "اختر حساب مصروفات المأموريات."}) from None
+            expense_account = ChartOfAccount.objects.select_for_update(of=("self",)).filter(
+                pk=expense_account_id, company_id=trip.employee.company_id,
+                nature=ChartOfAccount.Nature.EXPENSE, is_active=True,
+                is_group=False, allow_posting=True,
+            ).first()
+            if not expense_account:
+                raise ValidationError({"expense_account_id": "اختر حساب مصروفات نشطًا وتفصيليًا وقابلًا للترحيل."})
+
+        payable_account = None
+        if extra_due > 0:
+            try:
+                payable_account_id = int(request.data.get("payable_account_id"))
+            except (TypeError, ValueError):
+                raise ValidationError({"payable_account_id": "اختر حساب مستحقات الموظفين."}) from None
+            payable_account = ChartOfAccount.objects.select_for_update(of=("self",)).filter(
+                pk=payable_account_id, company_id=trip.employee.company_id,
+                nature=ChartOfAccount.Nature.LIABILITY, is_active=True,
+                is_group=False, allow_posting=True,
+            ).first()
+            if not payable_account:
+                raise ValidationError({"payable_account_id": "اختر حساب التزامات نشطًا وتفصيليًا وقابلًا للترحيل."})
+
+        cash_transaction = None
+        if refund_amount > 0 or extra_due > 0:
+            treasury_account = None
+            requested_treasury_id = request.data.get("settlement_treasury_account_id")
+            if requested_treasury_id:
+                try:
+                    requested_treasury_id = int(requested_treasury_id)
+                except (TypeError, ValueError):
+                    raise ValidationError({"settlement_treasury_account_id": "حساب الخزينة المحدد غير صالح."}) from None
+                treasury_account = TreasuryAccount.objects.select_for_update(of=("self",)).select_related(
+                    "account", "company__base_currency", "branch",
+                ).filter(pk=requested_treasury_id, company_id=trip.employee.company_id).first()
+            elif trip.advance_transaction_id:
+                treasury_account = trip.advance_transaction.source_account
+            if not treasury_account or not treasury_account.is_active:
+                raise ValidationError({"settlement_treasury_account_id": "حدد خزينة نشطة لتنفيذ رد المتبقي أو صرف الزيادة."})
+            if treasury_account.currency_code != trip.employee.company.base_currency.code:
+                raise ValidationError({"settlement_treasury_account_id": "يجب أن تكون خزينة التسوية بالعملة الأساسية للشركة."})
+            if treasury_account.branch_id and treasury_account.branch_id != trip.employee.branch_id:
+                raise ValidationError({"settlement_treasury_account_id": "خزينة التسوية لا تتبع فرع الموظف."})
+            if not can_access_branch(request.user, trip.employee.branch_id, trip.employee.company_id):
+                raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع الموظف.")
+
+        journal_entry = None
+        if actual_base > 0:
+            entry = JournalEntry.objects.create(
+                company=trip.employee.company,
+                branch=trip.employee.branch,
+                fiscal_year=fiscal_year,
+                entry_number=f"TRIPSET-{trip.pk}",
+                entry_date=settlement_date,
+                description=f"تسوية مصروفات مأمورية الموظف {trip.employee.full_name_ar}"[:500],
+                source_type=JournalEntry.Source.MANUAL,
+                created_by=request.user,
+            )
+            JournalLine.objects.create(
+                entry=entry, account=expense_account, debit=actual_base, credit=0,
+                description=f"مصروفات مأمورية {trip.destination}"[:300],
+                cost_center=trip.employee.cost_center,
+            )
+            advance_applied = min(actual_base, advance_base)
+            if advance_applied > 0:
+                JournalLine.objects.create(
+                    entry=entry, account=trip.advance_receivable_account,
+                    debit=0, credit=advance_applied,
+                    description=f"تسوية عهدة مأمورية {trip.destination}"[:300],
+                    cost_center=trip.employee.cost_center,
+                )
+            if extra_due > 0:
+                JournalLine.objects.create(
+                    entry=entry, account=payable_account, debit=0, credit=extra_due,
+                    description=f"مستحقات موظف عن مأمورية {trip.destination}"[:300],
+                    cost_center=trip.employee.cost_center,
+                )
+            try:
+                journal_entry = post_journal(entry.pk, actor=request.user)
+            except DjangoValidationError as exc:
+                raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else exc.messages) from exc
+
+        if refund_amount > 0 or extra_due > 0:
+            is_refund = refund_amount > 0
+            cash_amount = refund_amount if is_refund else extra_due
+            counter_account = trip.advance_receivable_account if is_refund else payable_account
+            cash_transaction = TreasuryTransaction(
+                company=trip.employee.company,
+                branch=trip.employee.branch,
+                fiscal_year=fiscal_year,
+                source_account=treasury_account,
+                counter_account=counter_account,
+                kind=TreasuryTransaction.Kind.RECEIPT if is_refund else TreasuryTransaction.Kind.PAYMENT,
+                status=TreasuryTransaction.Status.DRAFT,
+                document_number=f"TRIPSETCASH-{trip.pk}",
+                transaction_date=settlement_date,
+                amount=cash_amount,
+                description=(
+                    f"رد متبقي سلفة مأمورية {trip.employee.full_name_ar}"
+                    if is_refund else f"صرف مستحقات مأمورية {trip.employee.full_name_ar}"
+                )[:500],
+                reference=f"HR-TRIP-SET-{trip.pk}",
+                cash_flow_category=TreasuryTransaction.CashFlowCategory.OPERATING,
+                created_by=request.user,
+            )
+            try:
+                cash_transaction.full_clean()
+                cash_transaction.save()
+            except DjangoValidationError as exc:
+                raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else exc.messages) from exc
+            if not is_refund:
+                refresh_financial_approval(
+                    FinancialApprovalRequest.DocumentType.TREASURY_PAYMENT,
+                    cash_transaction, request.user,
+                )
+
         trip.actual_expenses = actual_expenses
         trip.settlement_date = settlement_date
         trip.settlement_note = str(request.data.get("settlement_note", "")).strip()
+        trip.settlement_expense_account = expense_account
+        trip.settlement_payable_account = payable_account
+        trip.settlement_journal_entry = journal_entry
+        trip.settlement_cash_transaction = cash_transaction
         trip.settled_by = request.user
         trip.status = EmployeeBusinessTrip.Status.SETTLED
         trip.save(update_fields=(
             "actual_expenses", "settlement_date", "settlement_note",
+            "settlement_expense_account", "settlement_payable_account",
+            "settlement_journal_entry", "settlement_cash_transaction",
             "settled_by", "status", "updated_at",
         ))
         return response.Response(self.get_serializer(trip).data)
+
+    @decorators.action(detail=True, methods=("post",), url_path="post-settlement-cash")
+    @transaction.atomic
+    def post_settlement_cash(self, request, pk=None):
+        trip = EmployeeBusinessTrip.objects.select_for_update(of=("self",)).select_related(
+            "employee", "employee__company", "employee__branch",
+            "settlement_cash_transaction",
+        ).get(pk=self.get_object().pk)
+        self.check_employee_write(trip.employee, admin_only=True)
+        if trip.status != EmployeeBusinessTrip.Status.SETTLED or not trip.settlement_cash_transaction_id:
+            raise ValidationError("لا يوجد سند نقدي مرتبط بتسوية هذه المأمورية.")
+        document = TreasuryTransaction.objects.select_for_update(of=("self",)).get(
+            pk=trip.settlement_cash_transaction_id,
+        )
+        if document.status == TreasuryTransaction.Status.POSTED:
+            raise ValidationError("تم ترحيل سند التسوية النقدي بالفعل.")
+        if document.status != TreasuryTransaction.Status.DRAFT:
+            raise ValidationError("سند التسوية النقدي ليس في حالة مسودة.")
+        try:
+            post_treasury_transaction(document.pk, request.user)
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else exc.messages) from exc
+        trip.refresh_from_db()
+        return response.Response(self.get_serializer(trip).data)
+
 
 
 class EmployeeLoanViewSet(EmployeeScopedViewSet):
