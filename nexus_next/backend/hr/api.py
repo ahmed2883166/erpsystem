@@ -917,6 +917,8 @@ class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
         settlement_date = parse_date(str(request.data.get("settlement_date", "")))
         if not settlement_date:
             raise ValidationError({"settlement_date": "تاريخ التسوية مطلوب بصيغة YYYY-MM-DD."})
+        if settlement_date < trip.end_date:
+            raise ValidationError({"settlement_date": "لا يمكن تسوية المأمورية قبل تاريخ انتهائها."})
         trip.actual_expenses = actual_expenses
         trip.settlement_date = settlement_date
         trip.settlement_note = str(request.data.get("settlement_note", "")).strip()
