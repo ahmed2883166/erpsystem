@@ -74,14 +74,14 @@ const navigation: { id: Section; label: string; icon: string; group: string }[] 
   { id: "inventory", label: "المخزون والمستودعات", icon: "inventory", group: "المخزون" },
   { id: "treasury", label: "الخزينة والبنوك", icon: "treasury", group: "المالية" },
   { id: "fixed-assets", label: "الأصول الثابتة", icon: "assets", group: "المالية" },
-  { id: "hr", label: "الموارد البشرية والمرتبات", icon: "customers", group: "الموارد البشرية" },
+  { id: "hr", label: "الموارد البشرية والمرتبات", icon: "hr", group: "الموارد البشرية" },
   { id: "reports", label: "التقارير المالية", icon: "reports", group: "التقارير" },
   { id: "tax", label: "الضرائب والإقرارات", icon: "tax", group: "التقارير" },
-  { id: "backup", label: "النسخ الاحتياطي", icon: "assets", group: "الإدارة" },
+  { id: "backup", label: "النسخ الاحتياطي", icon: "backup", group: "الإدارة" },
   { id: "setup", label: "إعدادات الشركة", icon: "settings", group: "الإدارة" },
   { id: "audit", label: "مركز مراقبة النظام", icon: "monitor", group: "الإدارة" },
   { id: "approvals", label: "الموافقات وحدود الخصم", icon: "approvals", group: "الإدارة" },
-  { id: "access", label: "المستخدمون والصلاحيات", icon: "customers", group: "الإدارة" },
+  { id: "access", label: "المستخدمون والصلاحيات", icon: "users", group: "الإدارة" },
   { id: "about", label: "حول البرنامج وحقوق الملكية", icon: "about", group: "الإدارة" },
 ];
 const modules = [
@@ -89,7 +89,7 @@ const modules = [
   { title: "المبيعات والعملاء", detail: "تسليم مخزني وفواتير وتحصيل وأرصدة", icon: "sales", tone: "violet", section: "sales-workflow" as Section },
   { title: "المشتريات والموردون", detail: "الموردون وأذون الاستلام وفواتير الموردين", icon: "purchases", tone: "cyan", section: "purchasing" as Section },
   { title: "المخزون والمستودعات", detail: "الأصناف والمجموعات ووحدات القياس والمخازن", icon: "inventory", tone: "amber", section: "inventory" as Section },
-  { title: "المرتبات والموارد البشرية", detail: "ملفات الموظفين والحضور ودورات المرتبات", icon: "customers", tone: "green", section: "hr" as Section },
+  { title: "المرتبات والموارد البشرية", detail: "ملفات الموظفين والحضور ودورات المرتبات", icon: "hr", tone: "green", section: "hr" as Section },
   { title: "الأصول الثابتة", detail: "تسجيل الأصول والإهلاك وربط القيود", icon: "assets", tone: "rose", section: "fixed-assets" as Section },
   { title: "الضرائب والإقرارات", detail: "تسوية ضريبة المدخلات والمخرجات وتجهيز الإقرار", icon: "tax", tone: "cyan", section: "tax" as Section },
 ];
