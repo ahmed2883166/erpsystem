@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from rest_framework.test import APIClient, APITestCase
 from django.db import connection
 from django.db.models import Sum
@@ -14,6 +15,7 @@ from audit.models import AuditEvent
 
 class FiscalYearJournalSafetyTests(APITestCase):
     def setUp(self):
+        cache.clear()
         self.currency = Currency.objects.create(code="EGP", name_ar="جنيه مصري")
         self.company = Company.objects.create(
             code="FY-JOURNAL", name_ar="اختبار قيود السنة", country="EG",
@@ -73,7 +75,7 @@ class FiscalYearJournalSafetyTests(APITestCase):
 
         page = self.client.get("/api/accounting/journal-entries/?company=%s&page_size=100" % self.company.pk)
         self.assertEqual(page.status_code, 200, page.data)
-        self.assertEqual(page.data["count"], 105)
+        self.assertNotIn("count", page.data)
         self.assertEqual(len(page.data["results"]), 100)
         self.assertIsNotNone(page.data["next"])
         self.assertIsNone(page.data["previous"])
@@ -97,6 +99,14 @@ class FiscalYearJournalSafetyTests(APITestCase):
         )
         self.assertEqual(tuple(index.include), ("status",))
 
+        cursor_index = next(
+            (item for item in JournalEntry._meta.indexes if item.name == "je_company_branch_cursor_idx"),
+            None,
+        )
+        self.assertIsNotNone(cursor_index, "Composite keyset index is missing.")
+        self.assertEqual(cursor_index.fields, ["company", "branch", "-entry_date", "-id"])
+        self.assertEqual(tuple(cursor_index.include), ("status",))
+
     def test_journal_list_and_summary_resolve_access_scopes_before_counting(self):
         JournalEntry.objects.bulk_create([
             JournalEntry(
@@ -112,12 +122,15 @@ class FiscalYearJournalSafetyTests(APITestCase):
                 "/api/accounting/journal-entries/?company=%s" % self.company.pk
             )
         self.assertEqual(page.status_code, 200, page.data)
-        count_sql = next(
-            query["sql"] for query in captured.captured_queries
-            if "COUNT(" in query["sql"].upper()
-            and "accounting_journalentry" in query["sql"]
+        self.assertNotIn("count", page.data)
+        self.assertFalse(
+            any(
+                "COUNT(" in query["sql"].upper()
+                and "accounting_journalentry" in query["sql"]
+                for query in captured.captured_queries
+            ),
+            "Keyset journal listing must not issue a total-row COUNT query.",
         )
-        self.assertNotIn("SELECT DISTINCT", count_sql.upper())
 
         with CaptureQueriesContext(connection) as captured:
             summary = self.client.get(

@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.core.mail import send_mail
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Count, Sum
@@ -31,14 +33,50 @@ class Command(BaseCommand):
         else:
             AccountPeriodBalanceBuildState.objects.update(is_complete=False, verified_at=None)
 
-        with transaction.atomic():
-            for locked_company_id in company_ids:
-                acquire_company_rollup_lock(locked_company_id, shared=False)
-            mismatch_count = self._verify_locked(company_id, options)
+        try:
+            with transaction.atomic():
+                for locked_company_id in company_ids:
+                    acquire_company_rollup_lock(locked_company_id, shared=False)
+                mismatch_count = self._verify_locked(company_id, options)
+        except Exception as exc:
+            self._send_failure_alert(company_id, error_type=type(exc).__name__)
+            raise
+
         # Commit the inactive state before reporting a mismatch; otherwise the
         # exception would roll back the safety flag and leave bad rollups active.
         if mismatch_count:
+            self._send_failure_alert(company_id, mismatch_count=mismatch_count)
             raise CommandError(f"Rollup verification failed: {mismatch_count} mismatched buckets.")
+
+    def _send_failure_alert(self, company_id, mismatch_count=None, error_type=None):
+        recipients = getattr(settings, "ROLLUP_ALERT_EMAILS", [])
+        if not recipients or not getattr(settings, "EMAIL_HOST", ""):
+            self.stderr.write(
+                "Rollup failure alert not sent: configure ROLLUP_ALERT_EMAILS and EMAIL_HOST."
+            )
+            return
+
+        subject = "[AdmRail ERP] Account period rollup verification failed"
+        details = [
+            "Daily account-period rollup verification did not complete successfully.",
+            f"Company ID: {company_id if company_id is not None else 'all companies'}",
+        ]
+        if mismatch_count is not None:
+            details.append(f"Mismatch count: {mismatch_count}")
+        if error_type:
+            details.append(f"Failure type: {error_type}")
+        details.append("Review the scheduled-task log and rebuild/reconcile the rollup before relying on it.")
+        try:
+            send_mail(
+                subject,
+                "\n".join(details),
+                settings.DEFAULT_FROM_EMAIL,
+                recipients,
+                fail_silently=False,
+            )
+            self.stdout.write("Rollup failure email alert sent.")
+        except Exception as exc:
+            self.stderr.write(f"Rollup failure email could not be sent ({type(exc).__name__}).")
 
     def _verify_locked(self, company_id, options):
         direct = JournalLine.objects.filter(
