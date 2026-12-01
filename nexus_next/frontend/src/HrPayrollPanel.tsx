@@ -7,7 +7,7 @@ import { formatMoney } from "./formatters";
 import CustomExcelExportButton from "./CustomExcelExportButton";
 import HrEmployeeProfilePanel from "./HrEmployeeProfilePanel";
 import HrRecruitmentPanel from "./HrRecruitmentPanel";
-import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory, type HrDisciplinaryAction, type HrLeaveBalance } from "./api";
+import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory, type HrDisciplinaryAction, type HrBusinessTrip, type HrLeaveBalance } from "./api";
 
 const statusLabels: Record<string, string> = {
   active: "نشط", leave: "إجازة", unpaid_leave: "إجازة بدون راتب",
@@ -24,7 +24,7 @@ const cycleLabels: Record<string, string> = {
 
 // الشاشة الجامعة للموارد البشرية والمرتبات وإدارة تبويبات الموظفين والحضور والدورات.
 export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: { companyId: number | null; baseCurrencyId?: number; country?: "EG" | "SA" }) {
-  const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "discipline" | "leaves" | "loans" | "rules" | "payroll">("employees");
+  const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "discipline" | "businessTrips" | "leaves" | "loans" | "rules" | "payroll">("employees");
   const [employees, setEmployees] = useState<HrEmployee[]>([]);
   const [cycles, setCycles] = useState<HrPayrollCycle[]>([]);
   const [ruleSets, setRuleSets] = useState<HrPayrollRuleSet[]>([]);
@@ -34,6 +34,7 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [leaveRequests, setLeaveRequests] = useState<HrLeaveRequest[]>([]);
   const [leaveBalances, setLeaveBalances] = useState<HrLeaveBalance[]>([]);
   const [disciplinaryActions, setDisciplinaryActions] = useState<HrDisciplinaryAction[]>([]);
+  const [businessTrips, setBusinessTrips] = useState<HrBusinessTrip[]>([]);
   const [loans, setLoans] = useState<HrEmployeeLoan[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
@@ -70,6 +71,8 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   }, [attendanceMonth]);
   const [assignmentDraft, setAssignmentDraft] = useState({employee:"",component:"",value:"",effective_from:new Date().toISOString().slice(0,10),effective_to:""});
   const [leaveDraft, setLeaveDraft] = useState({employee:"",kind:"annual" as HrLeaveRequest["kind"],start_date:new Date().toISOString().slice(0,10),end_date:new Date().toISOString().slice(0,10),days:"1",reason:""});
+  const [businessTripDraft, setBusinessTripDraft] = useState({employee:"",destination:"",purpose:"",start_date:new Date().toISOString().slice(0,10),end_date:new Date().toISOString().slice(0,10),currency:String(baseCurrencyId||""),exchange_rate:"1",per_diem_rate:"0",per_diem_days:"0",expected_expenses:"0",advance_amount:"0"});
+
   const [leaveBalanceDraft, setLeaveBalanceDraft] = useState({employee:"",kind:"annual" as HrLeaveBalance["kind"],year:String(new Date().getFullYear()),opening_days:"0",accrued_days:"0",carryover_days:"0",adjustment_days:"0",notes:""});
   const [disciplineDraft, setDisciplineDraft] = useState({employee:"",kind:"written_warning" as HrDisciplinaryAction["kind"],incident_date:new Date().toISOString().slice(0,10),effective_from:"",effective_to:"",deduction_amount:"0",reason:"",employee_response:"",reference:""});
   const [loanDraft, setLoanDraft] = useState({employee:"",reference:"",issue_date:new Date().toISOString().slice(0,10),first_due_date:new Date().toISOString().slice(0,10),receivable_account:"",principal:"0",installment_count:"1",installment_amount:"0",notes:""});
@@ -102,11 +105,11 @@ const load = async () => {
     if (!companyId) return;
     setBusy(true); setError("");
     try {
-      const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, leaveBalanceRows, loanRows, ruleRows, accountRows, treasuryRows, disciplineRows] = await Promise.all([
-        hrApi.employees(companyId), hrApi.payrollCycles(companyId), api.branches(companyId), api.currencies(), hrApi.payrollComponents(companyId), hrApi.attendance(companyId), hrApi.employeeComponents(companyId), hrApi.leaveRequests(companyId), hrApi.leaveBalances(companyId), hrApi.employeeLoans(companyId), hrApi.payrollRuleSets(companyId), api.accounts(companyId), treasuryApi.accounts(companyId), hrApi.disciplinaryActions(companyId),
+      const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, leaveBalanceRows, loanRows, ruleRows, accountRows, treasuryRows, disciplineRows, businessTripRows] = await Promise.all([
+        hrApi.employees(companyId), hrApi.payrollCycles(companyId), api.branches(companyId), api.currencies(), hrApi.payrollComponents(companyId), hrApi.attendance(companyId), hrApi.employeeComponents(companyId), hrApi.leaveRequests(companyId), hrApi.leaveBalances(companyId), hrApi.employeeLoans(companyId), hrApi.payrollRuleSets(companyId), api.accounts(companyId), treasuryApi.accounts(companyId), hrApi.disciplinaryActions(companyId), hrApi.businessTrips(companyId),
       ]);
       setEmployees(employeeRows); setCycles(cycleRows); setComponents(componentRows); setAttendance(attendanceRows); setRuleSets(ruleRows);
-      setEmployeeComponents(assignmentRows); setLeaveRequests(leaveRows); setLeaveBalances(leaveBalanceRows); setLoans(loanRows); setDisciplinaryActions(disciplineRows); setAccounts(accountRows); setTreasuryAccounts(treasuryRows.filter(x=>x.is_active));
+      setEmployeeComponents(assignmentRows); setLeaveRequests(leaveRows); setLeaveBalances(leaveBalanceRows); setLoans(loanRows); setDisciplinaryActions(disciplineRows); setBusinessTrips(businessTripRows); setAccounts(accountRows); setTreasuryAccounts(treasuryRows.filter(x=>x.is_active));
       setLoanDisbursementAccount(String(treasuryRows.find(x=>x.is_active)?.id || ""));
       setBranches(branchRows.filter(x=>x.is_active && x.company===companyId));
       setCurrencies(currencyRows.filter(x=>x.is_active));
@@ -384,6 +387,7 @@ const exportEmployeePayReport = () => {
       <button type="button" className={tab==="assignments"?"primary-button":"subtle-button"} onClick={()=>setTab("assignments")}>عناصر الموظفين</button>
       <button type="button" className={tab==="leaves"?"primary-button":"subtle-button"} onClick={()=>setTab("leaves")}>الإجازات</button>
       <button type="button" className={tab==="discipline"?"primary-button":"subtle-button"} onClick={()=>setTab("discipline")}>الجزاءات والتحقيقات</button>
+      <button type="button" className={tab==="businessTrips"?"primary-button":"subtle-button"} onClick={()=>setTab("businessTrips")}>مأموريات العمل</button>
       <button type="button" className={tab==="loans"?"primary-button":"subtle-button"} onClick={()=>setTab("loans")}>السلف</button>
       <button type="button" className={tab==="rules"?"primary-button":"subtle-button"} onClick={()=>setTab("rules")}>القواعد القانونية</button>
       <button type="button" className={tab==="payroll"?"primary-button":"subtle-button"} onClick={()=>setTab("payroll")}>دورات المرتبات</button>
@@ -497,6 +501,26 @@ const exportEmployeePayReport = () => {
       <div className="data-table-wrap"><table><thead><tr><th>تاريخ السريان</th><th>الراتب السابق</th><th>الراتب الجديد</th><th>الفرق</th><th>نوع التغيير</th><th>السبب</th></tr></thead><tbody>
         {salaryHistoryRows.map(row=><tr key={row.id}><td>{row.effective_date}</td><td>{money(row.previous_salary)}</td><td>{money(row.new_salary)}</td><td>{money(Number(row.new_salary)-Number(row.previous_salary))}</td><td>{row.change_type==="annual_raise"?"زيادة سنوية":row.change_type==="promotion"?"ترقية":"تعديل"}</td><td>{row.reason||"—"}</td></tr>)}
       </tbody></table>{!salaryHistoryRows.length&&<div className="table-empty">{salaryDraft.employee?"لا يوجد سجل تغييرات لهذا الموظف.":"اختر موظفًا لعرض سجل الراتب."}</div>}</div>
+    </>}
+    {tab==="businessTrips"&&<>
+      <div className="asset-report-note">تُسجل المأمورية بالعملة المحددة، مع سعر الصرف والبدل اليومي والمصروفات المتوقعة والسلفة. الاعتماد منفصل عن التسوية. هذه الشاشة تحفظ بيانات المأمورية والتسوية فقط؛ ولا تصرف السلفة أو تنشئ قيدًا محاسبيًا تلقائيًا قبل ربطها بدورة الخزينة والاعتمادات المالية.</div>
+      <form className="journal-form" onSubmit={async event=>{event.preventDefault();if(!businessTripDraft.employee||!businessTripDraft.currency)return;setBusy(true);setError("");setNotice("");try{await hrApi.createBusinessTrip({...businessTripDraft,employee:Number(businessTripDraft.employee),currency:Number(businessTripDraft.currency)});setNotice("تم تسجيل المأمورية وإرسالها للاعتماد.");setBusinessTripDraft(old=>({...old,destination:"",purpose:"",per_diem_rate:"0",per_diem_days:"0",expected_expenses:"0",advance_amount:"0"}));await load();}catch(reason){setError(reason instanceof Error?reason.message:"تعذر تسجيل المأمورية.");}finally{setBusy(false);}}}>
+        <label>الموظف<select required value={businessTripDraft.employee} onChange={e=>setBusinessTripDraft({...businessTripDraft,employee:e.target.value})}><option value="">اختر الموظف</option>{employees.map(x=><option key={x.id} value={x.id}>{x.code} — {x.full_name_ar}</option>)}</select></label>
+        <label>جهة المأمورية / الوجهة<input required maxLength={180} value={businessTripDraft.destination} onChange={e=>setBusinessTripDraft({...businessTripDraft,destination:e.target.value})}/></label>
+        <label>تاريخ البداية<input required type="date" value={businessTripDraft.start_date} onChange={e=>setBusinessTripDraft({...businessTripDraft,start_date:e.target.value})}/></label>
+        <label>تاريخ النهاية<input required type="date" min={businessTripDraft.start_date} value={businessTripDraft.end_date} onChange={e=>setBusinessTripDraft({...businessTripDraft,end_date:e.target.value})}/></label>
+        <label>العملة<select required value={businessTripDraft.currency} onChange={e=>setBusinessTripDraft({...businessTripDraft,currency:e.target.value})}><option value="">اختر العملة</option>{currencies.map(x=><option key={x.id} value={x.id}>{x.code} — {x.name_ar}</option>)}</select></label>
+        <label>سعر الصرف إلى العملة الأساسية<input required type="number" min="0.00000001" step="0.00000001" value={businessTripDraft.exchange_rate} onChange={e=>setBusinessTripDraft({...businessTripDraft,exchange_rate:e.target.value})}/></label>
+        <label>بدل اليوم<input required type="number" min="0" step="0.01" value={businessTripDraft.per_diem_rate} onChange={e=>setBusinessTripDraft({...businessTripDraft,per_diem_rate:e.target.value})}/></label>
+        <label>عدد أيام البدل<input required type="number" min="0" step="0.5" value={businessTripDraft.per_diem_days} onChange={e=>setBusinessTripDraft({...businessTripDraft,per_diem_days:e.target.value})}/></label>
+        <label>مصروفات متوقعة<input required type="number" min="0" step="0.01" value={businessTripDraft.expected_expenses} onChange={e=>setBusinessTripDraft({...businessTripDraft,expected_expenses:e.target.value})}/></label>
+        <label>سلفة مطلوبة<input required type="number" min="0" step="0.01" value={businessTripDraft.advance_amount} onChange={e=>setBusinessTripDraft({...businessTripDraft,advance_amount:e.target.value})}/></label>
+        <label className="form-wide">الغرض من المأمورية<textarea required value={businessTripDraft.purpose} onChange={e=>setBusinessTripDraft({...businessTripDraft,purpose:e.target.value})}/></label>
+        <div className="form-actions form-wide"><button className="primary-button" disabled={busy||!employees.length}>تسجيل وإرسال للاعتماد</button></div>
+      </form>
+      <div className="data-table-wrap"><table><thead><tr><th>الموظف</th><th>الوجهة</th><th>الفترة</th><th>العملة</th><th>البدل اليومي</th><th>المتوقع</th><th>السلفة</th><th>المصروف الفعلي</th><th>الفرق</th><th>الحالة والإجراء</th></tr></thead><tbody>
+        {businessTrips.map(x=><tr key={x.id}><td>{x.employee_name}</td><td>{x.destination}</td><td>{x.start_date} — {x.end_date}</td><td>{x.currency_code}</td><td>{money(x.per_diem_total)}</td><td>{money(x.expected_total)}</td><td>{money(x.advance_amount)}</td><td>{x.actual_expenses===null?"—":money(x.actual_expenses)}</td><td>{x.settlement_difference===null?"—":money(x.settlement_difference)}</td><td>{x.status==="pending"?"بانتظار الاعتماد":x.status==="approved"?"معتمدة":x.status==="rejected"?"مرفوضة":"تمت التسوية"}{x.status==="pending"&&<div className="form-actions"><button type="button" className="subtle-button" disabled={busy} onClick={()=>void action(()=>hrApi.approveBusinessTrip(x.id),"تم اعتماد المأمورية.")}>اعتماد</button><button type="button" className="subtle-button" disabled={busy} onClick={()=>{if(window.confirm("هل تريد رفض المأمورية؟"))void action(()=>hrApi.rejectBusinessTrip(x.id),"تم رفض المأمورية.");}}>رفض</button></div>}{x.status==="approved"&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>{const amount=window.prompt("أدخل إجمالي المصروفات الفعلية بنفس عملة المأمورية:");if(amount===null)return;const settlementDate=window.prompt("تاريخ التسوية YYYY-MM-DD:",new Date().toISOString().slice(0,10));if(!settlementDate)return;const note=window.prompt("ملاحظات أو مرجع الإيصالات:","")??"";void action(()=>hrApi.settleBusinessTrip(x.id,{actual_expenses:amount,settlement_date:settlementDate,settlement_note:note}),"تمت تسوية المأمورية.");}}>تسوية المصروفات</button>}</td></tr>)}
+      </tbody></table>{!businessTrips.length&&<div className="table-empty">لا توجد مأموريات عمل مسجلة.</div>}</div>
     </>}
     {tab==="discipline"&&<>
       <div className="asset-report-note">سجل موثق للتنبيهات والإنذارات والتحقيقات والخصومات والإيقاف. كل إجراء جديد ينتظر اعتماد مدير آخر، ولا يستطيع منشئه اعتماد الإجراء بنفسه. الخصم المالي المعتمد يُدرج مرة واحدة في دورة المرتبات التي تشمل تاريخ السريان؛ وإذا لم تحدد تاريخ السريان يُستخدم تاريخ الواقعة. الإجراءات المعلقة أو المرفوضة لا تؤثر على المرتب.</div>
