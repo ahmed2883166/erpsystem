@@ -4,6 +4,7 @@
  */
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import LoginPanel from "./LoginPanel";
+import AdmIcon, { type AdmIconName } from "./AdmIcon";
 import OwnerPortalPanel from "./OwnerPortalPanel";
 import AboutPanel from "./AboutPanel";
 import { formatMoney, sumDecimalToFixed } from "./formatters";
@@ -60,37 +61,37 @@ function downloadCsv(filename: string, headers: string[], rows: (string | number
 }
 
 const navigation: { id: Section; label: string; icon: string; group: string }[] = [
-  { id: "overview", label: "نظرة عامة", icon: "◫", group: "الرئيسية" },
-  { id: "journals", label: "قيود اليومية", icon: "⇄", group: "المحاسبة" },
-  { id: "accounts", label: "دليل الحسابات", icon: "☷", group: "المحاسبة" },
-  { id: "cost-centers", label: "مراكز التكلفة", icon: "◎", group: "المحاسبة" },
-  { id: "fiscal-years", label: "السنوات المالية والإقفال", icon: "◷", group: "المحاسبة" },
-  { id: "accruals", label: "التسويات الدورية والاستحقاقات", icon: "↻", group: "المحاسبة" },
-  { id: "customers", label: "العملاء", icon: "♙", group: "المبيعات" },
-  { id: "sales-workflow", label: "دورة المبيعات", icon: "↗", group: "المبيعات" },
-  { id: "suppliers", label: "الموردون", icon: "♧", group: "المشتريات" },
-  { id: "purchasing", label: "دورة المشتريات", icon: "↙", group: "المشتريات" },
-  { id: "inventory", label: "المخزون والمستودعات", icon: "▦", group: "المخزون" },
-  { id: "treasury", label: "الخزينة والبنوك", icon: "¤", group: "المالية" },
-  { id: "fixed-assets", label: "الأصول الثابتة", icon: "▣", group: "المالية" },
-  { id: "hr", label: "الموارد البشرية والمرتبات", icon: "♙", group: "الموارد البشرية" },
-  { id: "reports", label: "التقارير المالية", icon: "▤", group: "التقارير" },
-  { id: "tax", label: "الضرائب والإقرارات", icon: "%", group: "التقارير" },
-  { id: "backup", label: "النسخ الاحتياطي", icon: "▣", group: "الإدارة" },
-  { id: "setup", label: "إعدادات الشركة", icon: "⚙", group: "الإدارة" },
-  { id: "audit", label: "مركز مراقبة النظام", icon: "⌕", group: "الإدارة" },
-  { id: "approvals", label: "الموافقات وحدود الخصم", icon: "✓", group: "الإدارة" },
-  { id: "access", label: "المستخدمون والصلاحيات", icon: "♙", group: "الإدارة" },
-  { id: "about", label: "حول البرنامج وحقوق الملكية", icon: "ⓘ", group: "الإدارة" },
+  { id: "overview", label: "نظرة عامة", icon: "dashboard", group: "الرئيسية" },
+  { id: "journals", label: "قيود اليومية", icon: "journal", group: "المحاسبة" },
+  { id: "accounts", label: "دليل الحسابات", icon: "accounts", group: "المحاسبة" },
+  { id: "cost-centers", label: "مراكز التكلفة", icon: "cost-centers", group: "المحاسبة" },
+  { id: "fiscal-years", label: "السنوات المالية والإقفال", icon: "calendar", group: "المحاسبة" },
+  { id: "accruals", label: "التسويات الدورية والاستحقاقات", icon: "refresh", group: "المحاسبة" },
+  { id: "customers", label: "العملاء", icon: "customers", group: "المبيعات" },
+  { id: "sales-workflow", label: "دورة المبيعات", icon: "sales", group: "المبيعات" },
+  { id: "suppliers", label: "الموردون", icon: "suppliers", group: "المشتريات" },
+  { id: "purchasing", label: "دورة المشتريات", icon: "purchases", group: "المشتريات" },
+  { id: "inventory", label: "المخزون والمستودعات", icon: "inventory", group: "المخزون" },
+  { id: "treasury", label: "الخزينة والبنوك", icon: "treasury", group: "المالية" },
+  { id: "fixed-assets", label: "الأصول الثابتة", icon: "assets", group: "المالية" },
+  { id: "hr", label: "الموارد البشرية والمرتبات", icon: "customers", group: "الموارد البشرية" },
+  { id: "reports", label: "التقارير المالية", icon: "reports", group: "التقارير" },
+  { id: "tax", label: "الضرائب والإقرارات", icon: "tax", group: "التقارير" },
+  { id: "backup", label: "النسخ الاحتياطي", icon: "assets", group: "الإدارة" },
+  { id: "setup", label: "إعدادات الشركة", icon: "settings", group: "الإدارة" },
+  { id: "audit", label: "مركز مراقبة النظام", icon: "monitor", group: "الإدارة" },
+  { id: "approvals", label: "الموافقات وحدود الخصم", icon: "approvals", group: "الإدارة" },
+  { id: "access", label: "المستخدمون والصلاحيات", icon: "customers", group: "الإدارة" },
+  { id: "about", label: "حول البرنامج وحقوق الملكية", icon: "about", group: "الإدارة" },
 ];
 const modules = [
-  { title: "المحاسبة العامة", detail: "القيود، دليل الحسابات، مراكز التكلفة", icon: "◈", tone: "blue", section: "accounts" as Section },
-  { title: "المبيعات والعملاء", detail: "تسليم مخزني وفواتير وتحصيل وأرصدة", icon: "↗", tone: "violet", section: "sales-workflow" as Section },
-  { title: "المشتريات والموردون", detail: "الموردون وأذون الاستلام وفواتير الموردين", icon: "↙", tone: "cyan", section: "purchasing" as Section },
-  { title: "المخزون والمستودعات", detail: "الأصناف والمجموعات ووحدات القياس والمخازن", icon: "▦", tone: "amber", section: "inventory" as Section },
-  { title: "المرتبات والموارد البشرية", detail: "ملفات الموظفين والحضور ودورات المرتبات", icon: "♙", tone: "green", section: "hr" as Section },
-  { title: "الأصول الثابتة", detail: "تسجيل الأصول والإهلاك وربط القيود", icon: "▣", tone: "rose", section: "fixed-assets" as Section },
-  { title: "الضرائب والإقرارات", detail: "تسوية ضريبة المدخلات والمخرجات وتجهيز الإقرار", icon: "%", tone: "cyan", section: "tax" as Section },
+  { title: "المحاسبة العامة", detail: "القيود، دليل الحسابات، مراكز التكلفة", icon: "accounts", tone: "blue", section: "accounts" as Section },
+  { title: "المبيعات والعملاء", detail: "تسليم مخزني وفواتير وتحصيل وأرصدة", icon: "sales", tone: "violet", section: "sales-workflow" as Section },
+  { title: "المشتريات والموردون", detail: "الموردون وأذون الاستلام وفواتير الموردين", icon: "purchases", tone: "cyan", section: "purchasing" as Section },
+  { title: "المخزون والمستودعات", detail: "الأصناف والمجموعات ووحدات القياس والمخازن", icon: "inventory", tone: "amber", section: "inventory" as Section },
+  { title: "المرتبات والموارد البشرية", detail: "ملفات الموظفين والحضور ودورات المرتبات", icon: "customers", tone: "green", section: "hr" as Section },
+  { title: "الأصول الثابتة", detail: "تسجيل الأصول والإهلاك وربط القيود", icon: "assets", tone: "rose", section: "fixed-assets" as Section },
+  { title: "الضرائب والإقرارات", detail: "تسوية ضريبة المدخلات والمخرجات وتجهيز الإقرار", icon: "tax", tone: "cyan", section: "tax" as Section },
 ];
 const statusNames: Record<string, string> = { draft: "مسودة", posted: "مرحّل", reversed: "معكوس" };
 const sourceNames: Record<string, string> = { manual: "يدوي", sales: "مبيعات", purchases: "مشتريات", payroll: "مرتبات", inventory: "مخزون", assets: "أصول", fx_revaluation: "إعادة تقييم عملة", opening: "افتتاحي", closing: "إقفال" };
@@ -918,7 +919,7 @@ const postDraft = async (entry: Journal) => {
         <nav className="navigation">
           {["الرئيسية", "المحاسبة", "المبيعات", "المشتريات", "المخزون", "المالية", "الموارد البشرية", "التقارير", "الإدارة"].map((group) => <div className="nav-group" key={group}><p>{group}</p>
             {navigation.filter((item) => item.group === group).map((item) => <button key={item.id} className={`nav-item ${active === item.id ? "nav-active" : ""}`} title={item.label} aria-label={item.label}
-              onClick={() => { setActive(item.id); setSearch(""); setSidebarOpen(false); }}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>{active === item.id && <i />}</button>)}
+              onClick={() => { setActive(item.id); setSearch(""); setSidebarOpen(false); }}><span className="nav-icon"><AdmIcon name={item.icon as AdmIconName} size={18} /></span><span>{item.label}</span>{active === item.id && <i />}</button>)}
           </div>)}
         </nav>
         <div className="sidebar-bottom"><a className="admin-link" href="/admin/" target="_blank" rel="noreferrer">فتح لوحة إدارة النظام ↗</a>
@@ -943,10 +944,10 @@ const postDraft = async (entry: Journal) => {
             <div className="section-heading"><div><h2>ملخص البيانات</h2><p>الأرقام التالية مبنية على السجلات المحملة من قاعدة البيانات</p></div><span className="module-count">{loading ? "جارٍ التحديث…" : "تحديث مباشر"}</span></div>
             <div className="metrics-grid">
               {[
-                { label: "عدد الحسابات", value: accounts.length.toLocaleString("ar-EG"), note: "دليل الحسابات للشركة", icon: "☷", tone: "blue" },
-                { label: "إجمالي قيود اليومية", value: journalSummary.total.toLocaleString("ar-EG"), note: "إجمالي سجلات الشركة", icon: "⇄", tone: "orange" },
-                { label: "القيود المرحلة", value: journalSummary.posted.toLocaleString("ar-EG"), note: "قيود معتمدة محاسبياً", icon: "✓", tone: "green" },
-                { label: "القيود المسودة", value: journalSummary.drafts.toLocaleString("ar-EG"), note: "تحتاج إلى مراجعة وترحيل", icon: "◷", tone: "purple" },
+                { label: "عدد الحسابات", value: accounts.length.toLocaleString("ar-EG"), note: "دليل الحسابات للشركة", icon: "accounts", tone: "blue" },
+                { label: "إجمالي قيود اليومية", value: journalSummary.total.toLocaleString("ar-EG"), note: "إجمالي سجلات الشركة", icon: "journal", tone: "orange" },
+                { label: "القيود المرحلة", value: journalSummary.posted.toLocaleString("ar-EG"), note: "قيود معتمدة محاسبياً", icon: "approvals", tone: "green" },
+                { label: "القيود المسودة", value: journalSummary.drafts.toLocaleString("ar-EG"), note: "تحتاج إلى مراجعة وترحيل", icon: "calendar", tone: "purple" },
               ].map((metric) => <article className="metric-card" key={metric.label}><div className="metric-top"><span>{metric.label}</span><i className={`metric-icon ${metric.tone}`}>{metric.icon}</i></div>
                 <strong className="metric-value">{loading ? "…" : metric.value}</strong><small>{metric.note}</small></article>)}
             </div>
@@ -968,7 +969,7 @@ const postDraft = async (entry: Journal) => {
             </div>
             <div className="section-heading module-heading"><div><h2>وحدات النظام</h2><p>البنية الأساسية للوحدات الرئيسية</p></div><span className="module-count">7 وحدات أساسية</span></div>
             <div className="modules-grid">{modules.map((module) => <button className="module-card" key={module.title} onClick={() => setActive(module.section)}>
-              <i className={`module-icon ${module.tone}`}>{module.icon}</i><div><strong>{module.title}</strong><small>{module.detail}</small></div><span className="module-arrow">←</span></button>)}</div>
+              <i className={`module-icon ${module.tone}`}><AdmIcon name={module.icon as AdmIconName} size={20} /></i><div><strong>{module.title}</strong><small>{module.detail}</small></div><span className="module-arrow">←</span></button>)}</div>
             <section className="activity-panel"><div className="activity-title"><div><h2>أحدث قيود اليومية</h2><p>آخر خمس حركات مسجلة</p></div><button className="subtle-button" onClick={() => setActive("journals")}>عرض الكل ←</button></div>
               {journals.slice(0, 5).length ? <div className="data-table-wrap"><table><thead><tr><th>رقم القيد</th><th>التاريخ</th><th>البيان</th><th>الحالة</th></tr></thead><tbody>{journals.slice(0, 5).map((entry) => <tr key={entry.id}><td>{entry.entry_number}</td><td>{entry.entry_date}</td><td>{entry.description}</td><td><span className={`status-pill ${entry.status}`}>{statusNames[entry.status] || entry.status}</span></td></tr>)}</tbody></table></div>
                 : <div className="empty-state"><div className="empty-graphic">◷</div><strong>{loading ? "جارٍ تحميل القيود" : "لا توجد قيود حتى الآن"}</strong><p>ستظهر القيود هنا بمجرد تسجيلها في الشركة المختارة.</p></div>}</section>
