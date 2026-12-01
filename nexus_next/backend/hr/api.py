@@ -647,7 +647,7 @@ class EmployeeSensitiveSearchFilter(SearchFilter):
 
 
 class EmployeeViewSet(CompanyScopedViewSet):
-    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "payroll_officer", "attendance_officer", "hr_auditor")
+    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "payroll_officer", "attendance_officer", "hr_auditor", "viewer", "employee")
     write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
     admin_roles = ("admin", "hr_manager")
     queryset = Employee.objects.select_related("company", "branch", "department", "position", "currency", "manager__user").all()
