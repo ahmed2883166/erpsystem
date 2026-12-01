@@ -1210,14 +1210,31 @@ class EndOfServiceSettlement(models.Model):
     def save(self, *args, **kwargs):
         if self.pk:
             old = type(self).objects.filter(pk=self.pk).first()
-            if old and old.status in (self.Status.APPROVED, self.Status.PAID):
-                protected = (
-                    "employee_id", "rule_set_id", "service_start_date", "service_end_date",
-                    "service_months", "eligible_months", "basic_salary_snapshot",
-                    "monthly_multiplier_snapshot", "max_service_months_snapshot",
-                    "base_entitlement", "additional_entitlements", "deductions",
-                    "net_amount", "currency_id",
-                )
-                if any(getattr(old, field) != getattr(self, field) for field in protected):
-                    raise ValidationError("التسوية المعتمدة أو المصروفة غير قابلة للتعديل؛ استخدم إجراء تصحيح موثق.")
+            if old:
+                allowed_transitions = {
+                    self.Status.DRAFT: {self.Status.DRAFT, self.Status.PENDING},
+                    self.Status.PENDING: {self.Status.PENDING, self.Status.APPROVED, self.Status.REJECTED},
+                    self.Status.APPROVED: {self.Status.APPROVED, self.Status.PAID},
+                    self.Status.REJECTED: {self.Status.REJECTED},
+                    self.Status.PAID: {self.Status.PAID},
+                }
+                if self.status not in allowed_transitions.get(old.status, {old.status}):
+                    raise ValidationError("انتقال حالة التسوية غير مسموح؛ اتبع دورة الاعتماد والصرف المعتمدة.")
+                if old.status in (self.Status.APPROVED, self.Status.PAID):
+                    protected = (
+                        "employee_id", "rule_set_id", "service_start_date", "service_end_date",
+                        "service_months", "eligible_months", "basic_salary_snapshot",
+                        "monthly_multiplier_snapshot", "max_service_months_snapshot",
+                        "base_entitlement", "additional_entitlements", "deductions",
+                        "net_amount", "currency_id",
+                    )
+                    if any(getattr(old, field) != getattr(self, field) for field in protected):
+                        raise ValidationError("التسوية المعتمدة أو المصروفة غير قابلة للتعديل؛ استخدم إجراء تصحيح موثق.")
+                if self.status == self.Status.APPROVED and (not self.approved_by_id or not self.approved_at):
+                    raise ValidationError("اعتماد التسوية يتطلب تسجيل المعتمد وتاريخ الاعتماد.")
+                if self.status == self.Status.PAID and (
+                    not self.paid_by_id or not self.paid_at or not self.treasury_transaction_id
+                    or self.treasury_transaction.status != "posted"
+                ):
+                    raise ValidationError("إتمام الصرف يتطلب سند خزينة مرحّلًا وبيانات منفذ الصرف وتاريخه.")
         return super().save(*args, **kwargs)
