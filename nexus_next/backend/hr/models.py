@@ -256,6 +256,7 @@ class Employee(CompanyScopedModel):
     code = models.CharField(max_length=30)
     full_name_ar = models.CharField(max_length=180)
     full_name_en = models.CharField(max_length=180, blank=True)
+    birth_date = models.DateField(null=True, blank=True, verbose_name="تاريخ الميلاد")
     national_id = EncryptedCharField(max_length=512, blank=True)
     national_id_hash = models.CharField(max_length=64, blank=True, default="", editable=False, db_index=True)
     insurance_number = EncryptedCharField(max_length=512, blank=True)
