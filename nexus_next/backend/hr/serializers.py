@@ -9,7 +9,7 @@ from companies.models import CompanyMembership
 from .security import sensitive_value_hash
 
 from .models import (
-    AttendanceRecord, Department, Employee, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
+    AttendanceRecord, Department, Employee, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobGrade, JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
 )
@@ -751,6 +751,29 @@ class EmployeeFamilyMemberSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"national_id": "رقم الهوية مسجل بالفعل ضمن ملفات الأسرة في الشركة."})
             if Employee.objects.filter(company_id=employee.company_id, national_id_hash=sensitive_value_hash(national_id)).exists():
                 raise serializers.ValidationError({"national_id": "رقم الهوية مسجل بالفعل كرقم قومي لأحد موظفي الشركة."})
+        return attrs
+
+
+class EmployeeDisciplinaryActionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EmployeeDisciplinaryAction
+        fields = "__all__"
+        read_only_fields = ("status", "created_by", "decided_by", "decided_at", "created_at")
+
+    def validate(self, attrs):
+        employee = attrs.get("employee", getattr(self.instance, "employee", None))
+        kind = attrs.get("kind", getattr(self.instance, "kind", None))
+        amount = attrs.get("deduction_amount", getattr(self.instance, "deduction_amount", 0))
+        start = attrs.get("effective_from", getattr(self.instance, "effective_from", None))
+        end = attrs.get("effective_to", getattr(self.instance, "effective_to", None))
+        if start and end and end < start:
+            raise serializers.ValidationError({"effective_to": "تاريخ نهاية الجزاء يسبق تاريخ بدايته."})
+        if kind == EmployeeDisciplinaryAction.Kind.DEDUCTION and amount <= 0:
+            raise serializers.ValidationError({"deduction_amount": "أدخل قيمة الخصم المعتمدة."})
+        if kind != EmployeeDisciplinaryAction.Kind.DEDUCTION and amount:
+            raise serializers.ValidationError({"deduction_amount": "قيمة الخصم تستخدم مع نوع الجزاء خصم فقط."})
+        if employee and self.instance and employee.company_id != self.instance.employee.company_id:
+            raise serializers.ValidationError({"employee": "لا يمكن نقل الجزاء إلى شركة أخرى."})
         return attrs
 
 
