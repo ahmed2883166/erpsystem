@@ -627,7 +627,7 @@ class PurchasingRequisitionToSettlementE2ETests(APITestCase):
         self.assertEqual(Decimal(integrated_rows["customers"]["difference"]), Decimal("0"))
         supplier_party = next(
             item for item in integrated_rows["suppliers"]["party_balances"]
-            if item["party_id"] == self.supplier.pk
+            if item["party_id"] == self.supplier_a.pk
         )
         customer_party = next(
             item for item in integrated_rows["customers"]["party_balances"]
