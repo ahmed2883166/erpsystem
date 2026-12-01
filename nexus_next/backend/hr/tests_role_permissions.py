@@ -5,7 +5,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from companies.models import Branch, Company, CompanyMembership, Currency
-from hr.models import Employee
+from hr.models import Employee, PayrollCycle
 
 
 class HRRoleAPIPermissionTests(TestCase):
@@ -102,6 +102,31 @@ class HRRoleAPIPermissionTests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 403)
+
+    def test_payroll_officer_cannot_post_accounting_payroll_entry(self):
+        cycle = PayrollCycle.objects.create(
+            company=self.company,
+            period_start=date(2026, 12, 1),
+            period_end=date(2026, 12, 31),
+            payment_date=date(2026, 12, 31),
+        )
+        client = self.client_for(CompanyMembership.Role.PAYROLL_OFFICER)
+        response = client.post(f"/api/hr/payroll-cycles/{cycle.pk}/post/", {}, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    def test_hr_manager_can_approve_payroll_but_cannot_post_it(self):
+        cycle = PayrollCycle.objects.create(
+            company=self.company,
+            period_start=date(2026, 11, 1),
+            period_end=date(2026, 11, 30),
+            payment_date=date(2026, 11, 30),
+            status=PayrollCycle.Status.REVIEW,
+        )
+        client = self.client_for(CompanyMembership.Role.HR_MANAGER)
+        approval = client.post(f"/api/hr/payroll-cycles/{cycle.pk}/approve/", {}, format="json")
+        self.assertEqual(approval.status_code, 200, approval.data)
+        posting = client.post(f"/api/hr/payroll-cycles/{cycle.pk}/post/", {}, format="json")
+        self.assertEqual(posting.status_code, 403)
 
     def test_hr_auditor_is_read_only(self):
         client = self.client_for(CompanyMembership.Role.HR_AUDITOR)
