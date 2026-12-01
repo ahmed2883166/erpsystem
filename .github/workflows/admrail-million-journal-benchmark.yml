@@ -16,7 +16,7 @@ on:
 jobs:
   million-journal-benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     services:
       postgres:
         image: postgres:16
@@ -27,7 +27,17 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --shm-size=4gb
           --health-cmd "pg_isready -U admrail_benchmark -d admrail_benchmark"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
@@ -37,12 +47,19 @@ jobs:
     env:
       DJANGO_SECRET_KEY: benchmark-only-secret-key
       DJANGO_DEBUG: "False"
+      DJANGO_ALLOWED_HOSTS: "127.0.0.1,localhost"
       POSTGRES_DB: admrail_benchmark
       POSTGRES_USER: admrail_benchmark
       POSTGRES_PASSWORD: benchmark_only_password
       POSTGRES_HOST: 127.0.0.1
       POSTGRES_PORT: 5432
+      POSTGRES_POOL_MAX_SIZE: "32"
+      POSTGRES_POOL_MAX_WAITING: "100"
+      POSTGRES_POOL_TIMEOUT: "30"
+      REDIS_URL: redis://localhost:6379/0
       ALLOW_BENCHMARK_DATABASE: "1"
+      ADMRAIL_REPORT_WORK_MEM: "16MB"
+      ADMRAIL_REPORT_PARALLEL_WORKERS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -54,13 +71,13 @@ jobs:
       - run: python manage.py migrate --noinput
       - name: Load one million balanced journal entries and two million lines
         run: python scripts/benchmark_million_journals.py --entries 1000000 --batch-size 5000
-      - name: Start isolated Django API for concurrent HTTP benchmarks
+      - name: Start threaded production-like API for concurrent HTTP benchmarks
         run: |
-          nohup python manage.py runserver --noreload 127.0.0.1:8000 > "$RUNNER_TEMP/admrail-benchmark-server.log" 2>&1 &
+          waitress-serve --listen=127.0.0.1:8000 --threads=32 config.wsgi:application > "$RUNNER_TEMP/admrail-benchmark-server.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/admrail-benchmark-server.pid"
           for attempt in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:8000/api/csrf/ >/dev/null; then
-              echo "Django benchmark API is ready."
+            if curl --fail --silent http://127.0.0.1:8000/api/health/ >/dev/null; then
+              echo "Threaded benchmark API is ready."
               exit 0
             fi
             sleep 2
