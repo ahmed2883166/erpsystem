@@ -427,7 +427,7 @@ const exportEmployeePayReport = () => {
 
   if(!companyId) return <section className="work-panel"><div className="empty-state">اختر الشركة لفتح الموارد البشرية والمرتبات.</div></section>;
   return <section className="work-panel hr-payroll-panel">
-    <div className="work-panel-head"><div><h2>الموارد البشرية والمرتبات</h2><p>إدارة الموظفين وعناصر الأجر ودورات المرتبات — تشغيل هجين بإدخال يدوي واحتساب تلقائي</p></div><div className="table-actions">{tab === "employees" && <CustomExcelExportButton resource="employees" companyId={companyId} />}<span className="coming-soon">مرحلة التأسيس</span></div></div>
+    <div className="work-panel-head"><div><h2>الموارد البشرية والمرتبات</h2><p>إدارة الموظفين وعناصر الأجر ودورات المرتبات — تشغيل هجين بإدخال يدوي واحتساب تلقائي</p></div><div className="table-actions">{tab === "employees" && !isHrOnlyRole(membershipRole) && <CustomExcelExportButton resource="employees" companyId={companyId} />}<span className="coming-soon">مرحلة التأسيس</span></div></div>
     <div className="hr-tabs" role="tablist" style={{display:"flex",gap:8,margin:"18px 0"}}>
       {allowedTabs.includes("employees") && (<button type="button" className={tab==="employees"?"primary-button":"subtle-button"} onClick={()=>setTab("employees")}><AdmIcon name="users" size={16} /> ملفات الموظفين</button>)}
       {allowedTabs.includes("profile") && (<button type="button" className={tab==="profile"?"primary-button":"subtle-button"} onClick={()=>setTab("profile")}><AdmIcon name="hr" size={16} /> الملف الوظيفي</button>)}
