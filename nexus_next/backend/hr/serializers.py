@@ -233,6 +233,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
             "contract_type", "hire_date", "contract_end_date", "termination_date",
             "status", "basic_salary", "currency", "currency_code", "payment_method",
             "bank_name", "bank_account", "cost_center", "notes", "created_at", "updated_at",
+            "change_reason", "effective_date",
         )
         read_only_fields = ("created_at", "updated_at")
         extra_kwargs = {"currency": {"required": False}}
