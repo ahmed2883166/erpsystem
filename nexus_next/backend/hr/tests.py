@@ -12,7 +12,7 @@ from accounting.models import AccountRole, ChartOfAccount, JournalEntry
 from treasury.models import TreasuryAccount, TreasuryTransaction
 from hr.services import post_payroll_cycle, complete_payroll_payment, cancel_payroll_payment_preparation, prepare_payroll_payment
 
-from hr.models import Department, Employee, EmployeeSalaryHistory, PayrollCycle, PayrollResult, PayrollResultLine, PayrollComponent, LeaveRequest, AttendanceRecord, EmployeeLoan, LoanInstallment, PayrollRuleSet, EmployeeComponent
+from hr.models import Department, Employee, EmployeeDisciplinaryAction, EmployeeSalaryHistory, PayrollCycle, PayrollResult, PayrollResultLine, PayrollComponent, LeaveRequest, AttendanceRecord, EmployeeLoan, LoanInstallment, PayrollRuleSet, EmployeeComponent
 from hr.services import calculate_component, calculate_payroll_cycle, money, salary_for_date
 
 # Egypt salary-tax tables under Law 7/2024, effective for salaries from 2024-03-01.
@@ -988,6 +988,10 @@ class HRSensitiveRecordAccessTests(TestCase):
             start_date=date(2026, 2, 1), end_date=date(2026, 2, 1),
             days=Decimal("1"), reason="اختبار صلاحيات",
         )
+        self.disciplinary_action = EmployeeDisciplinaryAction.objects.create(
+            employee=self.employee, kind=EmployeeDisciplinaryAction.Kind.WRITTEN_WARNING,
+            incident_date=date(2026, 1, 3), reason="اختبار جزاء",
+        )
         self.component = PayrollComponent.objects.create(
             company=self.company, code="HR-SEC-BONUS", name_ar="حافز سري",
             kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
@@ -1034,6 +1038,7 @@ class HRSensitiveRecordAccessTests(TestCase):
             "/api/hr/employee-loans/",
             "/api/hr/salary-history/",
             "/api/hr/loan-installments/",
+            "/api/hr/disciplinary-actions/",
         )
         for endpoint in endpoints:
             with self.subTest(endpoint=endpoint):
@@ -1056,3 +1061,33 @@ class HRSensitiveRecordAccessTests(TestCase):
                 result = self.client.get(endpoint)
                 self.assertEqual(result.status_code, 200, result.data)
                 self.assertEqual(len(result.data), 1)
+
+    def test_accountant_cannot_create_disciplinary_actions_without_admin_role(self):
+        self.client.force_authenticate(user=self.accountant)
+        result = self.client.post("/api/hr/disciplinary-actions/", {
+            "employee": self.employee.pk,
+            "kind": "written_warning",
+            "incident_date": "2026-01-04",
+            "reason": "محاولة إنشاء بدون صلاحية مدير",
+        }, format="json")
+        self.assertEqual(result.status_code, 403, result.data)
+
+    def test_disciplinary_action_cannot_be_approved_by_its_creator(self):
+        admin = User.objects.create_user(username="hr_discipline_admin", password="test-password")
+        CompanyMembership.objects.create(
+            user=admin, company=self.company, role="admin", all_branches=True,
+        )
+        self.client.force_authenticate(user=admin)
+        created = self.client.post("/api/hr/disciplinary-actions/", {
+            "employee": self.employee.pk,
+            "kind": "deduction",
+            "incident_date": "2026-01-05",
+            "deduction_amount": "250.00",
+            "reason": "خصم تجريبي",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        decision = self.client.post(
+            f"/api/hr/disciplinary-actions/{created.data['id']}/approve/", {}, format="json",
+        )
+        self.assertEqual(decision.status_code, 403, decision.data)
+
