@@ -713,6 +713,9 @@ export default function App() {
     if (membershipRole === "warehouse_clerk") {
       return navigation.filter((item) => item.id === "inventory" || item.id === "about");
     }
+    if (membershipRole === "internal_auditor") {
+      return navigation.filter((item) => !["hr", "setup", "backup", "approvals", "access"].includes(item.id));
+    }
     if (isHrOnlyRole(membershipRole)) {
       const canReviewHrAudit = membershipRole === "hr_manager" || membershipRole === "hr_auditor";
       return navigation.filter((item) =>
