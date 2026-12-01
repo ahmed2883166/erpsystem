@@ -127,6 +127,19 @@ class AuditEventListView(APIView):
                 raise PermissionDenied("لا تملك صلاحية مراجعة سجل هذا الفرع.")
             qs = qs.filter(branch_id=branch_id)
 
+        resource = request.query_params.get("resource")
+        if resource:
+            qs = qs.filter(resource__icontains=resource[:180])
+        object_id = request.query_params.get("object_id")
+        if object_id:
+            qs = qs.filter(object_id=object_id[:80])
+        actor = request.query_params.get("actor")
+        if actor:
+            qs = qs.filter(
+                Q(actor_username_snapshot__icontains=actor)
+                | Q(actor_name_snapshot__icontains=actor)
+            )
+
         action = request.query_params.get("action")
         if action:
             if action not in AuditEvent.Action.values:
@@ -163,8 +176,8 @@ class AuditEventListView(APIView):
                 "request_id": str(event.request_id),
                 "created_at": event.created_at,
                 "actor_id": event.actor_id,
-                "actor_username": event.actor.username if event.actor else None,
-                "actor": event.actor.get_full_name() or event.actor.username if event.actor else "مستخدم غير مسجل",
+                "actor_username": event.actor_username_snapshot or (event.actor.username if event.actor else None),
+                "actor": event.actor_name_snapshot or (event.actor.get_full_name() or event.actor.username if event.actor else "مستخدم غير مسجل"),
                 "company_id": event.company_id,
                 "company": event.company.name_ar if event.company else None,
                 "branch_id": event.branch_id,
