@@ -545,6 +545,39 @@ class AuditEventApiTests(TestCase):
         self.assertEqual(response.data["count"], 1)
 
 
+    def test_document_history_paginates_and_omits_network_identifiers(self):
+        for index in range(3):
+            AuditEvent.objects.create(
+                actor=self.user, company=self.company, branch=self.branch,
+                action="update", resource="sales/invoices", object_id="88",
+                http_method="PATCH", status_code=200, succeeded=True,
+                ip_address="192.0.2.10", user_agent="private browser fingerprint",
+                metadata={"document_type": "sales.salesinvoice"},
+            )
+        response = self.client.get(
+            "/api/audit/document-history/",
+            {
+                "company": self.company.pk, "object_id": "88",
+                "document_type": "sales.salesinvoice", "limit": "2", "offset": "1",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 3)
+        self.assertEqual(len(response.data["results"]), 2)
+        self.assertNotIn("ip_address", response.data["results"][0])
+        self.assertNotIn("user_agent", response.data["results"][0])
+
+    def test_document_history_denies_unmapped_document_types_by_default(self):
+        response = self.client.get(
+            "/api/audit/document-history/",
+            {
+                "company": self.company.pk, "object_id": "90",
+                "document_type": "unknownapp.somemodel",
+            },
+        )
+        self.assertEqual(response.status_code, 403)
+
+
 class AuthenticationAndAdminAuditSignalTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(
