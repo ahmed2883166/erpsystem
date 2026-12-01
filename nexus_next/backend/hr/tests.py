@@ -9,11 +9,11 @@ from rest_framework.test import APIClient
 
 from accounts.models import User
 from companies.models import Branch, Company, CompanyMembership, Currency, ExchangeRate, FiscalYear
-from accounting.models import AccountRole, ChartOfAccount, JournalEntry
+from accounting.models import AccountRole, ChartOfAccount, JournalEntry, JournalLine
 from treasury.models import TreasuryAccount, TreasuryTransaction
 from hr.services import post_payroll_cycle, complete_payroll_payment, cancel_payroll_payment_preparation, prepare_payroll_payment
 
-from hr.models import Department, Employee, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeSalaryHistory, PayrollCycle, PayrollResult, PayrollResultLine, PayrollComponent, LeaveRequest, EmployeeLeaveBalance, AttendanceRecord, EmployeeLoan, LoanInstallment, PayrollRuleSet, EmployeeComponent
+from hr.models import Department, Employee, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeSalaryHistory, PayrollCycle, PayrollResult, PayrollResultLine, PayrollComponent, PayrollPosting, LeaveRequest, EmployeeLeaveBalance, AttendanceRecord, EmployeeLoan, LoanInstallment, PayrollRuleSet, EmployeeComponent
 from hr.services import calculate_component, calculate_payroll_cycle, money, salary_for_date
 
 # Egypt salary-tax tables under Law 7/2024, effective for salaries from 2024-03-01.
@@ -597,6 +597,37 @@ class EmployeePayrollReportApiTests(TestCase):
         self.assertEqual(loans_report.data["rows"][0]["installment_id"], 1)
         self.assertEqual(loans_report.data["rows"][0]["amount"], Decimal("1000"))
 
+    def test_payroll_reconciliation_report_checks_posted_journal_balance(self):
+        fiscal_year = FiscalYear.objects.create(
+            company=self.company, name="2026", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+        )
+        debit_account = ChartOfAccount.objects.create(
+            company=self.company, code="HR-REC-DR", name_ar="مصروف مرتبات", nature="expense",
+            is_group=False, allow_posting=True,
+        )
+        credit_account = ChartOfAccount.objects.create(
+            company=self.company, code="HR-REC-CR", name_ar="مستحقات مرتبات", nature="liability",
+            is_group=False, allow_posting=True,
+        )
+        entry = JournalEntry.objects.create(
+            company=self.company, branch=self.branch, fiscal_year=fiscal_year, entry_number="HR-REC-001",
+            entry_date=date(2026, 1, 31), description="قيد مرتبات اختبار", source_type=JournalEntry.Source.PAYROLL,
+            status=JournalEntry.Status.POSTED,
+        )
+        JournalLine.objects.create(entry=entry, account=debit_account, debit=Decimal("10500"), credit=Decimal("0"))
+        JournalLine.objects.create(entry=entry, account=credit_account, debit=Decimal("0"), credit=Decimal("10500"))
+        PayrollPosting.objects.create(cycle=self.cycle, branch=self.branch, journal_entry=entry)
+        response = self.client.get(
+            f"/api/hr/payroll-cycles/statutory-report/?company={self.company.pk}"
+            "&date_from=2026-01-01&date_to=2026-01-31&report_type=reconciliation"
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["row_count"], 1)
+        row = response.data["rows"][0]
+        self.assertEqual(row["debit"], Decimal("10500"))
+        self.assertEqual(row["credit"], Decimal("10500"))
+        self.assertEqual(row["difference"], Decimal("0"))
+        self.assertTrue(row["balanced"])
     def test_employee_component_assignment_rejects_overlapping_effective_dates(self):
         component = PayrollComponent.objects.create(
             company=self.company, code="BONUS-OVERLAP", name_ar="بدل ثابت",
