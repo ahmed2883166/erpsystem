@@ -31,6 +31,7 @@ export default function HrEndOfServicePanel({
   const [expenseAccount, setExpenseAccount] = useState("");
   const [payableAccount, setPayableAccount] = useState("");
   const [transactionDate, setTransactionDate] = useState("");
+  const [custodyNotes, setCustodyNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -72,6 +73,12 @@ export default function HrEndOfServicePanel({
       max_service_months: Number(ruleDraft.max_service_months), is_active: true,
     }), "تم حفظ إصدار قاعدة نهاية الخدمة.");
     if (saved) setRuleDraft(old => ({...old,name:"قاعدة نهاية الخدمة",effective_to:""}));
+  }
+
+  async function clearCustody(id: number) {
+    if (!custodyNotes.trim()) { setError("اكتب نتيجة مراجعة العهدة والأصول والمستندات أولًا."); return; }
+    const ok = await run(() => hrApi.clearEndOfServiceCustody(id, custodyNotes.trim()), "تم توثيق إخلاء العهدة بواسطة المستخدم الحالي.");
+    if (ok) setCustodyNotes("");
   }
 
   async function paySettlement(id: number) {
@@ -137,9 +144,12 @@ export default function HrEndOfServicePanel({
     <p className="asset-report-note">الاستحقاق الأساسي = الراتب الأساسي × أشهر الخدمة المحتسبة × المعامل. يُضاف مقابل رصيد الإجازة السنوية المتاح وفق مقسم اليوم في قواعد المرتبات، وتُخصم أرصدة السلف السارية تلقائيًا. عند بدء الإجراء المحاسبي يُرحّل قيد المصروف مقابل التزام مستحقات الموظف، وتُقاص السلف من حسابات الذمم الأصلية، ثم يسدد سند الخزينة صافي الالتزام. يجب اختيار حساب مصروف وحساب التزام وخزينة صحيحة؛ ولا يُسمح بتغييرها بعد إنشاء القيد.</p>
 
     <h3 style={{marginTop:24}}>سجل التسويات ودورة الاعتماد والصرف</h3>
-    <div className="data-table-wrap"><table><thead><tr><th>الموظف</th><th>مدة الخدمة</th><th>الأشهر المحتسبة</th><th>الأساسي</th><th>الاستحقاق الأساسي</th><th>أيام الإجازة المتبقية</th><th>مقابل الإجازة</th><th>رصيد السلف</th><th>إضافي يدوي</th><th>خصومات يدوية</th><th>الصافي</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>
-      {settlements.map(s=><tr key={s.id}><td>{s.employee_name}</td><td>{s.service_months} شهر</td><td>{s.eligible_months}</td><td>{formatMoney(s.basic_salary_snapshot)}</td><td>{formatMoney(s.base_entitlement)}</td><td>{s.leave_balance_days_snapshot}</td><td>{formatMoney(s.leave_cash_snapshot)}</td><td>{formatMoney(s.outstanding_loans_snapshot)}</td><td>{formatMoney(s.additional_entitlements)}</td><td>{formatMoney(s.deductions)}</td><td><strong>{formatMoney(s.net_amount)} {s.currency_code}</strong></td><td>{statusLabels[s.status]}</td><td><div className="form-actions">
-        {s.status==="draft"&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"submit"),"تم إرسال التسوية للاعتماد.")}>إرسال للاعتماد</button>}
+    <label>نتيجة مراجعة العهدة والأصول والمستندات<input value={custodyNotes} onChange={e=>setCustodyNotes(e.target.value)} placeholder="مثال: تم تسليم اللابتوب والبطاقة والمستندات ولا توجد عهد مفتوحة"/></label>
+    <p className="asset-report-note">لا يمكن إرسال التسوية للاعتماد قبل توثيق إخلاء العهدة. هذا الإقرار يسجل المراجعة والمسؤول عنها؛ ويجب تنفيذ التسليم الفعلي والتحقق من سجلات الأصول خارج هذه الشاشة قبل التأكيد.</p>
+    <div className="data-table-wrap"><table><thead><tr><th>الموظف</th><th>مدة الخدمة</th><th>الأشهر المحتسبة</th><th>الأساسي</th><th>الاستحقاق الأساسي</th><th>أيام الإجازة المتبقية</th><th>مقابل الإجازة</th><th>رصيد السلف</th><th>إضافي يدوي</th><th>خصومات يدوية</th><th>الصافي</th><th>إخلاء العهدة</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>
+      {settlements.map(s=><tr key={s.id}><td>{s.employee_name}</td><td>{s.service_months} شهر</td><td>{s.eligible_months}</td><td>{formatMoney(s.basic_salary_snapshot)}</td><td>{formatMoney(s.base_entitlement)}</td><td>{s.leave_balance_days_snapshot}</td><td>{formatMoney(s.leave_cash_snapshot)}</td><td>{formatMoney(s.outstanding_loans_snapshot)}</td><td>{formatMoney(s.additional_entitlements)}</td><td>{formatMoney(s.deductions)}</td><td><strong>{formatMoney(s.net_amount)} {s.currency_code}</strong></td><td>{s.custody_cleared?"تم الإخلاء":"لم يتم"}{s.custody_cleared&&s.custody_clearance_notes&&<div className="table-subtitle">{s.custody_clearance_notes}</div>}</td><td>{statusLabels[s.status]}</td><td><div className="form-actions">
+        {s.status==="draft"&&!s.custody_cleared&&<button type="button" className="subtle-button" disabled={busy||!custodyNotes.trim()} onClick={()=>void clearCustody(s.id)}>تأكيد إخلاء العهدة</button>}
+        {s.status==="draft"&&s.custody_cleared&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"submit"),"تم إرسال التسوية للاعتماد.")}>إرسال للاعتماد</button>}
         {s.status==="pending"&&<><button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"approve"),"تم اعتماد التسوية.")}>اعتماد</button><button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"reject"),"تم رفض التسوية.")}>رفض</button></>}
         {s.status==="approved"&&<button type="button" className="primary-button" disabled={busy || !treasuryAccount || !expenseAccount || !payableAccount} onClick={()=>void paySettlement(s.id)}>إثبات الاستحقاق وسداد التسوية</button>}
         {s.status==="paid"&&"تم الصرف"}
