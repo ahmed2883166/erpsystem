@@ -6,7 +6,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.permissions import IsAuthenticated
+from .permissions import CompanyRolePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -83,7 +83,7 @@ def _replayed_inventory_value(company_id, branch_ids, as_of, include_unassigned_
 
 class SubledgerReconciliationView(APIView):
     """Compare operationally linked posted journals with their GL control accounts."""
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (CompanyRolePermission,)
 
     def get(self, request):
         raw_company = request.query_params.get("company")

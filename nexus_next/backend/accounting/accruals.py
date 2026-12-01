@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import permissions, status
+from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -22,6 +22,7 @@ from companies.access import (
     has_company_role,
 )
 from companies.models import Branch, FiscalYear
+from .permissions import CompanyRolePermission
 from .models import (
     AccrualInstallment, AccrualSchedule, ChartOfAccount, CostCenter,
     JournalEntry, JournalLine,
@@ -51,7 +52,7 @@ def _accrual_segments(start: date, end: date, fiscal_years):
 
 
 class AccrualScheduleView(APIView):
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (CompanyRolePermission,)
 
     def get(self, request):
         company_id = request.query_params.get("company")
@@ -341,7 +342,7 @@ def post_accrual_installment(schedule, installment, actor=None):
 
 
 class AccrualScheduleActionView(APIView):
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (CompanyRolePermission,)
 
     def post(self, request, schedule_id, action):
         with transaction.atomic():

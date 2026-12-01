@@ -16,7 +16,7 @@ from openpyxl import Workbook
 from django.db.models import Count, Q, Sum, F, ExpressionWrapper, DecimalField
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-from rest_framework import decorators, permissions, response, status, viewsets
+from rest_framework import decorators, response, status, viewsets
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.views import APIView
 from rest_framework.pagination import PageNumberPagination
@@ -783,7 +783,7 @@ class AccountingViewSet(viewsets.ModelViewSet):
 
 
 class AccountTemplateView(APIView):
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (CompanyRolePermission,)
 
     def _company(self, company_id):
         """تنفيذ وظيفة _company ضمن واجهات api.py مع تطبيق ضوابط البيانات والصلاحيات الخاصة بها."""
@@ -837,7 +837,7 @@ class AccountTemplateView(APIView):
 
 
 class AccountImportView(APIView):
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (CompanyRolePermission,)
 
     def get(self, request):
         """إرجاع البيانات المطلوبة للعرض مع احترام صلاحيات الوصول."""
