@@ -347,7 +347,7 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
     scope_via_candidate = True
     queryset = RecruitmentOffer.objects.select_related("candidate", "candidate__request", "candidate__request__company", "currency").all()
     serializer_class = RecruitmentOfferSerializer
-    filterset_fields = ("candidate", "status", "contract_type")
+    filterset_fields = ("candidate", "candidate__request__company", "status", "contract_type")
     ordering_fields = ("created_at", "proposed_start_date")
 
     def perform_create(self, serializer):
