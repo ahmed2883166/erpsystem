@@ -1010,7 +1010,7 @@ class TreasuryTransactionViewSet(TreasuryBaseViewSet):
     serializer_class = TreasuryTransactionSerializer
     queryset = TreasuryTransaction.objects.select_related(
         "company", "branch", "fiscal_year", "source_account", "destination_account",
-        "counter_account", "journal_entry"
+        "counter_account", "journal_entry", "journal_entry__posted_by", "created_by", "reversed_by"
     ).all()
     filterset_fields = ("company", "branch", "kind", "status", "transaction_date")
     search_fields = ("document_number", "description", "reference")
