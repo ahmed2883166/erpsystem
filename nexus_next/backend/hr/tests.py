@@ -46,7 +46,7 @@ EGYPT_2026_TAX_BRACKET_GROUPS = [
 ]
 
 
-from hr.serializers import EmployeeSerializer
+from hr.serializers import EmployeeSerializer, LeaveRequestSerializer
 
 
 
@@ -1277,6 +1277,78 @@ class EmployeeBusinessTripWorkflowTests(TestCase):
         entry = JournalEntry.objects.get(pk=settled.data["settlement_journal_entry"])
         payable_line = entry.lines.get(account=self.payable_account)
         self.assertEqual(payable_line.credit, Decimal("200.0000"))
+
+
+class LeaveRequestValidationTests(TestCase):
+    def setUp(self):
+        self.currency = Currency.objects.get_or_create(
+            code="EGP", defaults={"name_ar": "جنيه مصري"},
+        )[0]
+        self.company = Company.objects.create(
+            code="HR-LEAVE-VALID", name_ar="شركة اختبار الإجازات",
+            country="EG", activity="commercial", base_currency=self.currency,
+        )
+        self.branch = Branch.objects.create(
+            company=self.company, code="HQ", name_ar="الرئيسي", is_head_office=True,
+        )
+        self.employee = Employee.objects.create(
+            company=self.company, code="LEAVE-001", full_name_ar="موظف إجازات",
+            branch=self.branch, hire_date=date(2026, 1, 10),
+            basic_salary=Decimal("8000"), currency=self.currency,
+        )
+
+    def _serializer(self, **overrides):
+        payload = {
+            "employee": self.employee.pk,
+            "kind": LeaveRequest.Kind.ANNUAL,
+            "start_date": "2026-02-10",
+            "end_date": "2026-02-12",
+            "days": "2",
+            "reason": "إجازة سنوية",
+        }
+        payload.update(overrides)
+        return LeaveRequestSerializer(data=payload)
+
+    def test_rejects_reversed_dates_zero_days_and_more_days_than_period(self):
+        reversed_dates = self._serializer(start_date="2026-02-12", end_date="2026-02-10")
+        self.assertFalse(reversed_dates.is_valid())
+        self.assertIn("end_date", reversed_dates.errors)
+
+        zero_days = self._serializer(days="0")
+        self.assertFalse(zero_days.is_valid())
+        self.assertIn("days", zero_days.errors)
+
+        too_many_days = self._serializer(start_date="2026-02-10", end_date="2026-02-11", days="3")
+        self.assertFalse(too_many_days.is_valid())
+        self.assertIn("days", too_many_days.errors)
+
+    def test_rejects_overlapping_pending_or_approved_leave(self):
+        LeaveRequest.objects.create(
+            employee=self.employee, kind=LeaveRequest.Kind.ANNUAL,
+            start_date=date(2026, 2, 11), end_date=date(2026, 2, 13),
+            days=Decimal("3"), status=LeaveRequest.Status.PENDING,
+        )
+        serializer = self._serializer()
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("start_date", serializer.errors)
+
+    def test_rejects_annual_leave_crossing_year_and_leave_before_hire(self):
+        crossing_year = self._serializer(
+            start_date="2026-12-30", end_date="2027-01-02",
+        )
+        self.assertFalse(crossing_year.is_valid())
+        self.assertIn("end_date", crossing_year.errors)
+
+        before_hire = self._serializer(
+            start_date="2026-01-01", end_date="2026-01-02",
+        )
+        self.assertFalse(before_hire.is_valid())
+        self.assertIn("start_date", before_hire.errors)
+
+    def test_allows_non_overlapping_valid_leave(self):
+        serializer = self._serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
 
 
 class HRSensitiveRecordAccessTests(TestCase):
