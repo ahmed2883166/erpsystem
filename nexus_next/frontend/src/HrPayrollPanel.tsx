@@ -7,7 +7,7 @@ import { formatMoney } from "./formatters";
 import CustomExcelExportButton from "./CustomExcelExportButton";
 import HrEmployeeProfilePanel from "./HrEmployeeProfilePanel";
 import HrRecruitmentPanel from "./HrRecruitmentPanel";
-import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory, type HrDisciplinaryAction } from "./api";
+import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory, type HrDisciplinaryAction, type HrLeaveBalance } from "./api";
 
 const statusLabels: Record<string, string> = {
   active: "نشط", leave: "إجازة", unpaid_leave: "إجازة بدون راتب",
@@ -31,7 +31,7 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [components, setComponents] = useState<HrPayrollComponent[]>([]);
   const [attendance, setAttendance] = useState<HrAttendance[]>([]);
   const [employeeComponents, setEmployeeComponents] = useState<HrEmployeeComponent[]>([]);
-  const [leaveRequests, setLeaveRequests] = useState<HrLeaveRequest[]>([]);
+  const [leaveRequests, setLeaveRequests] = useState<HrLeaveRequest[]>([]);\n  const [leaveBalances, setLeaveBalances] = useState<HrLeaveBalance[]>([]);
   const [disciplinaryActions, setDisciplinaryActions] = useState<HrDisciplinaryAction[]>([]);
   const [loans, setLoans] = useState<HrEmployeeLoan[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -68,7 +68,7 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
     });
   }, [attendanceMonth]);
   const [assignmentDraft, setAssignmentDraft] = useState({employee:"",component:"",value:"",effective_from:new Date().toISOString().slice(0,10),effective_to:""});
-  const [leaveDraft, setLeaveDraft] = useState({employee:"",kind:"annual" as HrLeaveRequest["kind"],start_date:new Date().toISOString().slice(0,10),end_date:new Date().toISOString().slice(0,10),days:"1",reason:""});
+  const [leaveDraft, setLeaveDraft] = useState({employee:"",kind:"annual" as HrLeaveRequest["kind"],start_date:new Date().toISOString().slice(0,10),end_date:new Date().toISOString().slice(0,10),days:"1",reason:""});\n  const [leaveBalanceDraft, setLeaveBalanceDraft] = useState({employee:"",kind:"annual" as HrLeaveBalance["kind"],year:String(new Date().getFullYear()),opening_days:"0",accrued_days:"0",carryover_days:"0",adjustment_days:"0",notes:""});
   const [disciplineDraft, setDisciplineDraft] = useState({employee:"",kind:"written_warning" as HrDisciplinaryAction["kind"],incident_date:new Date().toISOString().slice(0,10),effective_from:"",effective_to:"",deduction_amount:"0",reason:"",employee_response:"",reference:""});
   const [loanDraft, setLoanDraft] = useState({employee:"",reference:"",issue_date:new Date().toISOString().slice(0,10),first_due_date:new Date().toISOString().slice(0,10),receivable_account:"",principal:"0",installment_count:"1",installment_amount:"0",notes:""});
   const [salaryDraft, setSalaryDraft] = useState({employee:"",effective_date:new Date().toISOString().slice(0,10),raise_mode:"percentage" as "percentage"|"amount",raise_value:"0",change_type:"annual_raise",reason:""});
@@ -100,11 +100,11 @@ const load = async () => {
     if (!companyId) return;
     setBusy(true); setError("");
     try {
-      const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, loanRows, ruleRows, accountRows, treasuryRows, disciplineRows] = await Promise.all([
-        hrApi.employees(companyId), hrApi.payrollCycles(companyId), api.branches(companyId), api.currencies(), hrApi.payrollComponents(companyId), hrApi.attendance(companyId), hrApi.employeeComponents(companyId), hrApi.leaveRequests(companyId), hrApi.employeeLoans(companyId), hrApi.payrollRuleSets(companyId), api.accounts(companyId), treasuryApi.accounts(companyId), hrApi.disciplinaryActions(companyId),
+      const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, leaveBalanceRows, loanRows, ruleRows, accountRows, treasuryRows, disciplineRows] = await Promise.all([
+        hrApi.employees(companyId), hrApi.payrollCycles(companyId), api.branches(companyId), api.currencies(), hrApi.payrollComponents(companyId), hrApi.attendance(companyId), hrApi.employeeComponents(companyId), hrApi.leaveRequests(companyId), hrApi.leaveBalances(companyId), hrApi.employeeLoans(companyId), hrApi.payrollRuleSets(companyId), api.accounts(companyId), treasuryApi.accounts(companyId), hrApi.disciplinaryActions(companyId),
       ]);
       setEmployees(employeeRows); setCycles(cycleRows); setComponents(componentRows); setAttendance(attendanceRows); setRuleSets(ruleRows);
-      setEmployeeComponents(assignmentRows); setLeaveRequests(leaveRows); setLoans(loanRows); setDisciplinaryActions(disciplineRows); setAccounts(accountRows); setTreasuryAccounts(treasuryRows.filter(x=>x.is_active));
+      setEmployeeComponents(assignmentRows); setLeaveRequests(leaveRows); setLeaveBalances(leaveBalanceRows); setLoans(loanRows); setDisciplinaryActions(disciplineRows); setAccounts(accountRows); setTreasuryAccounts(treasuryRows.filter(x=>x.is_active));
       setLoanDisbursementAccount(String(treasuryRows.find(x=>x.is_active)?.id || ""));
       setBranches(branchRows.filter(x=>x.is_active && x.company===companyId));
       setCurrencies(currencyRows.filter(x=>x.is_active));
@@ -122,7 +122,7 @@ const load = async () => {
     return ()=>{active=false;};
   },[salaryDraft.employee,companyId]);
 
-  // حفظ بيانات الموظف الجديدة أو تعديلات ملفه.
+  const submitLeaveBalance = async (event:FormEvent) => {\n    event.preventDefault(); if(!companyId) return;\n    setBusy(true); setError(""); setNotice("");\n    try {\n      await hrApi.createLeaveBalance({...leaveBalanceDraft,company:companyId,employee:Number(leaveBalanceDraft.employee),year:Number(leaveBalanceDraft.year)});\n      setNotice("تم حفظ رصيد الإجازة. الأيام المستخدمة محسوبة تلقائيًا من الطلبات المعتمدة.");\n      setLeaveBalanceDraft(old=>({...old,opening_days:"0",accrued_days:"0",carryover_days:"0",adjustment_days:"0",notes:""}));\n      await load();\n    } catch(reason) { setError(reason instanceof Error?reason.message:"تعذر حفظ رصيد الإجازة."); }\n    finally { setBusy(false); }\n  };\n\n  // حفظ بيانات الموظف الجديدة أو تعديلات ملفه.
 const submitEmployee = async (event:FormEvent) => {
     event.preventDefault(); if(!companyId) return;
     setBusy(true);setError("");setNotice("");
@@ -500,7 +500,7 @@ const exportEmployeePayReport = () => {
       </tbody></table>{!disciplinaryActions.length&&<div className="table-empty">لا توجد إجراءات تأديبية مسجلة.</div>}</div>
     </>}
     {tab==="leaves"&&<>
-      <h3>طلبات الإجازات</h3>
+      <h3>أرصدة الإجازات</h3>\n      <p className="asset-report-note">أدخل رصيد أول المدة والاستحقاق السنوي والترحيل والتسويات. الأيام المستخدمة تُحسب تلقائيًا من الإجازات المعتمدة، ولا تُخصم يدويًا هنا.</p>\n      <form className="journal-form" onSubmit={submitLeaveBalance}>\n        <label>الموظف<select required value={leaveBalanceDraft.employee} onChange={e=>setLeaveBalanceDraft({...leaveBalanceDraft,employee:e.target.value})}><option value="">اختر الموظف</option>{employees.map(e=><option key={e.id} value={e.id}>{e.code} — {e.full_name_ar}</option>)}</select></label>\n        <label>نوع الرصيد<select value={leaveBalanceDraft.kind} onChange={e=>setLeaveBalanceDraft({...leaveBalanceDraft,kind:e.target.value as HrLeaveBalance["kind"]})}><option value="annual">سنوية</option><option value="sick">مرضية</option><option value="emergency">عارضة</option><option value="unpaid">بدون راتب</option></select></label>\n        <label>السنة<input type="number" min="2000" max="2200" required value={leaveBalanceDraft.year} onChange={e=>setLeaveBalanceDraft({...leaveBalanceDraft,year:e.target.value})}/></label>\n        <label>رصيد أول المدة (يوم)<input type="number" min="0" step="0.01" required value={leaveBalanceDraft.opening_days} onChange={e=>setLeaveBalanceDraft({...leaveBalanceDraft,opening_days:e.target.value})}/></label>\n        <label>الاستحقاق خلال السنة (يوم)<input type="number" min="0" step="0.01" required value={leaveBalanceDraft.accrued_days} onChange={e=>setLeaveBalanceDraft({...leaveBalanceDraft,accrued_days:e.target.value})}/></label>\n        <label>الترحيل من سنوات سابقة (يوم)<input type="number" min="0" step="0.01" required value={leaveBalanceDraft.carryover_days} onChange={e=>setLeaveBalanceDraft({...leaveBalanceDraft,carryover_days:e.target.value})}/></label>\n        <label>تسوية (+ / - يوم)<input type="number" step="0.01" required value={leaveBalanceDraft.adjustment_days} onChange={e=>setLeaveBalanceDraft({...leaveBalanceDraft,adjustment_days:e.target.value})}/></label>\n        <label>ملاحظات التسوية<input value={leaveBalanceDraft.notes} onChange={e=>setLeaveBalanceDraft({...leaveBalanceDraft,notes:e.target.value})}/></label>\n        <div className="form-actions form-wide"><button className="primary-button" disabled={busy||!employees.length||!leaveBalanceDraft.employee}>حفظ الرصيد</button></div>\n      </form>\n      <div className="data-table-wrap"><table><thead><tr><th>الموظف</th><th>النوع</th><th>السنة</th><th>أول المدة</th><th>الاستحقاق</th><th>الترحيل</th><th>التسوية</th><th>المستخدم</th><th>المتاح</th></tr></thead><tbody>{leaveBalances.map(x=><tr key={x.id}><td>{x.employee_name}</td><td>{x.kind}</td><td>{x.year}</td><td>{x.opening_days}</td><td>{x.accrued_days}</td><td>{x.carryover_days}</td><td>{x.adjustment_days}</td><td>{x.used_days}</td><td><strong>{x.available_days}</strong></td></tr>)}</tbody></table>{!leaveBalances.length&&<div className="table-empty">لا توجد أرصدة إجازات مسجلة.</div>}</div>\n      <h3 style={{marginTop:28}}>طلبات الإجازات</h3>
       <form className="journal-form" onSubmit={submitLeave}>
         <label>الموظف<select required value={leaveDraft.employee} onChange={e=>setLeaveDraft({...leaveDraft,employee:e.target.value})}><option value="">اختر الموظف</option>{employees.map(e=><option key={e.id} value={e.id}>{e.code} — {e.full_name_ar}</option>)}</select></label>
         <label>نوع الإجازة<select value={leaveDraft.kind} onChange={e=>setLeaveDraft({...leaveDraft,kind:e.target.value as HrLeaveRequest["kind"]})}><option value="annual">سنوية</option><option value="sick">مرضية</option><option value="emergency">عارضة</option><option value="unpaid">بدون راتب</option></select></label>
