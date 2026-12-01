@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path, PureWindowsPath
 
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.permissions import IsAuthenticated
+from accounting.permissions import WarehouseClerkExcludedPermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.db import transaction
@@ -130,7 +130,7 @@ def _serialize(config, can_manage):
 
 
 class BackupConfigurationView(APIView):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (WarehouseClerkExcludedPermission,)
 
     def get(self, request):
         """عرض حالة النسخ بصورة منقحة؛ تفاصيل المسارات والسجل لمدير النظام فقط."""
@@ -297,7 +297,7 @@ class BackupConfigurationView(APIView):
 
 
 class OperationalResetPreviewView(APIView):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (WarehouseClerkExcludedPermission,)
 
     def get(self, request):
         """عرض معاينة عملية إعادة الضبط والبيانات التي ستتأثر دون تنفيذها."""
@@ -334,7 +334,7 @@ class OperationalResetPreviewView(APIView):
 
 
 class OperationalResetView(APIView):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (WarehouseClerkExcludedPermission,)
 
     @transaction.atomic
     def post(self, request):

@@ -5,7 +5,7 @@ from io import BytesIO
 
 from django.http import HttpResponse
 from openpyxl import Workbook
-from rest_framework.permissions import IsAuthenticated
+from accounting.permissions import WarehouseClerkExcludedPermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -183,7 +183,7 @@ def _plain(value):
 
 class CustomExcelExportView(APIView):
     """Metadata, preview and XLSX export with the same validated field selection."""
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (WarehouseClerkExcludedPermission,)
 
     def get(self, request):
         resource = request.query_params.get("resource", "")

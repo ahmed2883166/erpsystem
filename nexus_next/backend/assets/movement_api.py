@@ -3,7 +3,8 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from rest_framework import decorators, mixins, permissions, response, status, viewsets
+from rest_framework import decorators, mixins, response, status, viewsets
+from accounting.permissions import WarehouseClerkExcludedPermission
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework import serializers
 
@@ -120,7 +121,7 @@ class AssetMovementSerializer(serializers.ModelSerializer):
 
 
 class AssetMovementViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (WarehouseClerkExcludedPermission,)
     serializer_class = AssetMovementSerializer
     http_method_names = ("get", "post", "head", "options")
 

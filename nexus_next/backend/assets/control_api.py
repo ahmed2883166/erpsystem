@@ -3,7 +3,8 @@
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from rest_framework import serializers, permissions, viewsets
+from rest_framework import serializers, viewsets
+from accounting.permissions import WarehouseClerkExcludedPermission
 from rest_framework.exceptions import PermissionDenied
 
 from companies.access import accessible_branches, accessible_companies, can_access_branch, can_access_company, has_company_role
@@ -106,7 +107,7 @@ class AssetPhysicalInventorySerializer(serializers.ModelSerializer):
 
 
 class _AssetControlViewSet(viewsets.ModelViewSet):
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (WarehouseClerkExcludedPermission,)
     model = None
     serializer_class = None
 

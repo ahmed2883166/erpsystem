@@ -11,7 +11,7 @@ from django.utils.dateparse import parse_date
 from rest_framework import decorators, response, status, viewsets
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.permissions import IsAuthenticated
+from accounting.permissions import WarehouseClerkExcludedPermission
 
 from accounting.permissions import CompanyRolePermission
 from companies.models import CompanyMembership, FiscalYear
@@ -97,7 +97,7 @@ class CompanyScopedViewSet(viewsets.ModelViewSet):
 
 
 class EmployeeScopedViewSet(viewsets.ModelViewSet):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (WarehouseClerkExcludedPermission,)
 
     def get_queryset(self):
         """Restrict confidential employee records to authorized HR roles or the employee/manager."""
@@ -302,7 +302,7 @@ class RecruitmentRequestViewSet(CompanyScopedViewSet):
 
 
 class RecruitmentScopedViewSet(viewsets.ModelViewSet):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (WarehouseClerkExcludedPermission,)
 
     def get_queryset(self):
         if self.request.user.is_superuser and not is_platform_owner(self.request.user):
@@ -1872,7 +1872,7 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
 class LoanInstallmentViewSet(viewsets.ModelViewSet):
     queryset = LoanInstallment.objects.select_related("loan", "loan__employee", "loan__employee__company").all()
     serializer_class = LoanInstallmentSerializer
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (WarehouseClerkExcludedPermission,)
     http_method_names = ("get", "post", "head", "options")
     filterset_fields = ("loan", "loan__employee", "loan__employee__company", "due_date", "status")
 

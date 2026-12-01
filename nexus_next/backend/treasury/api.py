@@ -8,7 +8,8 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone, dateparse
 from django.core.exceptions import ValidationError as DjangoValidationError
-from rest_framework import decorators, permissions, response, status, viewsets
+from rest_framework import decorators, response, status, viewsets
+from accounting.permissions import WarehouseClerkExcludedPermission
 from django.db import models
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
@@ -287,7 +288,7 @@ def _allocate_bank_match(recon, line_id, transaction_id, raw_amount, user):
 
 
 class TreasuryBaseViewSet(viewsets.ModelViewSet):
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (WarehouseClerkExcludedPermission,)
     def _write(self, company_id):
         """التحقق من صلاحية الكتابة على حسابات وحركات الخزينة."""
         if not has_company_role(self.request.user, company_id, ("admin", "accountant")):

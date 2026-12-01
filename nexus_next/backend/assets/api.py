@@ -5,7 +5,8 @@ import logging
 from django.core.exceptions import ObjectDoesNotExist, ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Sum
-from rest_framework import decorators, permissions, response, status, viewsets
+from rest_framework import decorators, response, status, viewsets
+from accounting.permissions import WarehouseClerkExcludedPermission
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from django.utils import timezone, dateparse
 from decimal import Decimal, InvalidOperation
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 class FixedAssetViewSet(viewsets.ModelViewSet):
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (WarehouseClerkExcludedPermission,)
     serializer_class = FixedAssetSerializer
     queryset = FixedAsset.objects.select_related("company", "branch", "custodian_employee", "asset_account",
         "accumulated_depreciation_account", "depreciation_expense_account",

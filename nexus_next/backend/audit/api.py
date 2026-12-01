@@ -2,7 +2,7 @@
 
 from django.db.models import Q
 from django.utils.dateparse import parse_date
-from rest_framework.permissions import IsAuthenticated
+from accounting.permissions import WarehouseClerkExcludedPermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -13,7 +13,7 @@ from .models import AuditEvent
 
 
 class AuditEventListView(APIView):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (WarehouseClerkExcludedPermission,)
 
     def get(self, request):
         qs = AuditEvent.objects.select_related("actor", "company", "branch")
