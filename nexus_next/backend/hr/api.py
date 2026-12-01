@@ -2206,6 +2206,7 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
             "settlement_expense_account", "settlement_payable_account",
         ).get(pk=self.get_object().pk)
         employee = settlement.employee
+        self.check_employee_write(employee)
         if not has_company_role(request.user, employee.company_id, ("admin", "accountant")):
             raise PermissionDenied("صرف تسوية نهاية الخدمة متاح للمحاسب أو مدير الشركة فقط.")
 
