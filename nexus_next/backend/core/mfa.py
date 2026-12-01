@@ -94,7 +94,7 @@ def decrypt_totp_secret(encrypted):
     try:
         return _fernet().decrypt(encrypted.encode("ascii")).decode("ascii")
     except (InvalidToken, ValueError, UnicodeEncodeError) as exc:
-        raise ImproperlyConfigured("Stored MFA secret cannot be decrypted; check MFA_ENCRYPTION_KEY.") from exc
+        raise ImproperlyConfigured("Stored MFA secret cannot be decrypted; check MFA_ENCRYPTION_KEYS and the retained previous keys.") from exc
 
 
 def _new_secret():
@@ -134,8 +134,9 @@ def _clear_challenge(session):
 
 
 def begin_mfa_challenge(request, user):
-    check_user_mfa_lock(user.pk)
+    # Clear any previously authenticated user's session even when this account is locked.
     request.session.flush()
+    check_user_mfa_lock(user.pk)
     _fernet()
     enrollment = not user.totp_enabled
     if enrollment and not user.totp_pending_secret_encrypted:

@@ -43,7 +43,7 @@ def decrypt_sensitive_value(value):
         token = str(value)[len(_ENCRYPTED_PREFIX):]
         return _fernet().decrypt(token.encode("ascii")).decode("utf-8")
     except (InvalidToken, ValueError, UnicodeEncodeError) as exc:
-        raise ImproperlyConfigured("Sensitive employee data cannot be decrypted; check FIELD_ENCRYPTION_KEY.") from exc
+        raise ImproperlyConfigured("Sensitive employee data cannot be decrypted; check FIELD_ENCRYPTION_KEYS and the retained previous keys.") from exc
 
 
 def normalize_sensitive_value(value):

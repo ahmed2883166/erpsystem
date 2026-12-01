@@ -4,6 +4,7 @@ from cryptography.fernet import Fernet
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.db import connection
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 
 from companies.models import Branch, Company, CompanyMembership, Currency
@@ -90,6 +91,33 @@ class EmployeeSensitiveDataTests(TestCase):
             )
             old_token = Fernet(previous.encode("ascii")).encrypt(b"OLD-IDENTIFIER").decode("ascii")
             self.assertEqual(decrypt_sensitive_value("enc:v1:" + old_token), "OLD-IDENTIFIER")
+
+
+    def test_rotate_encryption_keys_reencrypts_employee_fields_with_primary_key(self):
+        new_field_key = Fernet.generate_key().decode("ascii")
+        old_mfa_key = Fernet.generate_key().decode("ascii")
+        new_mfa_key = Fernet.generate_key().decode("ascii")
+        with override_settings(
+            FIELD_ENCRYPTION_KEYS=[new_field_key, self.encryption_key],
+            FIELD_ENCRYPTION_KEY=self.encryption_key,
+            MFA_ENCRYPTION_KEYS=[new_mfa_key, old_mfa_key],
+            MFA_ENCRYPTION_KEY=old_mfa_key,
+        ):
+            call_command("rotate_encryption_keys", batch_size=100)
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT national_id, insurance_number, bank_account FROM hr_employee WHERE id = %s",
+                [self.employee.pk],
+            )
+            stored = cursor.fetchone()
+        decrypted = [
+            Fernet(new_field_key.encode("ascii")).decrypt(value.removeprefix("enc:v1:").encode("ascii")).decode("utf-8")
+            for value in stored
+        ]
+        self.assertEqual(decrypted, ["29001011234567", "INS-123456", "EG123456789"])
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.national_id_hash, sensitive_value_hash("29001011234567"))
 
     def test_employee_search_matches_encrypted_identifiers_by_hmac(self):
         request = SimpleNamespace(query_params={"search": "29001011234567"})

@@ -216,6 +216,8 @@ class TotpLoginSecurityTests(TestCase):
         self.assertTrue(verified.json()["authenticated"])
         self.user.refresh_from_db()
         self.assertTrue(self.user.totp_enabled)
+        from core.models import MfaFailure
+        self.assertFalse(MfaFailure.objects.filter(user=self.user).exists())
         self.assertTrue(self.user.totp_secret_encrypted)
         self.assertFalse(self.user.totp_pending_secret_encrypted)
         recovery_codes = verified.json()["recovery_codes"]
@@ -320,6 +322,59 @@ class TotpLoginSecurityTests(TestCase):
             )
             legacy = Fernet(previous.encode("ascii")).encrypt(b"JBSWY3DPEHPK3PXP").decode("ascii")
             self.assertEqual(decrypt_totp_secret(legacy), "JBSWY3DPEHPK3PXP")
+
+
+    def test_locked_mfa_login_clears_a_previous_users_session(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from core.models import MfaFailure
+
+        other = get_user_model().objects.create_user(
+            username="previous-session-before-mfa-lock", password="strong-other-password",
+        )
+        self.client.force_login(other)
+        self.user.totp_enabled = True
+        self.user.save(update_fields=("totp_enabled",))
+        now = timezone.now()
+        MfaFailure.objects.create(
+            user=self.user,
+            failure_count=10,
+            window_started_at=now - timedelta(minutes=1),
+            locked_until=now + timedelta(minutes=15),
+        )
+
+        response = self._login(enable_mfa=False)
+        self.assertEqual(response.status_code, 429, response.content)
+        self.assertFalse(self.client.get("/api/auth/session/").json()["authenticated"])
+
+    def test_rotate_encryption_keys_reencrypts_existing_totp_secrets(self):
+        from cryptography.fernet import Fernet
+        from django.core.management import call_command
+
+        old_mfa_key = self.MFA_KEY
+        new_mfa_key = Fernet.generate_key().decode("ascii")
+        old_field_key = Fernet.generate_key().decode("ascii")
+        new_field_key = Fernet.generate_key().decode("ascii")
+        secret = "JBSWY3DPEHPK3PXP"
+        old_token = Fernet(old_mfa_key.encode("ascii")).encrypt(secret.encode("ascii")).decode("ascii")
+        self.user.totp_secret_encrypted = old_token
+        self.user.totp_enabled = True
+        self.user.save(update_fields=("totp_secret_encrypted", "totp_enabled"))
+
+        with override_settings(
+            MFA_ENCRYPTION_KEYS=[new_mfa_key, old_mfa_key],
+            MFA_ENCRYPTION_KEY=old_mfa_key,
+            FIELD_ENCRYPTION_KEYS=[new_field_key, old_field_key],
+            FIELD_ENCRYPTION_KEY=old_field_key,
+        ):
+            call_command("rotate_encryption_keys", batch_size=100)
+            stored = get_user_model().objects.values_list(
+                "totp_secret_encrypted", flat=True,
+            ).get(pk=self.user.pk)
+            self.assertEqual(
+                Fernet(new_mfa_key.encode("ascii")).decrypt(stored.encode("ascii")),
+                secret.encode("ascii"),
+            )
 
     def test_company_admin_can_choose_optional_totp(self):
         self.user.company_memberships.update(
