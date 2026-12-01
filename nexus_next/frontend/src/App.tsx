@@ -714,7 +714,10 @@ export default function App() {
       return navigation.filter((item) => item.id === "inventory" || item.id === "about");
     }
     if (isHrOnlyRole(membershipRole)) {
-      return navigation.filter((item) => item.id === "hr" || item.id === "about");
+      const canReviewHrAudit = membershipRole === "hr_manager" || membershipRole === "hr_auditor";
+      return navigation.filter((item) =>
+        item.id === "hr" || item.id === "about" || (canReviewHrAudit && item.id === "audit")
+      );
     }
     return navigation;
   }, [membershipRole]);
@@ -1045,7 +1048,7 @@ const postDraft = async (entry: Journal) => {
           {active === "treasury" && companyId !== null && <Suspense fallback={panelFallback}><TreasuryPanel companyId={companyId} /></Suspense>}
           {active === "fixed-assets" && <Suspense fallback={panelFallback}><FixedAssetsPanel companyId={companyId} /></Suspense>}
           {active === "hr" && <Suspense fallback={panelFallback}><HrPayrollPanel companyId={companyId} baseCurrencyId={selectedCompany?.base_currency} country={selectedCompany?.country} /></Suspense>}
-          {active === "audit" && <Suspense fallback={panelFallback}><SystemMonitorPanel companyId={companyId} /></Suspense>}
+          {active === "audit" && <Suspense fallback={panelFallback}><SystemMonitorPanel companyId={companyId} auditOnly={membershipRole === "hr_manager" || membershipRole === "hr_auditor"} /></Suspense>}
           {active === "approvals" && <Suspense fallback={panelFallback}><DiscountApprovalsPanel companyId={companyId} /></Suspense>}
           {active === "access" && <Suspense fallback={panelFallback}><CompanyAccessPanel companyId={companyId} /></Suspense>}
           {active === "setup" && <Suspense fallback={panelFallback}><CompanySetupPanel companies={companies} companyId={companyId} onCompanyCreated={(company) => { setCompanies((rows) => [...rows, company]); setCompanyId(company.id); setActive("setup"); }} onCompanyUpdated={(company) => setCompanies((rows) => rows.map((row) => row.id === company.id ? company : row))} onStructureChanged={async () => { if (!companyId) return; try { const [branchRows, yearRows] = await Promise.all([api.branches(companyId), api.fiscalYears(companyId)]); setBranches(branchRows.filter((row) => row.company === companyId)); setFiscalYears(yearRows.filter((row) => row.company === companyId)); setDraft((old) => ({ ...old, branch: String(branchRows.find((row) => row.is_active)?.id || ""), fiscal_year: String(yearRows.find((row) => row.status === "open")?.id || "") })); } catch (reason) { setJournalError(reason instanceof Error ? reason.message : "تعذر تحديث إعدادات الفرع والسنة المالية."); } }} /></Suspense>}
