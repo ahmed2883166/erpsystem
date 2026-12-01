@@ -227,15 +227,6 @@ class StockMovementSerializer(serializers.ModelSerializer):
                 line.pop("cost_amount", None)
         return data
 
-    def validate(self, attrs):
-        request = self.context.get("request")
-        company = attrs.get("company", getattr(self.instance, "company", None))
-        if request and company and has_company_role(request.user, company.pk, ("warehouse_clerk",)) and not has_company_role(request.user, company.pk, ("admin", "accountant")):
-            raw_lines = request.data.get("lines", [])
-            if isinstance(raw_lines, list) and any(isinstance(line, dict) and ("unit_cost" in line or "cost_amount" in line) for line in raw_lines):
-                raise serializers.ValidationError({"lines": "لا يحق لأمين المخزن إدخال أو تعديل تكلفة الصنف."})
-        return attrs
-
     def get_journal_entries(self, obj):
         """التحقق من بيانات get_journal_entries وضمان توافقها مع قواعد وحدة serializers.py قبل الحفظ."""
         return [
@@ -250,7 +241,12 @@ class StockMovementSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         """التحقق من صحة المدخلات واتساق العلاقات قبل قبول بيانات المستند."""
+        request = self.context.get("request")
         company = attrs.get("company", getattr(self.instance, "company", None))
+        if request and company and has_company_role(request.user, company.pk, ("warehouse_clerk",)) and not has_company_role(request.user, company.pk, ("admin", "accountant")):
+            raw_lines = request.data.get("lines", [])
+            if isinstance(raw_lines, list) and any(isinstance(line, dict) and ("unit_cost" in line or "cost_amount" in line) for line in raw_lines):
+                raise serializers.ValidationError({"lines": "لا يحق لأمين المخزن إدخال أو تعديل تكلفة الصنف."})
         movement_type = attrs.get("movement_type", getattr(self.instance, "movement_type", None))
         source = attrs.get("source_warehouse", getattr(self.instance, "source_warehouse", None))
         destination = attrs.get("destination_warehouse", getattr(self.instance, "destination_warehouse", None))
