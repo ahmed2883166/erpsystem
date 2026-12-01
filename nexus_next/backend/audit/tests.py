@@ -45,6 +45,8 @@ class AuditTrailMiddlewareTests(TestCase):
         event = AuditEvent.objects.get()
         self.assertEqual(result.status_code, 201)
         self.assertEqual(event.actor, self.user)
+        self.assertEqual(event.actor_username_snapshot, "audit-user")
+        self.assertEqual(event.actor_name_snapshot, "audit-user")
         self.assertEqual(event.company, self.company)
         self.assertEqual(event.branch, self.branch)
         self.assertEqual(event.object_id, "73")
@@ -214,6 +216,21 @@ class AuditEventApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 1)
         self.assertEqual(response.data["results"][0]["company_id"], self.company.pk)
+
+    def test_audit_events_can_be_filtered_by_actor_and_document(self):
+        event = AuditEvent.objects.create(
+            actor=self.user, actor_username_snapshot="audit-reader",
+            actor_name_snapshot="Audit Reader", company=self.company, branch=self.branch,
+            action="update", resource="purchasing/purchase-orders/12",
+            object_id="12", http_method="PATCH", status_code=200, succeeded=True,
+        )
+        response = self.client.get(
+            "/api/audit/events/?company=%s&object_id=12&actor=audit-reader" % self.company.pk
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["actor_username"], "audit-reader")
+        self.assertEqual(response.data["results"][0]["id"], event.pk)
 
     def test_viewer_role_cannot_read_company_audit_log(self):
         membership = CompanyMembership.objects.get(user=self.user, company=self.company)
