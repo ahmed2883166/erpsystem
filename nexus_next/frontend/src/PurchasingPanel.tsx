@@ -4,7 +4,6 @@
  */
 import AdmIcon from "./AdmIcon";
 import DocumentAuditHistoryButton from "./DocumentAuditHistoryButton";
-import DocumentAuditHistoryButton from "./DocumentAuditHistoryButton";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import PurchaseDocumentPrint, { type PurchasePrintDocument } from "./PurchaseDocumentPrint";
 import DocumentTemplatesPanel from "./DocumentTemplatesPanel";
