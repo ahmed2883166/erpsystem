@@ -1964,6 +1964,8 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
         if settlement.settlement_journal_entry_id:
             if (
                 settlement.settlement_journal_entry.status != JournalEntry.Status.POSTED
+                or settlement.settlement_journal_entry.entry_date != transaction_date
+                or settlement.settlement_journal_entry.fiscal_year_id != fiscal_year.pk
                 or settlement.settlement_expense_account_id != expense_account.pk
                 or settlement.settlement_payable_account_id != payable_account.pk
             ):
@@ -2044,8 +2046,14 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
 
         treasury_doc = settlement.treasury_transaction
         if treasury_doc and treasury_doc.status == TreasuryTransaction.Status.POSTED:
-            if treasury_doc.counter_account_id != payable_account.pk:
-                raise ValidationError("سند الخزينة المرحّل لا يسدد حساب مستحقات نهاية الخدمة المرتبط بالتسوية.")
+            if (
+                treasury_doc.counter_account_id != payable_account.pk
+                or treasury_doc.source_account_id != treasury_account.pk
+                or treasury_doc.amount != settlement.net_amount
+                or treasury_doc.transaction_date != transaction_date
+                or treasury_doc.fiscal_year_id != fiscal_year.pk
+            ):
+                raise ValidationError("سند الخزينة المرحّل لا يطابق حسابات ومبلغ وتاريخ تسوية نهاية الخدمة.")
             settlement.status = EndOfServiceSettlement.Status.PAID
             settlement.paid_by = request.user
             settlement.paid_at = timezone.now()
@@ -2089,6 +2097,8 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
                 or treasury_doc.kind != TreasuryTransaction.Kind.PAYMENT
                 or treasury_doc.source_account_id != treasury_account.pk
                 or treasury_doc.counter_account_id != payable_account.pk
+                or treasury_doc.transaction_date != transaction_date
+                or treasury_doc.fiscal_year_id != fiscal_year.pk
             ):
                 raise ValidationError("بيانات سند الصرف لا تطابق التسوية وحساب الالتزام المعتمدين.")
 
