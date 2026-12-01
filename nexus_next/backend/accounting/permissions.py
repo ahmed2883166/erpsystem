@@ -3,6 +3,28 @@ from rest_framework.permissions import BasePermission, SAFE_METHODS
 from companies.access import has_company_role
 
 
+class WarehouseClerkExcludedPermission(BasePermission):
+    """Allow authenticated users except warehouse clerks outside inventory APIs."""
+
+    message = "هذا القسم غير متاح لدور أمين المخزن."
+
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+        if view.__class__.__module__.startswith("inventory."):
+            return True
+        from companies.models import CompanyMembership
+        return not CompanyMembership.objects.filter(
+            user=request.user,
+            is_active=True,
+            company__is_active=True,
+            role=CompanyMembership.Role.WAREHOUSE_CLERK,
+        ).exists()
+
+    def has_object_permission(self, request, view, obj):
+        return True
+
+
 class CompanyRolePermission(BasePermission):
     """Company membership roles control accounting writes; queryset scoping controls reads."""
 
