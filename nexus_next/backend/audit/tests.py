@@ -201,6 +201,11 @@ class AuditEventApiTests(TestCase):
             action="delete", resource="inventory/products",
             http_method="DELETE", status_code=204, succeeded=True,
         )
+        AuditEvent.objects.create(
+            actor=self.user, company=self.company, branch=self.branch,
+            action="update", resource="hr/employees/7",
+            http_method="PATCH", status_code=200, succeeded=True,
+        )
         self.client = APIClient()
         self.client.force_authenticate(self.user)
 
@@ -217,6 +222,36 @@ class AuditEventApiTests(TestCase):
         response = self.client.get("/api/audit/events/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 0)
+
+    def test_accountant_cannot_read_hr_audit_events(self):
+        response = self.client.get("/api/audit/events/?company=%s" % self.company.pk)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertFalse(any(item["resource"].startswith("hr/") for item in response.data["results"]))
+
+    def test_hr_manager_and_hr_auditor_can_read_only_hr_audit_events(self):
+        for role in ("hr_manager", "hr_auditor"):
+            with self.subTest(role=role):
+                user = get_user_model().objects.create_user(
+                    username="audit-%s" % role, password="test-password"
+                )
+                CompanyMembership.objects.create(
+                    user=user, company=self.company, role=role, all_branches=True
+                )
+                client = APIClient()
+                client.force_authenticate(user)
+                response = client.get("/api/audit/events/?company=%s" % self.company.pk)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data["count"], 1)
+                self.assertEqual(response.data["results"][0]["resource"], "hr/employees/7")
+
+    def test_company_admin_can_read_all_company_audit_modules(self):
+        membership = CompanyMembership.objects.get(user=self.user, company=self.company)
+        membership.role = "admin"
+        membership.save()
+        response = self.client.get("/api/audit/events/?company=%s" % self.company.pk)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 2)
 
     def test_audit_limit_is_bounded(self):
         response = self.client.get("/api/audit/events/?limit=9999")
