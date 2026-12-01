@@ -549,6 +549,74 @@ class EmployeeLeaveBalance(models.Model):
     def available_days(self):
         return self.opening_days + self.accrued_days + self.carryover_days + self.adjustment_days - self.used_days
 
+class EmployeeBusinessTrip(models.Model):
+    """طلب مأمورية عمل وتسويتها المالية مع اعتماد مستقل وسجل تدقيقي."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "بانتظار الاعتماد"
+        APPROVED = "approved", "معتمدة"
+        REJECTED = "rejected", "مرفوضة"
+        SETTLED = "settled", "تمت التسوية"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="business_trips")
+    destination = models.CharField(max_length=180)
+    purpose = models.TextField()
+    start_date = models.DateField()
+    end_date = models.DateField()
+    currency = models.ForeignKey("companies.Currency", on_delete=models.PROTECT)
+    exchange_rate = models.DecimalField(max_digits=18, decimal_places=8, default=1)
+    per_diem_rate = models.DecimalField(max_digits=18, decimal_places=4, default=0)
+    per_diem_days = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    expected_expenses = models.DecimalField(max_digits=18, decimal_places=4, default=0)
+    advance_amount = models.DecimalField(max_digits=18, decimal_places=4, default=0)
+    actual_expenses = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
+    settlement_note = models.TextField(blank=True)
+    settlement_date = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="created_hr_business_trips")
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="decided_hr_business_trips")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    settled_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="settled_hr_business_trips")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-start_date", "-id")
+        indexes = [models.Index(fields=("employee", "status", "start_date"), name="hr_trip_emp_status_idx")]
+        constraints = [
+            models.CheckConstraint(condition=Q(end_date__gte=models.F("start_date")), name="ck_hr_trip_dates"),
+            models.CheckConstraint(condition=Q(exchange_rate__gt=0), name="ck_hr_trip_fx_positive"),
+            models.CheckConstraint(condition=Q(per_diem_rate__gte=0) & Q(per_diem_days__gte=0) & Q(expected_expenses__gte=0) & Q(advance_amount__gte=0), name="ck_hr_trip_amounts_nonnegative"),
+            models.CheckConstraint(condition=Q(actual_expenses__isnull=True) | Q(actual_expenses__gte=0), name="ck_hr_trip_actual_nonnegative"),
+        ]
+
+    @property
+    def per_diem_total(self):
+        return self.per_diem_rate * self.per_diem_days
+
+    @property
+    def expected_total(self):
+        return self.per_diem_total + self.expected_expenses
+
+    @property
+    def settlement_difference(self):
+        if self.actual_expenses is None:
+            return None
+        return self.advance_amount - self.actual_expenses
+
+    def clean(self):
+        super().clean()
+        if self.end_date < self.start_date:
+            raise ValidationError({"end_date": "تاريخ نهاية المأمورية يسبق تاريخ بدايتها."})
+        if self.exchange_rate <= 0:
+            raise ValidationError({"exchange_rate": "سعر الصرف يجب أن يكون أكبر من صفر."})
+        for field in ("per_diem_rate", "per_diem_days", "expected_expenses", "advance_amount"):
+            if getattr(self, field) < 0:
+                raise ValidationError({field: "القيمة لا يمكن أن تكون سالبة."})
+        if self.actual_expenses is not None and self.actual_expenses < 0:
+            raise ValidationError({"actual_expenses": "المصروف الفعلي لا يمكن أن يكون سالبًا."})
+
+
 class EmployeeLoan(models.Model):
     """يمثل سلفة أو قرض موظف وجدول استرداده."""
     class Status(models.TextChoices):
