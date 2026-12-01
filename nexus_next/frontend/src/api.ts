@@ -1555,6 +1555,18 @@ export type HrSalaryHistory = {
   previous_salary:string; new_salary:string;
   change_type:"annual_raise"|"promotion"|"adjustment"; reason:string; created_at:string;
 };
+export type HrStatutoryPayrollReport = {
+  company:number; report_type:"payroll"|"tax"|"insurance"|"loans"|"cost"; date_from:string; date_to:string;
+  branch:number|null; currency_note:string; row_count:number;
+  totals_by_currency:Record<string,{amount:string;employee_share:string;employer_share:string;taxable_base:string;insurance_base:string}>;
+  rows:{
+    employee_id:number;employee_code:string;employee_name:string;branch:string;department:string;currency:string;
+    cycle_id:number;period_start:string;period_end:string;cycle_status:string;code?:string;name?:string;kind?:string;method?:string;
+    basic_salary?:string;earnings?:string;employee_deductions?:string;employer_share?:string;net_pay?:string;company_cost?:string;
+    amount:string;base_amount?:string|null;taxable_base_before_insurance?:string|null;loan_id?:number|null;
+    installment_id?:number|null;due_date?:string|null;share_type?:"employee"|"employer";
+  }[];
+};
 export type HrEmployeePayReport = {
   company:number; date_from:string; date_to:string; branch:number|null; currency_note:string; employee_count:number;
   totals:{earnings:string;employee_deductions:string;employer_share:string;net_pay:string;company_cost:string}|null;
@@ -1656,6 +1668,12 @@ export const hrApi = {
     const q = new URLSearchParams({company:String(companyId),date_from:dateFrom,date_to:dateTo});
     if(branchId) q.set("branch",String(branchId));
     return request<HrEmployeePayReport>(`/api/hr/payroll-cycles/employee-pay-report/?${q.toString()}`);
+  },
+  // تقارير تفصيلية للمرتبات والضرائب والتأمينات والسلف وتكلفة الموظفين.
+  statutoryPayrollReport: (companyId:number, dateFrom:string, dateTo:string, reportType:HrStatutoryPayrollReport["report_type"], branchId?:number) => {
+    const q = new URLSearchParams({company:String(companyId),date_from:dateFrom,date_to:dateTo,report_type:reportType});
+    if(branchId) q.set("branch",String(branchId));
+    return request<HrStatutoryPayrollReport>(`/api/hr/payroll-cycles/statutory-report/?${q.toString()}`);
   },
   // جلب نتائج احتساب دورة المرتبات وتفاصيل عناصرها.
   payrollResults: (id:number) => request<HrPayrollResult[]>(`/api/hr/payroll-cycles/${id}/results/`),
