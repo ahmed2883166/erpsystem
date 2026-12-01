@@ -62,13 +62,6 @@ class WarehouseClerkExcludedPermission(BasePermission):
         if _is_hr_only_for_request(request.user, request, view):
             return False
         from companies.models import CompanyMembership
-        if _is_hr_module(view):
-            return not CompanyMembership.objects.filter(
-                user=request.user,
-                is_active=True,
-                company__is_active=True,
-                role=CompanyMembership.Role.WAREHOUSE_CLERK,
-            ).exists()
         return not CompanyMembership.objects.filter(
             user=request.user,
             is_active=True,
