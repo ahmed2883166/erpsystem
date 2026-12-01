@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import AdmIcon from "./AdmIcon";
 import { api, type CostCenter } from "./api";
 
 type Props = { companyId: number | null };
@@ -76,11 +77,11 @@ export default function CostCentersPanel({ companyId }: Props) {
         <label>كود المركز<input required maxLength={32} value={code} onChange={e => setCode(e.target.value)} placeholder="CC-001" /></label>
         <label>اسم مركز التكلفة<input required maxLength={160} value={name} onChange={e => setName(e.target.value)} placeholder="الإدارة العامة" /></label>
         <label>المركز الأب<select value={parent} onChange={e => setParent(e.target.value)}><option value="">مركز رئيسي</option>{parentOptions.map(item => <option key={item.id} value={item.id}>{item.code} · {item.name_ar}</option>)}</select></label>
-        <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy || !code.trim() || !name.trim()}>{busy ? "جارٍ الحفظ…" : editingId ? "حفظ التعديلات" : "إضافة مركز تكلفة"}</button>{editingId !== null && <button type="button" className="subtle-button" onClick={resetForm} disabled={busy}>إلغاء التعديل</button>}</div>
+        <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy || !code.trim() || !name.trim()}>{busy ? "جارٍ الحفظ…" : <><AdmIcon name={editingId ? "save" : "add"} size={16} /> {editingId ? "حفظ التعديلات" : "إضافة مركز تكلفة"}</>}</button>{editingId !== null && <button type="button" className="subtle-button" onClick={resetForm} disabled={busy}>إلغاء التعديل</button>}</div>
       </form>
-      <div className="section-heading"><div><h3>هيكل مراكز التكلفة</h3><p>يمكن إيقاف المركز بدل حذفه حتى لا تتأثر الحركات السابقة.</p></div><button type="button" className="subtle-button" onClick={() => void load()} disabled={busy}>تحديث</button></div>
+      <div className="section-heading"><div><h3>هيكل مراكز التكلفة</h3><p>يمكن إيقاف المركز بدل حذفه حتى لا تتأثر الحركات السابقة.</p></div><button type="button" className="subtle-button" onClick={() => void load()} disabled={busy}><AdmIcon name="refresh" size={16} /> تحديث</button></div>
       <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>اسم المركز والمسار</th><th>المركز الأب</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>
-        {items.map(item => <tr key={item.id}><td>{item.code}</td><td>{pathOf(item)}</td><td>{item.parent ? byId.get(item.parent)?.name_ar || "—" : "رئيسي"}</td><td><span className={item.is_active ? "status-pill status-posted" : "status-pill"}>{item.is_active ? "نشط" : "موقوف"}</span></td><td><div className="table-actions"><button type="button" className="text-action-button" onClick={() => edit(item)}>تعديل</button><button type="button" className="text-action-button" disabled={busy} onClick={() => void toggle(item)}>{item.is_active ? "إيقاف" : "تفعيل"}</button></div></td></tr>)}
+        {items.map(item => <tr key={item.id}><td>{item.code}</td><td>{pathOf(item)}</td><td>{item.parent ? byId.get(item.parent)?.name_ar || "—" : "رئيسي"}</td><td><span className={item.is_active ? "status-pill status-posted" : "status-pill"}>{item.is_active ? "نشط" : "موقوف"}</span></td><td><div className="table-actions"><button type="button" className="text-action-button" onClick={() => edit(item)}><AdmIcon name="edit" size={16} /> تعديل</button><button type="button" className="text-action-button" disabled={busy} onClick={() => void toggle(item)}><><AdmIcon name="disable" size={16} /> {item.is_active ? "إيقاف" : "تفعيل"}</></button></div></td></tr>)}
         {!items.length && <tr><td colSpan={5} className="table-empty">لا توجد مراكز تكلفة مسجلة لهذه الشركة.</td></tr>}
       </tbody></table></div>
     </>}
