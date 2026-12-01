@@ -355,7 +355,7 @@ class EmployeeProfileHistoryTests(TestCase):
             company=self.company, name="قاعدة القيد المحاسبي لنهاية الخدمة",
             effective_from=date(2026, 1, 1), max_service_months=20,
         )
-        fiscal_year = FiscalYear.objects.create(
+        FiscalYear.objects.create(
             company=self.company, name="2026",
             start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
         )
