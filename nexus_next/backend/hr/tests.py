@@ -1349,6 +1349,30 @@ class LeaveRequestValidationTests(TestCase):
         serializer = self._serializer()
         self.assertTrue(serializer.is_valid(), serializer.errors)
 
+    def test_concurrent_overlapping_pending_leaves_cannot_both_be_approved(self):
+        creator = User.objects.create_user(username="leave_creator", password="test-password")
+        approver = User.objects.create_user(username="leave_approver", password="test-password")
+        for user in (creator, approver):
+            CompanyMembership.objects.create(
+                user=user, company=self.company, role="admin", all_branches=True,
+            )
+        first = LeaveRequest.objects.create(
+            employee=self.employee, kind=LeaveRequest.Kind.ANNUAL,
+            start_date=date(2026, 3, 1), end_date=date(2026, 3, 3),
+            days=Decimal("3"), created_by=creator,
+        )
+        second = LeaveRequest.objects.create(
+            employee=self.employee, kind=LeaveRequest.Kind.ANNUAL,
+            start_date=date(2026, 3, 2), end_date=date(2026, 3, 4),
+            days=Decimal("3"), created_by=creator,
+        )
+        client = APIClient()
+        client.force_authenticate(user=approver)
+        first_approval = client.post(f"/api/hr/leave-requests/{first.pk}/approve/", {}, format="json")
+        self.assertEqual(first_approval.status_code, 200, first_approval.data)
+        second_approval = client.post(f"/api/hr/leave-requests/{second.pk}/approve/", {}, format="json")
+        self.assertEqual(second_approval.status_code, 400, second_approval.data)
+
 
 
 class HRSensitiveRecordAccessTests(TestCase):
