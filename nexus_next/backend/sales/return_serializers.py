@@ -4,6 +4,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from inventory.models import StockMovement, StockMovementLine
+from companies.identity import EmployeeActorNameField
 from .models import SalesInvoice, SalesInvoiceLine, SalesReturn, SalesReturnLine
 
 
@@ -34,6 +35,9 @@ class SalesReturnSerializer(serializers.ModelSerializer):
     journal_number = serializers.CharField(source="journal_entry.entry_number", read_only=True, allow_null=True)
     cost_journal_number = serializers.CharField(source="cost_journal_entry.entry_number", read_only=True, allow_null=True)
     reversal_journal_number = serializers.CharField(source="reversal_journal_entry.entry_number", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    posted_by_name = EmployeeActorNameField(source="journal_entry.posted_by", read_only=True, allow_null=True)
+    reversed_by_name = EmployeeActorNameField(source="reversed_by", read_only=True, allow_null=True)
 
     class Meta:
         model = SalesReturn
@@ -43,7 +47,7 @@ class SalesReturnSerializer(serializers.ModelSerializer):
                   "movement_status", "journal_entry", "journal_number", "cost_journal_entry",
                   "cost_journal_number", "reversal_stock_movement", "reversal_journal_entry",
                   "reversal_journal_number", "reversal_date", "reversed_at", "reversed_by",
-                  "notes", "lines", "line_items", "print_template_snapshot", "created_at", "posted_at")
+                  "created_by_name", "posted_by_name", "reversed_by_name", "notes", "lines", "line_items", "print_template_snapshot", "created_at", "posted_at")
         read_only_fields = ("warehouse", "branch", "status", "net_total", "tax_total", "grand_total",
                             "transaction_net_total", "transaction_tax_total", "transaction_grand_total",
                             "movement_status", "journal_entry", "journal_number", "cost_journal_entry",
