@@ -73,8 +73,8 @@ describe("DashboardPanel", () => {
     expect(screen.getByText("متطابق مع حساب المخزون")).toBeInTheDocument();
     expect(screen.getAllByRole("table")).toHaveLength(2);
     expect(screen.getByText("المقارنة أو الملاحظة")).toBeInTheDocument();
-    expect(screen.getByText("مديونية العملاء")).toBeInTheDocument();
-    expect(screen.getByText("مستحقات الموردين")).toBeInTheDocument();
+    expect(screen.getAllByText("مديونية العملاء")).toHaveLength(2);
+    expect(screen.getAllByText("مستحقات الموردين")).toHaveLength(2);
     expect(fetchMock).toHaveBeenCalledTimes(7);
   });
 
