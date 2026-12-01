@@ -967,7 +967,7 @@ export type StockMovement = {
   id: number; company: number; movement_number: string; movement_type: "receipt" | "issue" | "sup_return" | "sup_rev" | "sal_rev" | "transfer" | "adjustment"; adjustment_reason: "count" | "damage" | "expired" | "write_off" | "other" | "";
   movement_date: string; source_warehouse: number | null; source_warehouse_name: string | null;
   destination_warehouse: number | null; destination_warehouse_name: string | null;
-  status: "draft" | "posted"; notes: string; lines: StockMovementLine[]; journal_entries: { id: number; entry_number: string; branch_code: string; status: string }[]; created_at: string; posted_at: string | null;
+  status: "draft" | "posted"; notes: string; lines: StockMovementLine[]; journal_entries: { id: number; entry_number: string; branch_code: string; status: string }[]; created_by: number | null; created_by_name: string | null; posted_by: number | null; posted_by_name: string | null; created_at: string; posted_at: string | null;
 };
 export type InventoryReorderSuggestions = {
   company:number; as_of:string; count:number; truncated:boolean; basis:string;
