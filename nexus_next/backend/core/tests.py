@@ -157,10 +157,14 @@ class TotpLoginSecurityTests(TestCase):
             role=CompanyMembership.Role.ACCOUNTANT,
         )
 
-    def _login(self):
+    def _login(self, enable_mfa=True):
         return self.client.post(
             "/api/auth/login/",
-            data=json.dumps({"username": self.user.username, "password": "strong-mfa-password"}),
+            data=json.dumps({
+                "username": self.user.username,
+                "password": "strong-mfa-password",
+                "enable_mfa": enable_mfa,
+            }),
             content_type="application/json",
         )
 
@@ -176,8 +180,16 @@ class TotpLoginSecurityTests(TestCase):
         number = (struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1_000_000
         return f"{number:06d}"
 
-    def test_accountant_password_alone_never_creates_authenticated_session(self):
-        response = self._login()
+    def test_accountant_can_login_without_enabling_optional_mfa(self):
+        response = self._login(enable_mfa=False)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()["authenticated"])
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.totp_enabled)
+        self.assertFalse(self.user.totp_pending_secret_encrypted)
+
+    def test_accountant_can_choose_to_enroll_in_optional_mfa_at_login(self):
+        response = self._login(enable_mfa=True)
         self.assertEqual(response.status_code, 200, response.content)
         self.assertTrue(response.json()["mfa_required"])
         self.assertTrue(response.json()["enrollment_required"])
@@ -272,7 +284,7 @@ class TotpLoginSecurityTests(TestCase):
         self.assertEqual(replayed.status_code, 401)
 
 
-    def test_company_admin_role_also_requires_totp(self):
+    def test_company_admin_can_choose_optional_totp(self):
         self.user.company_memberships.update(
             role=CompanyMembership.Role.ADMIN, all_branches=True,
         )
