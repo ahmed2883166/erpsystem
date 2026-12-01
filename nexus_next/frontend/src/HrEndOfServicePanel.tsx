@@ -53,33 +53,33 @@ export default function HrEndOfServicePanel({
     return () => { active = false; };
   }, [companyId]);
 
-  async function run(action: () => Promise<unknown>, success: string) {
+  async function run(action: () => Promise<unknown>, success: string): Promise<boolean> {
     setBusy(true); setError(""); setNotice("");
-    try { await action(); await load(); setNotice(success); }
-    catch (e) { setError(e instanceof Error ? e.message : "تعذر تنفيذ الإجراء."); }
+    try { await action(); await load(); setNotice(success); return true; }
+    catch (e) { setError(e instanceof Error ? e.message : "تعذر تنفيذ الإجراء."); return false; }
     finally { setBusy(false); }
   }
 
   async function submitRule(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!companyId) return;
-    await run(() => hrApi.createEndOfServiceRule({
+    const saved = await run(() => hrApi.createEndOfServiceRule({
       company: companyId, name: ruleDraft.name.trim(), effective_from: ruleDraft.effective_from,
       effective_to: ruleDraft.effective_to || null, monthly_multiplier: ruleDraft.monthly_multiplier,
       max_service_months: Number(ruleDraft.max_service_months), is_active: true,
     }), "تم حفظ إصدار قاعدة نهاية الخدمة.");
-    setRuleDraft(old => ({...old,name:"قاعدة نهاية الخدمة",effective_to:""}));
+    if (saved) setRuleDraft(old => ({...old,name:"قاعدة نهاية الخدمة",effective_to:""}));
   }
 
   async function submitSettlement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft.employee || !draft.rule_set) return;
-    await run(() => hrApi.createEndOfServiceSettlement({
+    const saved = await run(() => hrApi.createEndOfServiceSettlement({
       employee: Number(draft.employee), rule_set: Number(draft.rule_set),
       service_end_date: draft.service_end_date, reason: draft.reason.trim(),
       additional_entitlements: draft.additional_entitlements, deductions: draft.deductions, notes: draft.notes,
     }), "تم إنشاء مسودة التسوية بالحسابات التاريخية للراتب ومدة الخدمة.");
-    setDraft({employee:"",rule_set:"",service_end_date:"",reason:"",additional_entitlements:"0",deductions:"0",notes:""});
+    if (saved) setDraft({employee:"",rule_set:"",service_end_date:"",reason:"",additional_entitlements:"0",deductions:"0",notes:""});
   }
 
   if (!companyId) return <div className="table-empty">اختر الشركة لإدارة تسويات نهاية الخدمة.</div>;
