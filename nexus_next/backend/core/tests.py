@@ -180,7 +180,37 @@ class TotpLoginSecurityTests(TestCase):
         number = (struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1_000_000
         return f"{number:06d}"
 
-    def test_accountant_can_login_without_enabling_optional_mfa(self):
+    def test_accountant_must_enroll_in_mfa_before_a_session_is_created(self):
+        response = self._login(enable_mfa=False)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()["mfa_required"])
+        self.assertTrue(response.json()["enrollment_required"])
+        self.assertFalse(self.client.get("/api/auth/session/").json()["authenticated"])
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.totp_enabled)
+        self.assertTrue(self.user.totp_pending_secret_encrypted)
+
+    def test_company_administrators_and_managers_are_required_to_use_mfa(self):
+        from core.mfa import requires_mfa
+
+        membership = CompanyMembership.objects.get(user=self.user)
+        for role in (
+            CompanyMembership.Role.ADMIN,
+            CompanyMembership.Role.ACCOUNTANT,
+            CompanyMembership.Role.HR_MANAGER,
+            CompanyMembership.Role.PURCHASING_MANAGER,
+            CompanyMembership.Role.SALES_MANAGER,
+            CompanyMembership.Role.WAREHOUSE_MANAGER,
+        ):
+            with self.subTest(role=role):
+                membership.role = role
+                membership.save(update_fields=("role",))
+                self.assertTrue(requires_mfa(self.user))
+
+    def test_viewer_can_login_without_enabling_optional_mfa(self):
+        membership = CompanyMembership.objects.get(user=self.user)
+        membership.role = CompanyMembership.Role.VIEWER
+        membership.save(update_fields=("role",))
         response = self._login(enable_mfa=False)
         self.assertEqual(response.status_code, 200, response.content)
         self.assertTrue(response.json()["authenticated"])
