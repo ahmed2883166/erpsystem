@@ -40,7 +40,7 @@ def _check_transfer_warehouse(user, warehouse, company_id):
 class StockTransferViewSet(viewsets.ModelViewSet):
     serializer_class = StockTransferSerializer
     permission_classes = (CompanyRolePermission,)
-    write_roles = ("admin", "accountant", "warehouse_manager")
+    write_roles = ("admin", "accountant", "warehouse_manager", "warehouse_clerk")
     queryset = StockTransfer.objects.select_related(
         "company", "source_warehouse", "source_warehouse__branch",
         "destination_warehouse", "destination_warehouse__branch",
@@ -90,6 +90,8 @@ class StockTransferViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         transfer = serializer.instance
+        if not has_company_role(self.request.user, transfer.company_id, ("admin", "accountant", "warehouse_manager")):
+            raise PermissionDenied("Transfer draft editing requires warehouse manager or finance role.")
         if transfer.status != StockTransfer.Status.DRAFT:
             raise PermissionDenied("لا يمكن تعديل تحويل تم شحنه أو استلامه.")
         # Only the source branch may edit a draft transfer; serializer validation
