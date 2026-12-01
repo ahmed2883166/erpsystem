@@ -65,7 +65,10 @@ def session_login(request):
     user = authenticate(request, username=username, password=password)
     if not user or not user.is_active:
         return JsonResponse({"detail": "اسم المستخدم أو كلمة المرور غير صحيحة."}, status=401)
-    if requires_mfa(user):
+    enable_mfa = payload.get("enable_mfa", False)
+    if not isinstance(enable_mfa, bool):
+        return JsonResponse({"detail": "اختيار المصادقة الثنائية غير صالح."}, status=400)
+    if requires_mfa(user) or enable_mfa:
         try:
             return JsonResponse(begin_mfa_challenge(request, user))
         except ImproperlyConfigured:
