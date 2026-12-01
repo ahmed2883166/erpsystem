@@ -511,7 +511,7 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
 
 
 class DepartmentViewSet(CompanyScopedViewSet):
-    queryset = Department.objects.select_related("company", "branch").all()
+    queryset = Department.objects.select_related("company", "branch", "parent").all()
     serializer_class = DepartmentSerializer
     filterset_fields = ("company", "branch", "is_active")
     search_fields = ("code", "name_ar")
@@ -527,7 +527,7 @@ class JobGradeViewSet(CompanyScopedViewSet):
 
 
 class JobPositionViewSet(CompanyScopedViewSet):
-    queryset = JobPosition.objects.select_related("company", "department").all()
+    queryset = JobPosition.objects.select_related("company", "department", "grade").all()
     serializer_class = JobPositionSerializer
     filterset_fields = ("company", "department", "is_active")
     search_fields = ("code", "name_ar")
