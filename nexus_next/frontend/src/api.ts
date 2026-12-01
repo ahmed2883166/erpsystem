@@ -1550,6 +1550,7 @@ export type HrPayrollResult = {
   displayed_earnings_total:string; displayed_deductions_total:string; net_pay:string; company_cost:string;
   lines:{code:string;name:string;kind:string;amount:string;display_only:boolean;calculation:Record<string,unknown>}[];
 };
+export type HrEmployeePayslip = HrPayrollResult & {period_start:string;period_end:string;payment_date:string;cycle_status:"posted"|"payment_pending"|"paid"};
 export type HrSalaryHistory = {
   id:number; employee:number; employee_name:string; effective_date:string;
   previous_salary:string; new_salary:string;
@@ -1645,6 +1646,8 @@ export const hrApi = {
   payrollRuleSets: (companyId:number) => request<HrPayrollRuleSet[]>(`/api/hr/payroll-rule-sets/?company=${companyId}&ordering=-effective_from`),
   // إنشاء مجموعة قواعد مرتبات وتأمينات.
   createPayrollRuleSet: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrPayrollRuleSet>("/api/hr/payroll-rule-sets/", {method:"POST",body:JSON.stringify(payload)}); },
+  // جلب مفردات الراتب المنشورة للموظف صاحب الحساب فقط.
+  myPayslips: (companyId:number) => request<HrEmployeePayslip[]>(`/api/hr/payroll-cycles/my-payslips/?company=${companyId}`),
   // جلب دورات المرتبات للشركة.
   payrollCycles: (companyId:number) => request<HrPayrollCycle[]>(`/api/hr/payroll-cycles/?company=${companyId}&ordering=-period_start`),
   // إنشاء دورة مرتبات للفترة المحددة.
