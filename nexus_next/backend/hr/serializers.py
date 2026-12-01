@@ -226,7 +226,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Employee
         fields = (
-            "id", "company", "user", "code", "full_name_ar", "full_name_en", "national_id",
+            "id", "company", "user", "code", "full_name_ar", "full_name_en", "birth_date", "national_id",
             "insurance_number", "is_insured", "insurance_wage", "employment_status", "pension_date",
             "email", "phone", "address", "branch", "branch_name",
             "department", "department_name", "position", "position_name", "manager",
@@ -297,6 +297,24 @@ class EmployeeSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"termination_date": "تاريخ انتهاء الخدمة يسبق تاريخ التعيين."})
         if pension_date and hire_date and pension_date < hire_date:
             raise serializers.ValidationError({"pension_date": "تاريخ الإحالة للمعاش يسبق تاريخ التعيين."})
+        birth_date = attrs.get("birth_date", getattr(self.instance, "birth_date", None))
+        if birth_date and birth_date >= date.today():
+            raise serializers.ValidationError({"birth_date": "تاريخ الميلاد يجب أن يكون في الماضي."})
+        if birth_date and hire_date and birth_date >= hire_date:
+            raise serializers.ValidationError({"birth_date": "تاريخ الميلاد يجب أن يسبق تاريخ التعيين."})
+        if employment_status == Employee.EmploymentStatus.RETIRED and pension_date:
+            if not birth_date:
+                raise serializers.ValidationError({"birth_date": "تاريخ الميلاد مطلوب للتحقق من سن الإحالة للمعاش."})
+            rules = PayrollRuleSet.objects.filter(
+                company_id=company.pk, is_active=True, effective_from__lte=pension_date,
+            ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=pension_date)).order_by("-effective_from")
+            applicable_rule = rules.first()
+            retirement_age = applicable_rule.retirement_age if applicable_rule else 60
+            age = pension_date.year - birth_date.year - ((pension_date.month, pension_date.day) < (birth_date.month, birth_date.day))
+            if age < retirement_age:
+                raise serializers.ValidationError({
+                    "pension_date": f"لا يمكن تسجيل الإحالة للمعاش قبل بلوغ سن التقاعد المعتمد ({retirement_age} سنة)."
+                })
         return attrs
 
     @staticmethod
