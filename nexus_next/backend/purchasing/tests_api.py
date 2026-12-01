@@ -2361,8 +2361,10 @@ class PurchasingWorkflowTests(APITestCase):
             "lines": [{"invoice_line": invoice.data["invoice_lines"][0]["id"], "quantity": "1"}],
         }, format="json")
         self.assertEqual(draft.status_code, 201, draft.data)
+        self.assertEqual(draft.data["created_by_name"], self.user.username)
         posted_return = self.client.post(f"/api/purchasing/returns/{draft.data['id']}/post/", {}, format="json")
         self.assertEqual(posted_return.status_code, 200, posted_return.data)
+        self.assertEqual(posted_return.data["posted_by_name"], self.user.username)
         before_reverse = StockBalance.objects.get(product=self.product, warehouse=self.warehouse)
         self.assertEqual(before_reverse.quantity, Decimal("1.0000"))
         self.assertEqual(before_reverse.inventory_value, Decimal("100.0000"))
@@ -2374,6 +2376,7 @@ class PurchasingWorkflowTests(APITestCase):
         self.assertEqual(reversed_return.status_code, 200, reversed_return.data)
         self.assertEqual(reversed_return.data["status"], "reversed")
         self.assertEqual(reversed_return.data["reversal_movement_status"], "posted")
+        self.assertEqual(reversed_return.data["reversed_by_name"], self.user.username)
         repeated_reverse = self.client.post(
             f"/api/purchasing/returns/{draft.data['id']}/reverse/",
             {"entry_date": "2026-03-14"}, format="json",
