@@ -111,7 +111,7 @@ export default function HrEndOfServicePanel({
       <label>سارية من<input required type="date" value={ruleDraft.effective_from} onChange={e=>setRuleDraft({...ruleDraft,effective_from:e.target.value})}/></label>
       <label>سارية حتى<input type="date" min={ruleDraft.effective_from} value={ruleDraft.effective_to} onChange={e=>setRuleDraft({...ruleDraft,effective_to:e.target.value})}/></label>
       <label>معامل الأجر الشهري<input required type="number" min="0.0001" step="0.0001" value={ruleDraft.monthly_multiplier} onChange={e=>setRuleDraft({...ruleDraft,monthly_multiplier:e.target.value})}/></label>
-      <label>الحد الأقصى لأشهر الخدمة<input required type="number" min="1" max="120" step="1" value={ruleDraft.max_service_months} onChange={e=>setRuleDraft({...ruleDraft,max_service_months:e.target.value})}/></label>
+      <label>الحد الأقصى لأشهر الخدمة<input required type="number" min="1" max="20" step="1" value={ruleDraft.max_service_months} onChange={e=>setRuleDraft({...ruleDraft,max_service_months:e.target.value})}/></label>
       <div className="form-actions form-wide"><button className="primary-button" disabled={busy}>حفظ إصدار القاعدة</button></div>
     </form>
     <div className="data-table-wrap"><table><thead><tr><th>القاعدة</th><th>السريان</th><th>المعامل</th><th>الحد الأقصى</th><th>الحالة</th></tr></thead><tbody>
