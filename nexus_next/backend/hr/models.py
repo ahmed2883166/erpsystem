@@ -1084,3 +1084,140 @@ class EmployeeEmploymentEvent(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValidationError("لا يمكن حذف سجل الحركة الوظيفية للحفاظ على التاريخ الوظيفي.")
+
+
+
+class EndOfServiceRuleSet(CompanyScopedModel):
+    """إصدار مؤرخ لقواعد احتساب مكافأة نهاية الخدمة الخاصة بالشركة."""
+    name = models.CharField(max_length=120)
+    effective_from = models.DateField()
+    effective_to = models.DateField(null=True, blank=True)
+    monthly_multiplier = models.DecimalField(max_digits=8, decimal_places=4, default=1)
+    max_service_months = models.PositiveSmallIntegerField(default=20)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-effective_from",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("company", "name", "effective_from"),
+                name="uq_hr_eos_rule_version",
+            ),
+            models.CheckConstraint(
+                condition=Q(effective_to__isnull=True) | Q(effective_to__gte=models.F("effective_from")),
+                name="ck_hr_eos_rule_dates",
+            ),
+            models.CheckConstraint(
+                condition=Q(monthly_multiplier__gt=0) & Q(max_service_months__gt=0),
+                name="ck_hr_eos_rule_values",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.monthly_multiplier <= 0 or self.max_service_months < 1:
+            raise ValidationError("معامل الاحتساب والحد الأقصى لأشهر الخدمة يجب أن يكونا أكبر من صفر.")
+        if self.effective_to and self.effective_to < self.effective_from:
+            raise ValidationError({"effective_to": "تاريخ نهاية القاعدة يسبق تاريخ بدايتها."})
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            old = type(self).objects.filter(pk=self.pk).first()
+            if old and self.settlements.exists():
+                protected = ("company_id", "effective_from", "monthly_multiplier", "max_service_months")
+                if any(getattr(old, field) != getattr(self, field) for field in protected):
+                    raise ValidationError("قاعدة نهاية الخدمة مرتبطة بتسويات؛ أنشئ إصدارًا جديدًا بدل تعديل القاعدة القديمة.")
+        return super().save(*args, **kwargs)
+
+
+class EndOfServiceSettlement(models.Model):
+    """تسوية نهاية خدمة محفوظة بلقطات مالية مستقلة عن تغييرات بيانات الموظف اللاحقة."""
+    class Status(models.TextChoices):
+        DRAFT = "draft", "مسودة"
+        PENDING = "pending", "بانتظار الاعتماد"
+        APPROVED = "approved", "معتمدة"
+        REJECTED = "rejected", "مرفوضة"
+        PAID = "paid", "تم الصرف"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="end_of_service_settlements")
+    rule_set = models.ForeignKey(EndOfServiceRuleSet, on_delete=models.PROTECT, related_name="settlements")
+    service_start_date = models.DateField()
+    service_end_date = models.DateField()
+    service_months = models.PositiveIntegerField()
+    eligible_months = models.PositiveSmallIntegerField()
+    basic_salary_snapshot = models.DecimalField(max_digits=18, decimal_places=4)
+    monthly_multiplier_snapshot = models.DecimalField(max_digits=8, decimal_places=4)
+    max_service_months_snapshot = models.PositiveSmallIntegerField()
+    base_entitlement = models.DecimalField(max_digits=18, decimal_places=4)
+    additional_entitlements = models.DecimalField(max_digits=18, decimal_places=4, default=0)
+    deductions = models.DecimalField(max_digits=18, decimal_places=4, default=0)
+    net_amount = models.DecimalField(max_digits=18, decimal_places=4)
+    currency = models.ForeignKey("companies.Currency", on_delete=models.PROTECT)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    reason = models.TextField()
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="created_eos_settlements")
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="approved_eos_settlements")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    paid_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="paid_eos_settlements")
+    paid_at = models.DateTimeField(null=True, blank=True)
+    treasury_transaction = models.OneToOneField("treasury.TreasuryTransaction", null=True, blank=True, on_delete=models.PROTECT, related_name="end_of_service_settlement")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-service_end_date", "-id")
+        constraints = [
+            models.UniqueConstraint(fields=("employee", "service_end_date"), name="uq_hr_eos_employee_end_date"),
+            models.CheckConstraint(
+                condition=Q(service_end_date__gte=models.F("service_start_date")),
+                name="ck_hr_eos_service_dates",
+            ),
+            models.CheckConstraint(
+                condition=Q(basic_salary_snapshot__gte=0)
+                & Q(monthly_multiplier_snapshot__gt=0)
+                & Q(base_entitlement__gte=0)
+                & Q(additional_entitlements__gte=0)
+                & Q(deductions__gte=0)
+                & Q(net_amount__gte=0),
+                name="ck_hr_eos_amounts_nonnegative",
+            ),
+        ]
+        indexes = [models.Index(fields=("employee", "status"), name="hr_eos_employee_status_idx")]
+
+    def clean(self):
+        super().clean()
+        if self.rule_set_id and self.rule_set.company_id != self.employee.company_id:
+            raise ValidationError({"rule_set": "قاعدة نهاية الخدمة يجب أن تتبع شركة الموظف."})
+        if self.currency_id and self.currency_id != self.employee.currency_id:
+            raise ValidationError({"currency": "عملة التسوية يجب أن تطابق عملة الموظف."})
+        if self.service_start_date != self.employee.hire_date:
+            raise ValidationError({"service_start_date": "بداية الخدمة يجب أن تطابق تاريخ تعيين الموظف."})
+        if self.service_end_date < self.service_start_date:
+            raise ValidationError({"service_end_date": "تاريخ نهاية الخدمة يسبق تاريخ التعيين."})
+        if self.eligible_months != min(self.service_months, self.max_service_months_snapshot):
+            raise ValidationError({"eligible_months": "الأشهر المحتسبة يجب ألا تتجاوز مدة الخدمة أو الحد الأقصى في القاعدة."})
+        expected = self.basic_salary_snapshot * self.eligible_months * self.monthly_multiplier_snapshot
+        if self.base_entitlement != expected:
+            raise ValidationError({"base_entitlement": "قيمة الاستحقاق الأساسي لا تطابق لقطات الراتب والأشهر ومعامل القاعدة."})
+        if self.net_amount != self.base_entitlement + self.additional_entitlements - self.deductions:
+            raise ValidationError({"net_amount": "صافي التسوية لا يساوي الاستحقاقات بعد خصم المستحقات."})
+        if self.net_amount < 0:
+            raise ValidationError({"net_amount": "صافي التسوية لا يمكن أن يكون سالبًا."})
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            old = type(self).objects.filter(pk=self.pk).first()
+            if old and old.status in (self.Status.APPROVED, self.Status.PAID):
+                protected = (
+                    "employee_id", "rule_set_id", "service_start_date", "service_end_date",
+                    "service_months", "eligible_months", "basic_salary_snapshot",
+                    "monthly_multiplier_snapshot", "max_service_months_snapshot",
+                    "base_entitlement", "additional_entitlements", "deductions",
+                    "net_amount", "currency_id",
+                )
+                if any(getattr(old, field) != getattr(self, field) for field in protected):
+                    raise ValidationError("التسوية المعتمدة أو المصروفة غير قابلة للتعديل؛ استخدم إجراء تصحيح موثق.")
+        return super().save(*args, **kwargs)
