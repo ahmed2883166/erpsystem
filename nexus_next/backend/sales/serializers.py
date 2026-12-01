@@ -114,6 +114,8 @@ class SalesOrderSerializer(serializers.ModelSerializer):
                 tax_code = line.get("tax_code")
                 if tax_code and (not tax_code.is_active or tax_code.company_id != company.pk or tax_code.country != company.country):
                     raise serializers.ValidationError({"lines": "كود الضريبة غير نشط أو لا يتبع الشركة."})
+                if line.get("discount_percent", Decimal("0")) > 0 and not str(line.get("discount_reason", "")).strip():
+                    raise serializers.ValidationError({"lines": "سبب الخصم مطلوب عند إدخال خصم يدوي على أمر البيع."})
         return attrs
 
     def _save_lines(self, order, rows):
@@ -446,6 +448,8 @@ class SalesQuotationSerializer(serializers.ModelSerializer):
                 tax_code = line.get("tax_code")
                 if tax_code and (tax_code.company_id != company.pk or tax_code.country != company.country):
                     raise serializers.ValidationError({"lines": "كود الضريبة لا يتبع الشركة المحددة."})
+                if line.get("discount_percent") is not None and line["discount_percent"] > 0 and not str(line.get("discount_reason", "")).strip():
+                    raise serializers.ValidationError({"lines": "سبب الخصم مطلوب عند إدخال خصم يدوي على عرض السعر."})
         elif not instance:
             raise serializers.ValidationError({"lines": "أضف بندًا واحدًا على الأقل."})
         return attrs
@@ -475,6 +479,7 @@ class SalesQuotationSerializer(serializers.ModelSerializer):
                 quotation=quotation, product=row["product"], quantity=row["quantity"],
                 unit_price=row["unit_price"], tax_rate=row.get("tax_rate", Decimal("0")),
                 tax_code=row.get("tax_code"), discount_percent=discount, discount_rule=rule,
+                discount_reason=(row.get("discount_reason") or ("خصم تلقائي حسب قاعدة العميل" if rule else ("الخصم الافتراضي للعميل" if discount > 0 else ""))),
             )
             line.calculate()
             line.save(update_fields=("tax_rate", "discount_amount", "net_amount", "tax_amount", "total_amount"))
@@ -828,6 +833,8 @@ class SalesInvoiceSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"lines": "سعر الوحدة بالعملة الأساسية مطلوب لكل بند."})
             if delivery and line.get("product") and line["product"].pk != line["delivery_line"].product_id:
                 raise serializers.ValidationError({"lines": "الصنف لا يطابق بند إذن التسليم."})
+            if line.get("discount_percent") is not None and line["discount_percent"] > 0 and not str(line.get("discount_reason", "")).strip():
+                raise serializers.ValidationError({"lines": "سبب الخصم مطلوب عند إدخال خصم يدوي على فاتورة المبيعات."})
             code = line.get("tax_code")
             if code and (
                 code.company_id != company.pk or code.country != company.country or not code.is_active
@@ -964,6 +971,7 @@ class SalesInvoiceSerializer(serializers.ModelSerializer):
                 tax_code=line.get("tax_code"),
                 discount_percent=discount_percent,
                 discount_rule=selected_rule,
+                discount_reason=(line.get("discount_reason") or ("خصم تلقائي حسب قاعدة العميل" if selected_rule else ("الخصم الافتراضي للعميل" if discount_percent > 0 else ""))),
             )
         self._recalculate_invoice(invoice, lines_changed=True)
         return invoice
@@ -1006,6 +1014,7 @@ class SalesInvoiceSerializer(serializers.ModelSerializer):
                 line.tax_rate = data.get("tax_rate", line.tax_rate)
                 line.tax_code = data.get("tax_code", line.tax_code)
                 line.discount_percent = data.get("discount_percent", line.discount_percent)
+                line.discount_reason = data.get("discount_reason", line.discount_reason)
                 line.save()
         invoice = super().update(instance, validated_data)
         if lines is not None:
