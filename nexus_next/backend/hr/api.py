@@ -21,18 +21,18 @@ from approvals.services import refresh_financial_approval
 
 from companies.access import accessible_branches, accessible_companies, can_access_branch, can_access_company, has_company_role, is_platform_owner
 from .models import (
-    AttendanceRecord, Department, Employee, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
+    AttendanceRecord, Department, Employee, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobGrade, JobPosition, LeaveRequest, EmployeeLeaveBalance, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
 )
 from .serializers import (
-    AttendanceRecordSerializer, DepartmentSerializer, EmployeeBusinessTripSerializer, EmployeeDisciplinaryActionSerializer, EmployeeComponentSerializer, EmployeeFamilyMemberSerializer, EmployeeContractSerializer, EmployeeEmploymentEventSerializer,
+    AttendanceRecordSerializer, DepartmentSerializer, EndOfServiceRuleSetSerializer, EndOfServiceSettlementSerializer, EmployeeBusinessTripSerializer, EmployeeDisciplinaryActionSerializer, EmployeeComponentSerializer, EmployeeFamilyMemberSerializer, EmployeeContractSerializer, EmployeeEmploymentEventSerializer,
     EmployeeLoanSerializer, EmployeeSerializer, JobPositionSerializer, LoanInstallmentSerializer,
     LeaveRequestSerializer, EmployeeLeaveBalanceSerializer, EmployeeSalaryHistorySerializer, JobGradeSerializer, PayrollComponentSerializer, PayrollCycleSerializer,
     PayrollResultSerializer, PayrollRuleSetSerializer, RecruitmentRequestSerializer, RecruitmentCandidateSerializer,
     RecruitmentInterviewSerializer, RecruitmentOfferSerializer,
 )
-from .services import calculate_payroll_cycle, post_payroll_cycle, prepare_payroll_payment, complete_payroll_payment, cancel_payroll_payment_preparation
+from .services import salary_for_date, calculate_payroll_cycle, post_payroll_cycle, prepare_payroll_payment, complete_payroll_payment, cancel_payroll_payment_preparation
 from .security import sensitive_value_hash
 
 
@@ -1732,3 +1732,133 @@ class LoanInstallmentViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع الموظف.")
         serializer.save()
 
+
+
+
+class EndOfServiceRuleSetViewSet(CompanyScopedViewSet):
+    queryset = EndOfServiceRuleSet.objects.select_related("company").all()
+    serializer_class = EndOfServiceRuleSetSerializer
+    filterset_fields = ("company", "is_active")
+    ordering_fields = ("effective_from", "name")
+
+    def perform_create(self, serializer):
+        company = serializer.validated_data["company"]
+        self.check_company_write(company.pk, roles=("admin",))
+        serializer.save()
+
+    def perform_update(self, serializer):
+        company = serializer.validated_data.get("company", serializer.instance.company)
+        self.check_company_write(company.pk, roles=("admin",))
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self.check_company_write(instance.company_id, roles=("admin",))
+        if instance.settlements.exists():
+            raise ValidationError("لا يمكن حذف قاعدة مرتبطة بتسويات؛ عطّلها وأنشئ إصدارًا جديدًا.")
+        instance.delete()
+
+
+class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
+    queryset = EndOfServiceSettlement.objects.select_related(
+        "employee", "employee__company", "employee__branch", "rule_set",
+        "currency", "created_by", "approved_by", "paid_by",
+    ).all()
+    serializer_class = EndOfServiceSettlementSerializer
+    filterset_fields = ("employee", "status", "service_end_date")
+    ordering_fields = ("service_end_date", "created_at", "net_amount")
+
+    @staticmethod
+    def _service_months(start_date, end_date):
+        months = (end_date.year - start_date.year) * 12 + end_date.month - start_date.month
+        if end_date.day < start_date.day:
+            months -= 1
+        return max(0, months)
+
+    def perform_create(self, serializer):
+        employee = serializer.validated_data["employee"]
+        rule_set = serializer.validated_data["rule_set"]
+        end_date = serializer.validated_data["service_end_date"]
+        self.check_employee_write(employee, admin_only=True)
+        months = self._service_months(employee.hire_date, end_date)
+        eligible = min(months, rule_set.max_service_months)
+        salary = salary_for_date(employee, end_date)
+        base = salary * eligible * rule_set.monthly_multiplier
+        extras = serializer.validated_data.get("additional_entitlements", Decimal("0"))
+        deductions = serializer.validated_data.get("deductions", Decimal("0"))
+        net = base + extras - deductions
+        if net < 0:
+            raise ValidationError({"deductions": "إجمالي الخصومات يتجاوز قيمة الاستحقاقات."})
+        serializer.save(
+            service_start_date=employee.hire_date,
+            service_months=months,
+            eligible_months=eligible,
+            basic_salary_snapshot=salary,
+            monthly_multiplier_snapshot=rule_set.monthly_multiplier,
+            max_service_months_snapshot=rule_set.max_service_months,
+            base_entitlement=base,
+            net_amount=net,
+            currency=employee.currency,
+            status=EndOfServiceSettlement.Status.DRAFT,
+            created_by=self.request.user,
+        )
+
+    def perform_update(self, serializer):
+        settlement = serializer.instance
+        self.check_employee_write(settlement.employee, admin_only=True)
+        if settlement.status != EndOfServiceSettlement.Status.DRAFT:
+            raise ValidationError("لا يمكن تعديل تسوية بعد إرسالها للاعتماد.")
+        extras = serializer.validated_data.get("additional_entitlements", settlement.additional_entitlements)
+        deductions = serializer.validated_data.get("deductions", settlement.deductions)
+        net = settlement.base_entitlement + extras - deductions
+        if net < 0:
+            raise ValidationError({"deductions": "إجمالي الخصومات يتجاوز قيمة الاستحقاقات."})
+        serializer.save(net_amount=net)
+
+    def perform_destroy(self, instance):
+        self.check_employee_write(instance.employee, admin_only=True)
+        if instance.status != EndOfServiceSettlement.Status.DRAFT:
+            raise ValidationError("لا يمكن حذف تسوية أُرسلت للاعتماد أو تمت معالجتها.")
+        instance.delete()
+
+    @decorators.action(detail=True, methods=("post",))
+    @transaction.atomic
+    def submit(self, request, pk=None):
+        settlement = EndOfServiceSettlement.objects.select_for_update(of=("self",)).get(pk=self.get_object().pk)
+        self.check_employee_write(settlement.employee, admin_only=True)
+        if settlement.status != EndOfServiceSettlement.Status.DRAFT:
+            raise ValidationError("لا يمكن إرسال التسوية إلا من حالة المسودة.")
+        settlement.status = EndOfServiceSettlement.Status.PENDING
+        settlement.submitted_at = timezone.now()
+        settlement.save(update_fields=("status", "submitted_at", "updated_at"))
+        return response.Response(self.get_serializer(settlement).data)
+
+    def _decide(self, request, approve):
+        settlement = EndOfServiceSettlement.objects.select_for_update(of=("self",)).select_related(
+            "employee", "employee__company",
+        ).get(pk=self.get_object().pk)
+        self.check_employee_write(settlement.employee, admin_only=True)
+        if settlement.status != EndOfServiceSettlement.Status.PENDING:
+            raise ValidationError("التسوية ليست في انتظار الاعتماد.")
+        if settlement.created_by_id == request.user.pk or settlement.employee.user_id == request.user.pk:
+            raise PermissionDenied("لا يجوز اعتماد أو رفض تسوية أنشأتها أو تخصك.")
+        settlement.status = (
+            EndOfServiceSettlement.Status.APPROVED if approve
+            else EndOfServiceSettlement.Status.REJECTED
+        )
+        if approve:
+            settlement.approved_by = request.user
+            settlement.approved_at = timezone.now()
+            settlement.save(update_fields=("status", "approved_by", "approved_at", "updated_at"))
+        else:
+            settlement.save(update_fields=("status", "updated_at"))
+        return response.Response(self.get_serializer(settlement).data)
+
+    @decorators.action(detail=True, methods=("post",))
+    @transaction.atomic
+    def approve(self, request, pk=None):
+        return self._decide(request, True)
+
+    @decorators.action(detail=True, methods=("post",))
+    @transaction.atomic
+    def reject(self, request, pk=None):
+        return self._decide(request, False)
