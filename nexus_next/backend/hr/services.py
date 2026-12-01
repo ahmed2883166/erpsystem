@@ -371,7 +371,9 @@ def calculate_payroll_cycle(cycle_id, actor=None):
     cycle.status = PayrollCycle.Status.CALCULATED
     cycle.calculated_by = actor
     cycle.calculated_at = timezone.now()
-    cycle.save(update_fields=("status", "calculated_by", "calculated_at", "updated_at"))
+    cycle.reviewed_by = None
+    cycle.reviewed_at = None
+    cycle.save(update_fields=("status", "calculated_by", "calculated_at", "reviewed_by", "reviewed_at", "updated_at"))
     return {"cycle_id": cycle.pk, "employee_count": len(employees), **{key: str(money(value)) for key, value in totals.items()}}
 
 @transaction.atomic
