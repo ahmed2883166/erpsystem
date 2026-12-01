@@ -14,7 +14,7 @@ import { api, inventoryApi, salesApi, treasuryApi, type Customer, type CustomerR
 
 type Props = { companyId: number | null };
 type DeliveryDraftLine = { product: string; quantity: string; expiry_date: string; order_line?: string };
-type InvoiceDraftLine = { delivery_line?: number; product?: number; product_name: string; quantity: string; max_quantity?: string; unit_price: string; tax_rate: string; tax_code: string; discount_percent: string };
+type InvoiceDraftLine = { delivery_line?: number; product?: number; product_name: string; quantity: string; max_quantity?: string; unit_price: string; tax_rate: string; tax_code: string; discount_percent: string; discount_reason?: string };
 type QuotationDraftLine = { product:string; quantity:string; unit_price:string; tax_rate:string; tax_code:string; discount_percent:string };
 const money = (value: string) => formatMoney(value);
 const statusPill = (status: string) => `status-pill ${{ draft: "draft", posted: "posted", confirmed: "posted", delivered: "posted", cancelled: "cancelled", partially_delivered: "partial", reversed: "reversed", sent: "sent", accepted: "accepted", rejected: "rejected", expired: "expired", partial: "partial" } as Record<string, string>}[status] || "unknown"}`;
@@ -121,7 +121,7 @@ const refreshSequence = useRef(0);
         lines:quoteLines.map(line=>({
           product:Number(line.product),quantity:line.quantity,unit_price:line.unit_price,
           tax_rate:line.tax_rate,tax_code:line.tax_code?Number(line.tax_code):null,
-          ...(line.discount_percent!==""?{discount_percent:line.discount_percent}:{})
+          ...(line.discount_percent!==""?{discount_percent:line.discount_percent}:{}), ...(line.discount_reason?.trim()?{discount_reason:line.discount_reason.trim()}:{})
         })),
       };
       if(editingQuotationId) await salesApi.updateQuotation(editingQuotationId,payload);
@@ -136,7 +136,7 @@ const refreshSequence = useRef(0);
   const beginEditQuotation = (quote:SalesQuotation) => {
     setEditingQuotationId(quote.id);
     setQuoteForm({customer:String(quote.customer),quotation_number:quote.quotation_number,quotation_date:quote.quotation_date,valid_until:quote.valid_until,notes:quote.notes||""});
-    setQuoteLines(quote.quotation_lines.map(line=>({product:String(line.product),quantity:line.quantity,unit_price:line.unit_price,tax_rate:line.tax_rate,tax_code:line.tax_code?String(line.tax_code):"",discount_percent:line.discount_percent})));
+    setQuoteLines(quote.quotation_lines.map(line=>({product:String(line.product),quantity:line.quantity,unit_price:line.unit_price,tax_rate:line.tax_rate,tax_code:line.tax_code?String(line.tax_code):"",discount_percent:line.discount_percent,discount_reason:line.discount_reason||""})));
     setTab("quotations");setShowForm(true);
   };
   const deleteQuotation = async (quote:SalesQuotation) => {
@@ -183,7 +183,7 @@ const refreshSequence = useRef(0);
         requested_delivery_date:orderForm.requested_delivery_date || null, notes:orderForm.notes,
         lines:orderLines.map(line=>({product:Number(line.product),quantity:line.quantity,unit_price:line.unit_price,
           tax_rate:line.tax_rate, tax_code:line.tax_code ? Number(line.tax_code) : null,
-          discount_percent:line.discount_percent || "0"})),
+          discount_percent:line.discount_percent || "0", ...(line.discount_reason?.trim()?{discount_reason:line.discount_reason.trim()}:{})})),
       });
       setShowForm(false); setOrderForm(old=>({...old,order_number:"",notes:""}));
       setOrderLines([{product:"",quantity:"1",unit_price:"0",tax_rate:"0",tax_code:"",discount_percent:""}]);
@@ -235,6 +235,7 @@ const createInvoice = async (event: React.FormEvent) => {
           ...(invoiceForm.transaction_currency ? { transaction_unit_price: line.unit_price } : { unit_price: line.unit_price }),
           tax_rate: line.tax_rate, tax_code: line.tax_code ? Number(line.tax_code) : null,
           ...(line.discount_percent !== "" ? { discount_percent: line.discount_percent } : {}),
+          ...(line.discount_reason?.trim() ? { discount_reason: line.discount_reason.trim() } : {}),
         })),
       };
       if (editingInvoiceId) await salesApi.updateInvoice(editingInvoiceId, { lines: payload.lines });
@@ -263,7 +264,7 @@ const beginEditInvoice = (invoice: SalesInvoice) => {
         max_quantity: String(maxQuantity),
         unit_price: line.transaction_unit_price || line.unit_price, tax_rate: line.tax_rate,
         tax_code: line.tax_code ? String(line.tax_code) : "",
-        discount_percent: line.discount_percent,
+        discount_percent: line.discount_percent, discount_reason: line.discount_reason || "",
       };
     }));
   };
@@ -379,7 +380,7 @@ const post = async (action: () => Promise<unknown>) => {
           <label>سعر الوحدة<input required type="number" min="0" step="0.0001" value={line.unit_price} onChange={e=>setOrderLines(old=>old.map((x,i)=>i===index?{...x,unit_price:e.target.value}:x))}/></label>
           <label>الضريبة %<input type="number" min="0" max="100" step="0.0001" value={line.tax_rate} onChange={e=>setOrderLines(old=>old.map((x,i)=>i===index?{...x,tax_rate:e.target.value}:x))}/></label>
           <label>كود الضريبة<select value={line.tax_code} onChange={e=>{const code=taxCodes.find(x=>x.id===Number(e.target.value));setOrderLines(old=>old.map((x,i)=>i===index?{...x,tax_code:e.target.value,tax_rate:code?.rate||"0"}:x));}}><option value="">بدون كود</option>{taxCodes.map(code=><option key={code.id} value={code.id}>{code.code} · {code.name_ar}</option>)}</select></label>
-          <label>خصم %<input type="number" min="0" max="100" step="0.0001" value={line.discount_percent} onChange={e=>setOrderLines(old=>old.map((x,i)=>i===index?{...x,discount_percent:e.target.value}:x))}/></label>
+          <label>خصم %<input type="number" min="0" max="100" step="0.0001" value={line.discount_percent} onChange={e=>setOrderLines(old=>old.map((x,i)=>i===index?{...x,discount_percent:e.target.value}:x))}/></label><label>سبب الخصم<input type="text" maxLength={300} value={line.discount_reason || ""} onChange={e=>setOrderLines(old=>old.map((x,i)=>i===index?{...x,discount_reason:e.target.value}:x))}/></label>
           <button type="button" className="subtle-button" disabled={orderLines.length===1} onClick={()=>setOrderLines(old=>old.filter((_,i)=>i!==index))}><AdmIcon name="close" size={16} /> حذف</button>
         </div>)}
       </div>
@@ -397,7 +398,7 @@ const post = async (action: () => Promise<unknown>) => {
           <label>الكمية<input required type="number" min="0.0001" step="0.0001" value={line.quantity} onChange={e=>setQuoteLines(old=>old.map((x,i)=>i===index?{...x,quantity:e.target.value}:x))}/></label>
           <label>سعر الوحدة<input required type="number" min="0" step="0.0001" value={line.unit_price} onChange={e=>setQuoteLines(old=>old.map((x,i)=>i===index?{...x,unit_price:e.target.value}:x))}/></label>
           <label>الضريبة %<input type="number" min="0" max="100" step="0.0001" value={line.tax_rate} onChange={e=>setQuoteLines(old=>old.map((x,i)=>i===index?{...x,tax_rate:e.target.value}:x))}/></label>
-          <label>خصم %<input type="number" min="0" max="100" step="0.0001" placeholder="تلقائي حسب القواعد" value={line.discount_percent} onChange={e=>setQuoteLines(old=>old.map((x,i)=>i===index?{...x,discount_percent:e.target.value}:x))}/></label>
+          <label>خصم %<input type="number" min="0" max="100" step="0.0001" placeholder="تلقائي حسب القواعد" value={line.discount_percent} onChange={e=>setQuoteLines(old=>old.map((x,i)=>i===index?{...x,discount_percent:e.target.value}:x))}/></label><label>سبب الخصم<input type="text" maxLength={300} value={line.discount_reason || ""} onChange={e=>setQuoteLines(old=>old.map((x,i)=>i===index?{...x,discount_reason:e.target.value}:x))}/></label>
           <button type="button" className="subtle-button" disabled={quoteLines.length===1} onClick={()=>setQuoteLines(old=>old.filter((_,i)=>i!==index))}>حذف البند</button>
         </div>)}
       </div>
@@ -454,7 +455,7 @@ const post = async (action: () => Promise<unknown>) => {
         <label>{invoiceForm.transaction_currency ? "سعر الوحدة بالعملة الأجنبية" : "سعر الوحدة بالعملة الأساسية"}<input required type="number" min="0" step="0.0001" value={line.unit_price} onChange={e => setInvoiceLines(old => old.map((x,i)=>i===index?{...x,unit_price:e.target.value}:x))} /></label>
         <label>كود الضريبة<select value={line.tax_code} onChange={e => { const selected=taxCodes.find(code=>code.id===Number(e.target.value)); setInvoiceLines(old=>old.map((x,i)=>i===index?{...x,tax_code:e.target.value,tax_rate:selected?.rate || "0"}:x)); }}><option value="">بدون كود — إدخال يدوي</option>{taxCodes.map(code=><option key={code.id} value={code.id}>{code.code} · {code.name_ar} · {code.rate}%</option>)}</select></label>
         {!line.tax_code && <label>الضريبة %<input required type="number" min="0" max="100" step="0.0001" value={line.tax_rate} onChange={e => setInvoiceLines(old => old.map((x,i)=>i===index?{...x,tax_rate:e.target.value}:x))} /></label>}
-        <label>خصم %<input type="number" min="0" max="100" step="0.0001" placeholder="تلقائي حسب قواعد العميل" value={line.discount_percent} onChange={e => setInvoiceLines(old => old.map((x,i)=>i===index?{...x,discount_percent:e.target.value}:x))} /></label>
+        <label>خصم %<input type="number" min="0" max="100" step="0.0001" placeholder="تلقائي حسب قواعد العميل" value={line.discount_percent} onChange={e => setInvoiceLines(old => old.map((x,i)=>i===index?{...x,discount_percent:e.target.value}:x))} /></label><label>سبب الخصم<input type="text" maxLength={300} value={line.discount_reason || ""} onChange={e => setInvoiceLines(old => old.map((x,i)=>i===index?{...x,discount_reason:e.target.value}:x))} /></label>
       </div>)}
       {invoiceForm.mode==="service" && <button type="button" className="subtle-button" onClick={()=>setInvoiceLines(old=>[...old,{product:undefined,product_name:"",quantity:"1",unit_price:"0",tax_rate:"0",tax_code:"",discount_percent:""}])}>إضافة خدمة أخرى</button>}
       <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy || !invoiceLines.length || (invoiceForm.mode==="delivery" ? !invoiceForm.delivery : !invoiceForm.customer || !invoiceForm.branch)}>{busy ? "جارٍ الحفظ…" : editingInvoiceId ? "حفظ تعديلات المسودة" : "حفظ الفاتورة كمسودة"}</button>{editingInvoiceId && <button type="button" className="subtle-button" onClick={() => { setEditingInvoiceId(null); setShowForm(false); setInvoiceLines([]); setInvoiceForm(old => ({...old, delivery:"", customer:"", branch:"", invoice_number:""})); }}>إلغاء التعديل</button>}</div>
