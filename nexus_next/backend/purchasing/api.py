@@ -2050,6 +2050,9 @@ class PurchaseRequisitionViewSet(PurchaseBaseViewSet):
             status=PurchaseRequisition.Status.SUBMITTED,
             submitted_by=request.user,
             submitted_at=timezone.now(),
+            reviewed_by=None,
+            reviewed_at=None,
+            review_note="",
         )
         if updated != 1:
             raise ValidationError("تغيرت حالة الطلب؛ حدّث الشاشة ثم أعد المحاولة.")
