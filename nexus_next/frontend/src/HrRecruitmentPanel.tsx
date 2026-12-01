@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { hrApi, type Branch, type HrDepartment, type HrPosition, type HrRecruitmentRequest, type HrRecruitmentCandidate, type HrRecruitmentOffer } from "./api";
+import { hrApi, type Branch, type HrDepartment, type HrPosition, type HrRecruitmentRequest, type HrRecruitmentCandidate, type HrRecruitmentOffer, type HrRecruitmentInterview } from "./api";
 
 const requestStatus: Record<string,string> = {draft:"مسودة",pending:"بانتظار الاعتماد",approved:"معتمد",rejected:"مرفوض",closed:"مغلق"};
 const stageLabel: Record<string,string> = {applied:"تقديم",screening:"فرز أولي",interview:"مقابلة",offer:"عرض وظيفي",hired:"تم التعيين",rejected:"مرفوض",withdrawn:"انسحب"};
@@ -12,6 +12,7 @@ export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{
   const [requests,setRequests] = useState<HrRecruitmentRequest[]>([]);
   const [candidates,setCandidates] = useState<HrRecruitmentCandidate[]>([]);
   const [offers,setOffers] = useState<HrRecruitmentOffer[]>([]);
+  const [interviews,setInterviews] = useState<HrRecruitmentInterview[]>([]);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
@@ -25,14 +26,14 @@ export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{
   const candidateMap = useMemo(()=>new Map(candidates.map(c=>[c.id,c])),[candidates]);
 
   async function load() {
-    const [structure,requestRows,candidateRows,offerRows] = await Promise.all([
-      hrApi.recruitmentStructure(companyId),hrApi.recruitmentRequests(companyId),hrApi.recruitmentCandidates(companyId),hrApi.recruitmentOffers(companyId),
+    const [structure,requestRows,candidateRows,offerRows,interviewRows] = await Promise.all([
+      hrApi.recruitmentStructure(companyId),hrApi.recruitmentRequests(companyId),hrApi.recruitmentCandidates(companyId),hrApi.recruitmentOffers(companyId),hrApi.recruitmentInterviews(companyId),
     ]);
-    setDepartments(structure[0]); setPositions(structure[1]); setRequests(requestRows); setCandidates(candidateRows); setOffers(offerRows);
+    setDepartments(structure[0]); setPositions(structure[1]); setRequests(requestRows); setCandidates(candidateRows); setOffers(offerRows); setInterviews(interviewRows);
   }
   useEffect(()=>{let active=true; setBusy(true); setError(""); Promise.all([
-    hrApi.recruitmentStructure(companyId),hrApi.recruitmentRequests(companyId),hrApi.recruitmentCandidates(companyId),hrApi.recruitmentOffers(companyId),
-  ]).then(([structure,requestRows,candidateRows,offerRows])=>{if(!active)return;setDepartments(structure[0]);setPositions(structure[1]);setRequests(requestRows);setCandidates(candidateRows);setOffers(offerRows);})
+    hrApi.recruitmentStructure(companyId),hrApi.recruitmentRequests(companyId),hrApi.recruitmentCandidates(companyId),hrApi.recruitmentOffers(companyId),hrApi.recruitmentInterviews(companyId),
+  ]).then(([structure,requestRows,candidateRows,offerRows,interviewRows])=>{if(!active)return;setDepartments(structure[0]);setPositions(structure[1]);setRequests(requestRows);setCandidates(candidateRows);setOffers(offerRows);setInterviews(interviewRows);})
     .catch((reason:unknown)=>{if(active)setError(reason instanceof Error?reason.message:"تعذر تحميل بيانات الهيكل والتوظيف.");})
     .finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[companyId]);
 
@@ -105,6 +106,7 @@ export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{
       <label className="form-wide">تقييم المقابلة<textarea rows={2} value={interviewDraft.feedback} onChange={e=>setInterviewDraft({...interviewDraft,feedback:e.target.value})}/></label>
       <div className="form-actions form-wide"><button className="primary-button" disabled={busy||!candidates.length}>تسجيل المقابلة</button></div>
     </form>
+    <div className="data-table-wrap"><table><thead><tr><th>المرشح</th><th>موعد المقابلة</th><th>النتيجة</th><th>التقييم</th></tr></thead><tbody>{interviews.map(row=><tr key={row.id}><td>{candidateMap.get(row.candidate)?.full_name||"—"}</td><td>{new Date(row.scheduled_at).toLocaleString("ar-EG")}</td><td>{{scheduled:"مجدولة",passed:"اجتاز",failed:"لم يجتز",on_hold:"معلق"}[row.result]}</td><td>{row.feedback||"—"}</td></tr>)}</tbody></table>{!interviews.length&&<div className="table-empty">لا توجد مقابلات مسجلة.</div>}</div>
     <form className="form-grid" onSubmit={submitOffer}>
       <label>المرشح المؤهل للعرض<select required value={offerDraft.candidate} onChange={e=>setOfferDraft({...offerDraft,candidate:e.target.value})}><option value="">اختر مرشحًا في مرحلة المقابلة</option>{candidates.filter(c=>c.stage==="interview").map(c=><option key={c.id} value={c.id}>{c.full_name}</option>)}</select></label>
       <label>الراتب المعروض<input required type="number" min="0" step="0.0001" value={offerDraft.salary} onChange={e=>setOfferDraft({...offerDraft,salary:e.target.value})}/></label>
