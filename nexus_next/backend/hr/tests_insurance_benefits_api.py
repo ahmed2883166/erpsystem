@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -9,6 +9,10 @@ from companies.models import Branch, Company, CompanyMembership, Currency
 from hr.models import Employee
 
 
+@override_settings(
+    FIELD_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    FIELD_HASH_KEY="admrail-test-insurance-benefits-key",
+)
 class EmployeeInsuranceAndBenefitsApiTests(TestCase):
     def setUp(self):
         self.currency = Currency.objects.create(code="EGP", name_ar="جنيه مصري")
