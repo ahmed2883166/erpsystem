@@ -1607,6 +1607,44 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
         cycle.save(update_fields=("status", "approved_by", "approved_at", "updated_at"))
         return response.Response(self.get_serializer(cycle).data)
 
+    @decorators.action(detail=False, methods=("get",), url_path="my-payslips")
+    def my_payslips(self, request):
+        """إرجاع مفردات الرواتب المنشورة للموظف صاحب الحساب فقط."""
+        try:
+            company_id = int(request.query_params.get("company", ""))
+        except (TypeError, ValueError):
+            raise ValidationError({"company": "حدد الشركة المطلوبة."}) from None
+        if not has_company_role(request.user, company_id, ("employee",)):
+            raise PermissionDenied("مفردات الراتب متاحة لحساب الموظف المرتبط بالشركة فقط.")
+        employee = Employee.objects.filter(company_id=company_id, user=request.user).select_related(
+            "branch", "department", "currency",
+        ).first()
+        if not employee:
+            return response.Response([])
+        if not can_access_branch(request.user, employee.branch_id, company_id):
+            raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع ملفك الوظيفي.")
+        rows = PayrollResult.objects.filter(
+            employee=employee,
+            cycle__status__in=(
+                PayrollCycle.Status.POSTED,
+                PayrollCycle.Status.PAYMENT_PENDING,
+                PayrollCycle.Status.PAID,
+            ),
+        ).select_related("cycle").prefetch_related("lines").order_by(
+            "-cycle__period_start", "-pk",
+        )[:24]
+        serialized = PayrollResultSerializer(rows, many=True).data
+        return response.Response([
+            {
+                **row,
+                "period_start": result.cycle.period_start,
+                "period_end": result.cycle.period_end,
+                "payment_date": result.cycle.payment_date,
+                "cycle_status": result.cycle.status,
+            }
+            for row, result in zip(serialized, rows)
+        ])
+
     @decorators.action(detail=True, methods=("get",))
     def results(self, request, pk=None):
         """عرض نتائج احتساب المرتبات وتفاصيل الموظفين."""
