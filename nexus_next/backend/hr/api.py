@@ -1587,7 +1587,7 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
     def approve(self, request, pk=None):
         """اعتماد دورة المرتبات مع قفل السجل ومنع الاعتماد الذاتي."""
         cycle = self.get_object()
-        self.check_company_write(cycle.company_id, roles=("admin",))
+        self.check_company_write(cycle.company_id, roles=("admin", "hr_manager"))
         cycle = PayrollCycle.objects.select_for_update().get(pk=cycle.pk)
         if cycle.status != PayrollCycle.Status.REVIEW:
             raise ValidationError("الدورة يجب أن تكون تحت المراجعة قبل الاعتماد.")
@@ -1995,6 +1995,8 @@ class EndOfServiceRuleSetViewSet(CompanyScopedViewSet):
 
 class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
     read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    admin_roles = ("admin", "accountant", "hr_manager")
     queryset = EndOfServiceSettlement.objects.select_related(
         "employee", "employee__company", "employee__branch", "rule_set",
         "currency", "created_by", "approved_by", "paid_by",
@@ -2025,7 +2027,7 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
         employee = serializer.validated_data["employee"]
         rule_set = serializer.validated_data["rule_set"]
         end_date = serializer.validated_data["service_end_date"]
-        self.check_employee_write(employee, admin_only=True)
+        self.check_employee_write(employee)
         months = self._service_months(employee.hire_date, end_date)
         eligible = min(months, rule_set.max_service_months)
         salary = salary_for_date(employee, end_date)
@@ -2204,7 +2206,8 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
             "settlement_expense_account", "settlement_payable_account",
         ).get(pk=self.get_object().pk)
         employee = settlement.employee
-        self.check_employee_write(employee, admin_only=True)
+        if not has_company_role(request.user, employee.company_id, ("admin", "accountant")):
+            raise PermissionDenied("صرف تسوية نهاية الخدمة متاح للمحاسب أو مدير الشركة فقط.")
 
         if settlement.status == EndOfServiceSettlement.Status.PAID:
             return response.Response(self.get_serializer(settlement).data)
