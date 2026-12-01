@@ -76,15 +76,26 @@ DATABASES = {"default": {
     },
 }}
 
-# Cache مشترك عبر PostgreSQL حتى تعمل تقارير الملخص بأمان مع أكثر من عملية تطبيق.
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
-        "LOCATION": "admrail_cache",
-        "TIMEOUT": 300,
-        "OPTIONS": {"MAX_ENTRIES": 10000, "CULL_FREQUENCY": 3},
+# Redis is preferred for shared, low-latency report caching.
+# DatabaseCache remains the safe multi-process fallback for offline/LAN deployments.
+REDIS_URL = env.str("REDIS_URL", default="")
+if REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+            "TIMEOUT": 300,
+        }
     }
-}
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+            "LOCATION": "admrail_cache",
+            "TIMEOUT": 300,
+            "OPTIONS": {"MAX_ENTRIES": 10000, "CULL_FREQUENCY": 3},
+        }
+    }
 
 # إعداد تنبيه التحقق اليومي من أرصدة الفترات؛ البريد اختياري ويعمل عبر خادم SMTP محلي أو شبكي.
 ROLLUP_ALERT_EMAILS = env.list("ROLLUP_ALERT_EMAILS", default=[])

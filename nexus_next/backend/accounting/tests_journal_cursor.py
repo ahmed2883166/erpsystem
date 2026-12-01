@@ -53,6 +53,16 @@ class JournalEntryKeysetPaginationTests(TestCase):
             role="accountant",
             all_branches=True,
         )
+        cls.peer_user = User.objects.create_user(
+            username="journal-keyset-peer",
+            password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=cls.peer_user,
+            company=cls.company,
+            role="accountant",
+            all_branches=True,
+        )
 
     def setUp(self):
         self.client = APIClient()
@@ -129,7 +139,23 @@ class JournalEntryKeysetPaginationTests(TestCase):
             "Repeated journal summary should use the shared cache.",
         )
 
+        peer_client = APIClient()
+        peer_client.force_authenticate(user=self.peer_user)
+        with CaptureQueriesContext(connection) as peer_queries:
+            peer_cached = peer_client.get(url)
+        self.assertEqual(peer_cached.data, first.data)
+        self.assertFalse(
+            any(
+                "COUNT(" in query["sql"].upper()
+                and "ACCOUNTING_JOURNALENTRY" in query["sql"].upper()
+                for query in peer_queries.captured_queries
+            ),
+            "Users with the same company/branch scope should share summary cache entries.",
+        )
+
         self.create_entry(2)
         _invalidate_journal_summary(self.company.pk)
         refreshed = self.client.get(url)
         self.assertEqual(refreshed.data["total"], 2)
+        peer_refreshed = peer_client.get(url)
+        self.assertEqual(peer_refreshed.data["total"], 2)

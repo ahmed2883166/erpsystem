@@ -1190,17 +1190,17 @@ class JournalEntryViewSet(AccountingViewSet):
         """تجهيز مجموعة السجلات مع حسم نطاق الصلاحيات إلى قوائم معرفات صغيرة قبل استعلام القيود."""
         qs = self.queryset
         if self.request.user.is_superuser and not is_platform_owner(self.request.user):
+            self._journal_access_scope = ("superuser", self.request.user.pk)
             return qs
-        # Keep membership/branch authorization in the same request, but avoid
-        # embedding multi-join DISTINCT subqueries in every journal query.
-        # PostgreSQL otherwise chooses a full scan of the million-row journal
-        # table for COUNT/summary despite the company/branch covering index.
+        # Materialize the same authorization scope used by the queryset so
+        # users with identical company/branch access can share summary cache entries.
         company_ids = tuple(
-            accessible_companies(self.request.user).values_list("pk", flat=True)
+            accessible_companies(self.request.user).order_by("pk").values_list("pk", flat=True)
         )
         branch_ids = tuple(
-            accessible_branches(self.request.user).values_list("pk", flat=True)
+            accessible_branches(self.request.user).order_by("pk").values_list("pk", flat=True)
         )
+        self._journal_access_scope = (company_ids, branch_ids)
         return qs.filter(company_id__in=company_ids, branch_id__in=branch_ids)
 
     @decorators.action(detail=False, methods=("get",), url_path="summary")
@@ -1214,7 +1214,11 @@ class JournalEntryViewSet(AccountingViewSet):
             fingerprint = hashlib.sha256(
                 request.query_params.urlencode().encode("utf-8")
             ).hexdigest()
-            cache_key = f"journal-summary:{request.user.pk}:{company_id}:{version}:{fingerprint}"
+            access_scope = getattr(self, "_journal_access_scope", ("user", request.user.pk))
+            scope_fingerprint = hashlib.sha256(
+                json.dumps(access_scope, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()[:20]
+            cache_key = f"journal-summary:{scope_fingerprint}:{company_id}:{version}:{fingerprint}"
             cached = cache.get(cache_key)
             if cached is not None:
                 return response.Response(cached)

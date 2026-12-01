@@ -28,3 +28,4 @@ sqlparse==0.6.1
 typing-extensions==4.16.0
 waitress==3.0.2
 whitenoise==6.12.0
+redis==6.4.0

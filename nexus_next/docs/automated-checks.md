@@ -40,3 +40,10 @@ The tasks run under the current Windows user and only when that user is logged o
 ## Stable hash key
 
 Keep FIELD_HASH_KEY unchanged after data has been stored. Changing it breaks exact-match searches for hashed national IDs. Field-encryption keys may be rotated using the documented MultiFernet process; hash keys are not part of that rotation.
+
+
+## Shared report cache
+
+Set REDIS_URL in backend/.env to a local Redis-compatible service (for example, redis://127.0.0.1:6379/0) when running multiple application processes. The application then uses Django's RedisCache backend. If REDIS_URL is blank, the shared PostgreSQL DatabaseCache remains enabled; it is slower but works without a separate cache service. MFA failure counters are database-backed and do not depend on Redis.
+
+The concurrent-user CI benchmark uses a Redis service, 64 Waitress threads, and a 64-connection PostgreSQL pool to measure a 100-user stress profile. Production pool size should be tuned to the PostgreSQL server's available connections and RAM; do not copy the CI values blindly.

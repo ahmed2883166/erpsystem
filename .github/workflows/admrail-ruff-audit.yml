@@ -37,11 +37,22 @@ jobs:
           echo "RUFF_EXIT_CODE=$result"
           echo "RUFF_FINDING_COUNT=$(grep -cE ':[0-9]+:[0-9]+: [A-Z][0-9]+ ' ruff-audit.txt || true)"
           exit 0
+      - name: Audit targeted reliability and security rules
+        shell: bash
+        run: |
+          set +e
+          ruff check . --select B905,S310,S608,S603 --exclude "*tests*" --output-format concise > ruff-targeted-audit.txt 2>&1
+          result=$?
+          cat ruff-targeted-audit.txt
+          echo "TARGETED_RUFF_EXIT_CODE=$result"
+          exit 0
       - name: Upload complete Ruff report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: AdmRail-Ruff-Full-Audit
-          path: nexus_next/backend/ruff-audit.txt
+          path: |
+            nexus_next/backend/ruff-audit.txt
+            nexus_next/backend/ruff-targeted-audit.txt
           if-no-files-found: warn
           retention-days: 14
