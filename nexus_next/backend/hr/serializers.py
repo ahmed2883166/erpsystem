@@ -70,7 +70,20 @@ class JobPositionSerializer(serializers.ModelSerializer):
         return Employee.objects.filter(company_id=obj.company_id, position_id=obj.pk, status=Employee.Status.ACTIVE).count()
 
     def get_vacancies(self, obj):
-        return max(obj.approved_headcount - self.get_active_employee_count(obj), 0)
+        reserved = RecruitmentRequest.objects.filter(
+            position_id=obj.pk, status=RecruitmentRequest.Status.APPROVED,
+        ).prefetch_related("candidates")
+        reserved_count = sum(
+            max(
+                item.headcount - sum(
+                    1 for candidate in item.candidates.all()
+                    if candidate.stage == RecruitmentCandidate.Stage.HIRED
+                ),
+                0,
+            )
+            for item in reserved
+        )
+        return max(obj.approved_headcount - self.get_active_employee_count(obj) - reserved_count, 0)
 
     def validate(self, attrs):
         """التحقق من صحة البيانات والعلاقات المرتبطة قبل حفظ السجل."""
