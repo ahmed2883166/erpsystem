@@ -227,7 +227,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
             for field in ("basic_salary", "insurance_wage", "payment_method", "bank_name", "bank_account"):
                 if field in self.fields:
                     self.fields[field].read_only = True
-        if request is not None and self.instance is not None and not self._can_view_sensitive_data(self.instance):
+        if request is not None and isinstance(self.instance, Employee) and not self._can_view_sensitive_data(self.instance):
             for field in ("national_id", "insurance_number", "bank_account"):
                 if field in self.fields:
                     self.fields[field].read_only = True
