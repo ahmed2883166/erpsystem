@@ -1655,6 +1655,8 @@ export const hrApi = {
     request<HrDepartment[]>(`/api/hr/departments/?company=${companyId}&is_active=true`),
     request<HrPosition[]>(`/api/hr/positions/?company=${companyId}&is_active=true`),
   ]),
+  createHrDepartment: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrDepartment>("/api/hr/departments/", {method:"POST",body:JSON.stringify(payload)}); },
+  createHrPosition: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrPosition>("/api/hr/positions/", {method:"POST",body:JSON.stringify(payload)}); },
   recruitmentRequests: (companyId:number) => request<HrRecruitmentRequest[]>(`/api/hr/recruitment-requests/?company=${companyId}&ordering=-created_at`),
   createRecruitmentRequest: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentRequest>("/api/hr/recruitment-requests/", {method:"POST",body:JSON.stringify(payload)}); },
   recruitmentRequestAction: async (id:number, action:"submit"|"approve"|"reject"|"close") => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentRequest>(`/api/hr/recruitment-requests/${id}/${action}/`, {method:"POST"}); },
