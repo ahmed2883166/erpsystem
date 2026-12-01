@@ -1202,3 +1202,11 @@ button:focus-visible,a:focus-visible{outline:3px solid rgba(45,145,129,.35);outl
 .dashboard-kpi-table-value{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;color:#263d40}
 .dashboard-kpi-table-action{min-height:32px;padding:5px 9px;white-space:nowrap}
 @media(max-width:760px){.dashboard-kpi-table-wrap{margin:0 12px}.dashboard-kpi-table{min-width:650px}}
+
+
+/* أعمار الذمم: جدول موحد للعملاء والموردين بدل البطاقات المنفصلة. */
+.dashboard-aging-table-wrap{margin:0 22px}
+.dashboard-aging-table{width:100%;min-width:850px;border-collapse:collapse}
+.dashboard-aging-table th,.dashboard-aging-table td{padding:11px 10px;text-align:right;white-space:nowrap}
+.dashboard-aging-table tbody td:first-child{font-weight:750;color:#344b49}
+@media(max-width:760px){.dashboard-aging-table-wrap{margin:0 12px}.dashboard-aging-table{min-width:850px}}
