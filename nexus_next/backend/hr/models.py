@@ -157,7 +157,7 @@ class RecruitmentOffer(models.Model):
     candidate = models.OneToOneField(RecruitmentCandidate, on_delete=models.PROTECT, related_name="offer")
     salary = models.DecimalField(max_digits=18, decimal_places=4)
     currency = models.ForeignKey("companies.Currency", on_delete=models.PROTECT)
-    contract_type = models.CharField(max_length=16, choices=Employee.ContractType.choices)
+    contract_type = models.CharField(max_length=16, choices=(("permanent", "دائم"), ("fixed", "محدد المدة"), ("temporary", "مؤقت"), ("part_time", "دوام جزئي")))
     proposed_start_date = models.DateField()
     expires_on = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
