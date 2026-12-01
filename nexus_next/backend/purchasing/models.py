@@ -110,6 +110,7 @@ class PurchaseInvoice(models.Model):
     journal_entry = models.OneToOneField("accounting.JournalEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="purchase_invoice")
     created_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="created_purchase_invoices")
     created_at = models.DateTimeField(auto_now_add=True)
+    posted_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="posted_purchase_invoices")
     posted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -614,6 +615,7 @@ class PurchaseOrder(models.Model):
     notes = models.TextField(blank=True)
     created_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="created_purchase_orders")
     created_at = models.DateTimeField(auto_now_add=True)
+    confirmed_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="confirmed_purchase_orders")
     confirmed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -854,6 +856,8 @@ class PurchaseRequisition(models.Model):
     notes = models.TextField(blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
     requested_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="purchase_requisitions")
+    submitted_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="submitted_purchase_requisitions")
+    submitted_at = models.DateTimeField(null=True, blank=True)
     reviewed_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="reviewed_purchase_requisitions")
     reviewed_at = models.DateTimeField(null=True, blank=True)
     review_note = models.TextField(blank=True)
