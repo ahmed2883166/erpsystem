@@ -95,7 +95,7 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
         self._create_journal_lines()
 
         self.journal_list_url = (
-            f"/api/accounting/journal-entries/?company={self.company.pk}&page=1&page_size=50"
+            f"/api/accounting/journal-entries/?company={self.company.pk}&page_size=50"
         )
         self.journal_summary_url = (
             f"/api/accounting/journal-entries/summary/?company={self.company.pk}"
@@ -234,7 +234,7 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
             self.journal_summary_url, verified=False
         )
         self.assertNotIn("count", journal_list_payload)
-        self.assertEqual(len(journal_list_payload["results"]), min(100, self.total_lines // 2))
+        self.assertEqual(len(journal_list_payload["results"]), min(50, self.total_lines // 2))
         self.assertIsNotNone(journal_list_payload["next"])
         self.assertIsNone(journal_list_payload["previous"])
         self.assertEqual(journal_summary_payload["total"], self.total_lines // 2)
