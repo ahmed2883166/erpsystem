@@ -531,8 +531,6 @@ class EmployeeLeaveBalance(models.Model):
         super().clean()
         if self.year < 2000 or self.year > 2200:
             raise ValidationError({"year": "سنة رصيد الإجازة غير صحيحة."})
-        if self.employee_id and self.employee.company_id != self.employee.company_id:
-            raise ValidationError("الموظف غير صالح لهذا الرصيد.")
         if min(self.opening_days, self.accrued_days, self.carryover_days) < 0:
             raise ValidationError("أرصدة الإجازات الأساسية لا يمكن أن تكون سالبة.")
 
