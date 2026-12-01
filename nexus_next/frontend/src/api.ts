@@ -1692,6 +1692,22 @@ export const hrApi = {
   recruitmentOffers: (companyId:number) => request<HrRecruitmentOffer[]>(`/api/hr/recruitment-offers/?candidate__request__company=${companyId}&ordering=-created_at`),
   createRecruitmentOffer: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentOffer>("/api/hr/recruitment-offers/", {method:"POST",body:JSON.stringify(payload)}); },
   recruitmentOfferAction: async (id:number,action:"send"|"accept"|"decline"|"hire"|"reopen") => { await request<{detail:string}>("/api/csrf/"); return request<{offer:HrRecruitmentOffer;employee_id?:number}>(`/api/hr/recruitment-offers/${id}/${action}/`, {method:"POST"}); },
+  endOfServiceRules: (companyId:number) => request<HrEndOfServiceRule[]>(`/api/hr/end-of-service-rules/?company=${companyId}&ordering=-effective_from`),
+  createEndOfServiceRule: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrEndOfServiceRule>("/api/hr/end-of-service-rules/", {method:"POST",body:JSON.stringify(payload)}); },
+  endOfServiceSettlements: (companyId:number) => request<HrEndOfServiceSettlement[]>(`/api/hr/end-of-service-settlements/?company=${companyId}&ordering=-service_end_date`),
+  createEndOfServiceSettlement: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrEndOfServiceSettlement>("/api/hr/end-of-service-settlements/", {method:"POST",body:JSON.stringify(payload)}); },
+  endOfServiceAction: async (id:number,action:"submit"|"approve"|"reject") => { await request<{detail:string}>("/api/csrf/"); return request<HrEndOfServiceSettlement>(`/api/hr/end-of-service-settlements/${id}/${action}/`, {method:"POST",body:"{}"}); },
+  payEndOfServiceSettlement: async (id:number,payload:{treasury_account:number;expense_account:number}) => { await request<{detail:string}>("/api/csrf/"); return request<HrEndOfServiceSettlement>(`/api/hr/end-of-service-settlements/${id}/pay/`, {method:"POST",body:JSON.stringify(payload)}); },
+};
+
+export type HrEndOfServiceRule = {id:number;company:number;name:string;effective_from:string;effective_to:string|null;monthly_multiplier:string;max_service_months:number;is_active:boolean};
+export type HrEndOfServiceSettlement = {
+  id:number;employee:number;employee_name:string;rule_set:number;rule_name:string;service_start_date:string;service_end_date:string;
+  service_months:number;eligible_months:number;basic_salary_snapshot:string;monthly_multiplier_snapshot:string;
+  max_service_months_snapshot:number;base_entitlement:string;additional_entitlements:string;deductions:string;net_amount:string;
+  currency:number;currency_code:string;status:"draft"|"pending"|"approved"|"rejected"|"paid";reason:string;notes:string;
+  created_by:number|null;approved_by:number|null;approved_at:string|null;paid_by:number|null;paid_at:string|null;
+  treasury_transaction:number|null;approval_pending?:boolean;detail?:string;
 };
 
 export type HrPayrollComponent = {id:number;company:number;code:string;name_ar:string;kind:"earning"|"deduction"|"employer_share";method:"fixed"|"percent_basic"|"per_day"|"per_hour"|"friday_double_day"|"employee_insurance"|"employer_insurance"|"progressive_tax"|"manual";default_value:string;affects_taxable_base:boolean;affects_insurance_base:boolean;requires_approval:boolean;is_active:boolean;expense_account:number|null;payable_account:number|null};
