@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.contrib.auth.models import Permission
 from rest_framework.test import APIClient
 
@@ -17,6 +17,55 @@ from treasury.services import (
 )
 from .models import AccountRole, ChartOfAccount, CostCenter, JournalEntry, JournalLine, TaxCode
 from .services import post_journal, reverse_operational_journal
+from .permissions import WarehouseClerkExcludedPermission
+
+
+class WarehouseClerkCompanyScopeTests(TestCase):
+    def setUp(self):
+        currency = Currency.objects.create(code="WCS", name_ar="عملة اختبار")
+        self.warehouse_company = Company.objects.create(
+            code="WCS-A", name_ar="شركة أمين المخزن", country="EG",
+            activity="commercial", base_currency=currency,
+        )
+        self.accounting_company = Company.objects.create(
+            code="WCS-B", name_ar="شركة المحاسب", country="EG",
+            activity="commercial", base_currency=currency,
+        )
+        self.user = User.objects.create_user(
+            username="multi-company-roles", password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=self.user, company=self.warehouse_company,
+            role="warehouse_clerk", all_branches=True,
+        )
+        CompanyMembership.objects.create(
+            user=self.user, company=self.accounting_company,
+            role="accountant", all_branches=True,
+        )
+        self.permission = WarehouseClerkExcludedPermission()
+        self.view = type(
+            "SalesViewSet", (),
+            {"__module__": "sales.api", "kwargs": {}, "queryset": None},
+        )()
+
+    def test_warehouse_clerk_role_does_not_block_another_company(self):
+        request = RequestFactory().get(
+            "/api/sales/invoices/", {"company": self.accounting_company.pk},
+        )
+        request.user = self.user
+        self.assertTrue(self.permission.has_permission(request, self.view))
+
+    def test_warehouse_clerk_role_still_blocks_its_own_company(self):
+        request = RequestFactory().get(
+            "/api/sales/invoices/", {"company": self.warehouse_company.pk},
+        )
+        request.user = self.user
+        self.assertFalse(self.permission.has_permission(request, self.view))
+
+    def test_unscoped_request_is_denied_when_operational_membership_is_ambiguous(self):
+        request = RequestFactory().get("/api/sales/invoices/")
+        request.user = self.user
+        self.assertFalse(self.permission.has_permission(request, self.view))
 
 
 class PostingEngineTests(TestCase):
