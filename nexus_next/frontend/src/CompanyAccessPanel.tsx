@@ -8,7 +8,7 @@ import { api, type Branch, type CompanyMembership, type CompanyUserLookup } from
 
 type Props = { companyId: number | null };
 const roleNames: Record<CompanyMembership["role"], string> = {
-  admin: "مدير الشركة", accountant: "محاسب", viewer: "مشاهد",
+  admin: "مدير الشركة", accountant: "محاسب", viewer: "مشاهد", warehouse_clerk: "أمين مخزن",
 };
 
 // شاشة إدارة مستخدمي الشركة وتحديد الأدوار ونطاق الفروع المسموح بها.
@@ -117,7 +117,7 @@ const toggle = (items: number[], id: number, setter: (value: number[]) => void) 
       </form>
       {users.length > 0 && <form className="inventory-form" onSubmit={create}>
         <label>المستخدم<select required value={selectedUser} onChange={e => setSelectedUser(e.target.value)}><option value="">اختر المستخدم</option>{users.map(user => <option key={user.id} value={user.id}>{user.display_name || user.username} · @{user.username}</option>)}</select></label>
-        <label>الدور<select value={role} onChange={e => setRole(e.target.value as CompanyMembership["role"])}><option value="accountant">محاسب</option><option value="viewer">مشاهد</option><option value="admin">مدير الشركة</option></select></label>
+        <label>الدور<select value={role} onChange={e => setRole(e.target.value as CompanyMembership["role"])}><option value="accountant">محاسب</option><option value="viewer">مشاهد</option><option value="warehouse_clerk">أمين مخزن</option><option value="admin">مدير الشركة</option></select></label>
         <label className="inventory-wide"><span><input type="checkbox" checked={allBranches} onChange={e => setAllBranches(e.target.checked)} /> السماح بالوصول إلى جميع فروع الشركة</span></label>
         {!allBranches && <div className="inventory-wide inventory-form-row">{branches.map(branch => <label key={branch.id}><span><input type="checkbox" checked={selectedBranches.includes(branch.id)} onChange={() => toggle(selectedBranches, branch.id, setSelectedBranches)} /> {branch.code} · {branch.name_ar}</span></label>)}</div>}
         <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy || !selectedUser}><AdmIcon name="add" size={16} /> إضافة المستخدم</button></div>
@@ -127,13 +127,13 @@ const toggle = (items: number[], id: number, setter: (value: number[]) => void) 
     <div className="data-table-wrap"><table><thead><tr><th>اسم المستخدم</th><th>الدور</th><th>نطاق الفروع</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>
       {rows.map(row => <tr key={row.id}>
         <td>{row.username}</td>
-        <td>{editing === row.id ? <select value={editRole} onChange={e => setEditRole(e.target.value as CompanyMembership["role"])}><option value="admin">مدير الشركة</option><option value="accountant">محاسب</option><option value="viewer">مشاهد</option></select> : roleNames[row.role]}</td>
+        <td>{editing === row.id ? <select value={editRole} onChange={e => setEditRole(e.target.value as CompanyMembership["role"])}><option value="admin">مدير الشركة</option><option value="accountant">محاسب</option><option value="viewer">مشاهد</option><option value="warehouse_clerk">أمين مخزن</option></select> : roleNames[row.role]}</td>
         <td>{editing === row.id ? <div className="access-branch-editor"><label><input type="checkbox" checked={editAllBranches} onChange={e => setEditAllBranches(e.target.checked)} /> كل الفروع</label>{!editAllBranches && branches.map(branch => <label key={branch.id}><input type="checkbox" checked={editBranches.includes(branch.id)} onChange={() => toggle(editBranches, branch.id, setEditBranches)} /> {branch.code}</label>)}</div> : row.all_branches ? "جميع الفروع" : branches.filter(b => row.branches.includes(b.id)).map(b => b.code).join("، ") || "لا توجد فروع محددة"}</td>
         <td>{editing === row.id ? <label><input type="checkbox" checked={editActive} onChange={e => setEditActive(e.target.checked)} /> نشط</label> : row.is_active ? "نشط" : "معطل"}</td>
         <td>{canManage && (editing === row.id ? <div className="table-actions"><button type="button" className="primary-button" disabled={busy} onClick={() => void saveEdit(row)}><AdmIcon name="save" size={16} /> حفظ</button><button type="button" className="subtle-button" onClick={() => setEditing(null)}><AdmIcon name="close" size={16} /> إلغاء</button></div> : <button type="button" className="subtle-button" disabled={busy} onClick={() => beginEdit(row)}><AdmIcon name="edit" size={16} /> تعديل الصلاحيات</button>)}</td>
       </tr>)}
       {!rows.length && <tr><td colSpan={5}>لا توجد عضويات مسجلة لهذه الشركة.</td></tr>}
     </tbody></table></div>
-    <p className="inventory-report-note">الأدوار: مدير الشركة لإدارة المستخدمين والإعدادات واعتماد الخصومات؛ المحاسب لتنفيذ العمليات المالية؛ المشاهد للقراءة فقط. لا يمكن تعطيل آخر مدير نشط للشركة، ولا يمكن منح المستخدم فروعًا تتبع شركة أخرى.</p>
+    <p className="inventory-report-note">الأدوار: مدير الشركة لإدارة الشركة؛ المحاسب للعمليات المالية؛ أمين المخزن لإدخال مسودات حركات المخزون دون ترحيل أو رؤية التكلفة وأسعار الشراء والبيع؛ المشاهد للقراءة فقط. لا يمكن تعطيل آخر مدير نشط للشركة، ولا يمكن منح المستخدم فروعًا تتبع شركة أخرى.</p>
   </section>;
 }

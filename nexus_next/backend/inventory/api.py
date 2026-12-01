@@ -12,7 +12,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 
 from accounting.models import AccountRole, JournalEntry, JournalLine
-from accounting.permissions import CompanyRolePermission
+from .permissions import InventoryAccessPermission
 from companies.access import accessible_branches, accessible_companies, can_access_branch, can_access_company, has_company_role, is_platform_owner
 from companies.models import Branch, Company, CompanyMembership
 
@@ -51,7 +51,7 @@ def _default_branch_company_ids(user, companies):
 
 
 class CompanyScopedViewSet(viewsets.ModelViewSet):
-    permission_classes = (CompanyRolePermission,)
+    permission_classes = (InventoryAccessPermission,)
     company_field = "company"
 
     def _check_company_write(self, company_id):
@@ -204,7 +204,7 @@ class WarehouseViewSet(CompanyScopedViewSet):
 
 class WarehouseProductSettingViewSet(viewsets.ModelViewSet):
     serializer_class = WarehouseProductSettingSerializer
-    permission_classes = (CompanyRolePermission,)
+    permission_classes = (InventoryAccessPermission,)
     queryset = WarehouseProductSetting.objects.select_related("product", "warehouse", "warehouse__company")
     filterset_fields = ("warehouse", "product", "warehouse__company", "is_active")
     search_fields = ("product__code", "product__name_ar", "warehouse__code", "warehouse__name_ar")
@@ -256,7 +256,7 @@ class WarehouseProductSettingViewSet(viewsets.ModelViewSet):
 
 class StorageLocationViewSet(viewsets.ModelViewSet):
     serializer_class = StorageLocationSerializer
-    permission_classes = (CompanyRolePermission,)
+    permission_classes = (InventoryAccessPermission,)
     queryset = StorageLocation.objects.select_related("warehouse", "warehouse__company", "parent")
     filterset_fields = ("warehouse", "warehouse__company", "location_type", "is_active")
     search_fields = ("code", "name_ar", "warehouse__name_ar")
@@ -316,7 +316,7 @@ class StorageLocationViewSet(viewsets.ModelViewSet):
 
 class StockMovementViewSet(viewsets.ModelViewSet):
     serializer_class = StockMovementSerializer
-    permission_classes = (CompanyRolePermission,)
+    permission_classes = (InventoryAccessPermission,)
     queryset = StockMovement.objects.select_related(
         "company", "source_warehouse", "destination_warehouse", "created_by", "posted_by"
     ).prefetch_related("lines__product", "journal_links__journal_entry__branch")
@@ -344,10 +344,16 @@ class StockMovementViewSet(viewsets.ModelViewSet):
         company_id = request.data.get("company")
         if company_id not in (None, ""):
             try:
-                CompanyScopedViewSet._check_company_write(self, int(company_id))
+                self._check_movement_draft_write(int(company_id))
             except (TypeError, ValueError):
                 pass
         return super().create(request, *args, **kwargs)
+
+    def _check_movement_draft_write(self, company_id):
+        if not can_access_company(self.request.user, company_id):
+            raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة المحددة.")
+        if not has_company_role(self.request.user, company_id, ("admin", "accountant", "warehouse_clerk")):
+            raise PermissionDenied("إنشاء مسودات حركات المخزون متاح لأمين المخزن والمحاسب ومدير الشركة.")
 
     def _check_warehouse(self, warehouse, company_id):
         """تنفيذ وظيفة _check_warehouse ضمن واجهات api.py مع تطبيق ضوابط البيانات والصلاحيات الخاصة بها."""
@@ -359,15 +365,15 @@ class StockMovementViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("المخزن لا يتبع الشركة المحددة.")
         if not can_access_company(self.request.user, company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة.")
-        if not has_company_role(self.request.user, company_id, ("admin", "accountant")):
-            raise PermissionDenied("التعديل متاح لمدير الشركة والمحاسب فقط.")
+        if not has_company_role(self.request.user, company_id, ("admin", "accountant", "warehouse_clerk")):
+            raise PermissionDenied("إدخال مسودات الحركات متاح لأمين المخزن والمحاسب ومدير الشركة.")
         if not _can_access_warehouse(self.request.user, warehouse):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع المخزن أو الفرع الرئيسي للمخزن العام.")
 
     def perform_create(self, serializer):
         """حفظ السجل الجديد بعد تطبيق قواعد الصلاحيات والتحقق من نطاق الشركة."""
         company = serializer.validated_data["company"]
-        CompanyScopedViewSet._check_company_write(self, company.pk)
+        self._check_movement_draft_write(company.pk)
         for key in ("source_warehouse", "destination_warehouse"):
             warehouse = serializer.validated_data.get(key)
             if warehouse:
@@ -379,7 +385,7 @@ class StockMovementViewSet(viewsets.ModelViewSet):
         movement = serializer.instance
         if movement.status != StockMovement.Status.DRAFT:
             raise PermissionDenied("لا يمكن تعديل حركة مرحلة.")
-        CompanyScopedViewSet._check_company_write(self, movement.company_id)
+        self._check_movement_draft_write(movement.company_id)
         for key in ("source_warehouse", "destination_warehouse"):
             warehouse = serializer.validated_data.get(key, getattr(movement, key))
             if warehouse:
@@ -643,7 +649,7 @@ class StockMovementViewSet(viewsets.ModelViewSet):
 
 class InventoryCountViewSet(viewsets.ModelViewSet):
     serializer_class = InventoryCountSerializer
-    permission_classes = (CompanyRolePermission,)
+    permission_classes = (InventoryAccessPermission,)
     queryset = InventoryCount.objects.select_related(
         "company", "warehouse", "warehouse__branch", "created_by", "posted_by",
         "gain_movement", "loss_movement",
@@ -757,7 +763,7 @@ class InventoryCountViewSet(viewsets.ModelViewSet):
 
 class InventoryCountLineViewSet(viewsets.ModelViewSet):
     serializer_class = InventoryCountLineSerializer
-    permission_classes = (CompanyRolePermission,)
+    permission_classes = (InventoryAccessPermission,)
     queryset = InventoryCountLine.objects.select_related(
         "count", "count__company", "count__warehouse", "count__warehouse__branch",
         "product", "product__unit", "location", "counted_by",
@@ -822,7 +828,7 @@ class InventoryCountLineViewSet(viewsets.ModelViewSet):
 
 class StockBalanceViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = StockBalanceSerializer
-    permission_classes = (CompanyRolePermission,)
+    permission_classes = (InventoryAccessPermission,)
     queryset = StockBalance.objects.select_related("product", "warehouse", "warehouse__company")
     filterset_fields = ("warehouse", "product", "warehouse__company", "location", "expiry_date")
     search_fields = ("product__code", "product__name_ar", "warehouse__name_ar")
@@ -1534,7 +1540,7 @@ class StockBalanceViewSet(viewsets.ReadOnlyModelViewSet):
 class InventoryValuationAssessmentViewSet(viewsets.ModelViewSet):
     """إدارة تقييم المخزون بصافي القيمة البيعية مع قيد وعكس قابلين للتدقيق."""
     serializer_class = InventoryValuationAssessmentSerializer
-    permission_classes = (CompanyRolePermission,)
+    permission_classes = (InventoryAccessPermission,)
     queryset = InventoryValuationAssessment.objects.select_related(
         "company", "product", "warehouse", "warehouse__branch", "journal_entry", "reversal_journal_entry",
     ).prefetch_related("lines__layer_adjustments")

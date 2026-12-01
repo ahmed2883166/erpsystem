@@ -235,6 +235,7 @@ class CompanyMembership(models.Model):
         ADMIN = "admin", "مدير شركة"
         ACCOUNTANT = "accountant", "محاسب"
         VIEWER = "viewer", "مشاهد"
+        WAREHOUSE_CLERK = "warehouse_clerk", "أمين مخزن"
 
     user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="company_memberships")
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="memberships")

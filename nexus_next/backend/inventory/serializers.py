@@ -3,6 +3,8 @@ from decimal import Decimal
 from django.db import transaction
 from rest_framework import serializers
 
+from companies.access import has_company_role
+
 from .models import InventoryCount, InventoryCountLine, InventoryValuationAssessment, Product, ProductCategory, StockBalance, StockMovement, StockMovementLine, StorageLocation, UnitOfMeasure, Warehouse, WarehouseProductSetting
 
 
@@ -54,6 +56,14 @@ class ProductSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ("created_at", "updated_at")
         extra_kwargs = {"barcode": {"required": False, "allow_blank": True}}
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        if request and has_company_role(request.user, instance.company_id, ("warehouse_clerk",)) and not has_company_role(request.user, instance.company_id, ("admin", "accountant")):
+            data.pop("purchase_price", None)
+            data.pop("sale_price", None)
+        return data
 
     def validate(self, attrs):
         """التحقق من صحة المدخلات واتساق العلاقات قبل قبول بيانات المستند."""
@@ -206,6 +216,25 @@ class StockMovementSerializer(serializers.ModelSerializer):
             "posted_at",
         )
         read_only_fields = ("status", "created_at", "posted_at")
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        if request and has_company_role(request.user, instance.company_id, ("warehouse_clerk",)) and not has_company_role(request.user, instance.company_id, ("admin", "accountant")):
+            data.pop("journal_entries", None)
+            for line in data.get("lines", []):
+                line.pop("unit_cost", None)
+                line.pop("cost_amount", None)
+        return data
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+        company = attrs.get("company", getattr(self.instance, "company", None))
+        if request and company and has_company_role(request.user, company.pk, ("warehouse_clerk",)) and not has_company_role(request.user, company.pk, ("admin", "accountant")):
+            raw_lines = request.data.get("lines", [])
+            if isinstance(raw_lines, list) and any(isinstance(line, dict) and ("unit_cost" in line or "cost_amount" in line) for line in raw_lines):
+                raise serializers.ValidationError({"lines": "لا يحق لأمين المخزن إدخال أو تعديل تكلفة الصنف."})
+        return attrs
 
     def get_journal_entries(self, obj):
         """التحقق من بيانات get_journal_entries وضمان توافقها مع قواعد وحدة serializers.py قبل الحفظ."""
