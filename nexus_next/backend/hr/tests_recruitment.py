@@ -71,6 +71,15 @@ class RecruitmentWorkflowTests(TestCase):
         self.assertEqual(data["active_employee_count"], 1)
         self.assertEqual(data["vacancies"], 1)
 
+    def test_vacancies_subtract_unfilled_approved_recruitment_reservations(self):
+        RecruitmentRequest.objects.create(
+            company=self.company, branch=self.branch, department=self.department,
+            position=self.position, headcount=2, justification="احتياج معتمد",
+            status=RecruitmentRequest.Status.APPROVED,
+        )
+        data = JobPositionSerializer(self.position).data
+        self.assertEqual(data["vacancies"], 0)
+
     def test_recruitment_request_rejects_cross_company_branch(self):
         other = Company.objects.create(
             code="HR-OTHER", name_ar="شركة أخرى", country="EG",
