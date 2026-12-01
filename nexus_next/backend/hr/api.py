@@ -201,7 +201,7 @@ def _remaining_approved_recruitment_reservations(position_id, exclude_request_id
         requests = requests.exclude(pk=exclude_request_id)
     return sum(
         max(
-            item.headcount - item.candidates.filter(stage=RecruitmentCandidate.Stage.HIRED).count(),
+            item.headcount - sum(1 for candidate in item.candidates.all() if candidate.stage == RecruitmentCandidate.Stage.HIRED),
             0,
         )
         for item in requests
