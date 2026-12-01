@@ -1892,8 +1892,8 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
         extras = serializer.validated_data.get("additional_entitlements", Decimal("0"))
         deductions = serializer.validated_data.get("deductions", Decimal("0"))
         net = base + extras - deductions
-        if net < 0:
-            raise ValidationError({"deductions": "إجمالي الخصومات يتجاوز قيمة الاستحقاقات."})
+        if net <= 0:
+            raise ValidationError({"deductions": "يجب أن يكون صافي التسوية أكبر من صفر حتى يمكن اعتمادها وصرفها."})
         serializer.save(
             service_start_date=employee.hire_date,
             service_months=months,
@@ -1916,8 +1916,8 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
         extras = serializer.validated_data.get("additional_entitlements", settlement.additional_entitlements)
         deductions = serializer.validated_data.get("deductions", settlement.deductions)
         net = settlement.base_entitlement + extras - deductions
-        if net < 0:
-            raise ValidationError({"deductions": "إجمالي الخصومات يتجاوز قيمة الاستحقاقات."})
+        if net <= 0:
+            raise ValidationError({"deductions": "يجب أن يكون صافي التسوية أكبر من صفر حتى يمكن اعتمادها وصرفها."})
         serializer.save(net_amount=net)
 
     def perform_destroy(self, instance):
