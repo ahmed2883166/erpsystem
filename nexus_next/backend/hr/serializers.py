@@ -222,7 +222,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
             )
         )
         if request is not None and not self._can_view_compensation:
-            for field in ("basic_salary", "insurance_wage", "payment_method", "bank_name", "bank_account"):
+            for field in ("basic_salary", "insurance_wage", "payment_method", "bank_name"):
                 if field in self.fields:
                     self.fields[field].read_only = True
         if request is not None and isinstance(self.instance, Employee) and not self._can_view_sensitive_data(self.instance):
@@ -254,7 +254,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
             for field in ("national_id", "insurance_number", "bank_account"):
                 data[field] = "••••••••" if data[field] else ""
         if not can_view_compensation:
-            for field in ("basic_salary", "insurance_wage", "payment_method", "bank_name", "bank_account"):
+            for field in ("basic_salary", "insurance_wage", "payment_method", "bank_name"):
                 data.pop(field, None)
         return data
 
