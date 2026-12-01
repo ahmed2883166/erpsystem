@@ -1776,6 +1776,15 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
             months -= 1
         return max(0, months)
 
+    @staticmethod
+    def _resolve_transaction_date(requested_date, existing_journal_date=None):
+        """Keep a retry on the original accrual date unless a date is explicitly supplied."""
+        if requested_date:
+            return parse_date(str(requested_date))
+        if existing_journal_date:
+            return existing_journal_date
+        return timezone.localdate()
+
     def perform_create(self, serializer):
         employee = serializer.validated_data["employee"]
         rule_set = serializer.validated_data["rule_set"]
@@ -1918,9 +1927,10 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
         if settlement.currency_id != employee.company.base_currency_id:
             raise ValidationError("صرف نهاية الخدمة يتطلب أن تكون عملة التسوية هي العملة الأساسية للشركة.")
 
-        transaction_date = (
-            parse_date(str(request.data.get("transaction_date", "")))
-            if request.data.get("transaction_date") else timezone.localdate()
+        transaction_date = self._resolve_transaction_date(
+            request.data.get("transaction_date"),
+            settlement.settlement_journal_entry.entry_date
+            if settlement.settlement_journal_entry_id else None,
         )
         if not transaction_date:
             raise ValidationError({"transaction_date": "تاريخ الصرف غير صحيح؛ استخدم YYYY-MM-DD."})
