@@ -21,6 +21,30 @@ def _requested_company_id(request):
         return None
 
 
+def _resolve_object_company_id(obj):
+    """Resolve tenant ownership for both document headers and related detail rows."""
+    company_id = getattr(obj, "company_id", None) or getattr(obj, "company_id_for_permission", None)
+    if company_id is not None:
+        return company_id
+    for relation_path in (
+        "order", "invoice", "movement", "transfer", "employee", "cycle",
+        "receipt", "rfq", "quotation", "request", "candidate__request",
+        "result__cycle", "warehouse",
+    ):
+        related = obj
+        for part in relation_path.split("__"):
+            related = getattr(related, part, None) if related is not None else None
+        if related is None:
+            continue
+        company_id = getattr(related, "company_id", None) or getattr(related, "company_id_for_permission", None)
+        if company_id is None:
+            warehouse = getattr(related, "warehouse", None)
+            company_id = getattr(warehouse, "company_id", None) if warehouse is not None else None
+        if company_id is not None:
+            return company_id
+    return None
+
+
 def _has_hr_only_role(user, company_id=None):
     from companies.models import CompanyMembership
 
@@ -96,8 +120,17 @@ class CompanyRolePermission(BasePermission):
             object_id = getattr(view, "kwargs", {}).get("pk")
             queryset = getattr(view, "queryset", None)
             if object_id is not None and queryset is not None:
-                target = queryset.filter(pk=object_id).only("id").first()
-                company_id = getattr(target, "company_id", None)
+                target = queryset.filter(pk=object_id).first()
+                company_id = _resolve_object_company_id(target) if target is not None else None
+        if (
+            request.method not in SAFE_METHODS
+            and company_id is None
+            and CompanyMembership.objects.filter(
+                user=request.user, is_active=True, company__is_active=True,
+                role=CompanyMembership.Role.INTERNAL_AUDITOR,
+            ).exists()
+        ):
+            return False
         if (
             request.method not in SAFE_METHODS
             and company_id is not None
@@ -166,12 +199,14 @@ class CompanyRolePermission(BasePermission):
         return True
 
     def has_object_permission(self, request, view, obj):
-        company_id = getattr(obj, "company_id", None)
+        company_id = _resolve_object_company_id(obj)
         if not _is_hr_module(view) and company_id is not None and _has_hr_only_role(request.user, company_id):
             return False
         if request.method in SAFE_METHODS:
             return True
-        if has_company_role(request.user, obj.company_id, ("internal_auditor",)):
+        if company_id is None:
             return False
-        roles = getattr(view, "admin_roles", ("admin",)) if view.action == "destroy" else getattr(view, "write_roles", ("admin", "accountant"))
-        return has_company_role(request.user, obj.company_id, roles)
+        if has_company_role(request.user, company_id, ("internal_auditor",)):
+            return False
+        roles = getattr(view, "admin_roles", ("admin",)) if getattr(view, "action", None) == "destroy" else getattr(view, "write_roles", ("admin", "accountant"))
+        return has_company_role(request.user, company_id, roles)
