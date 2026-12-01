@@ -391,7 +391,7 @@ const createYear = async (event: FormEvent) => {
         <td><div className="table-actions">
           <button type="button" onClick={() => editingBranchId === item.id ? setEditingBranchId(null) : beginBranchEdit(item)} disabled={busy}>{editingBranchId === item.id ? <><AdmIcon name="close" size={16} /> إغلاق التعديل</> : <><AdmIcon name="edit" size={16} /> تعديل</>}</button>
           {!item.is_head_office && item.is_active && <button type="button" onClick={() => transferHeadOffice(item)} disabled={busy}><AdmIcon name="check" size={16} /> جعله مركزًا رئيسيًا</button>}
-          <button type="button" onClick={() => toggleBranchStatus(item)} disabled={busy || item.is_head_office}>{item.is_active ? (item.is_head_office ? "المركز الرئيسي" : "إيقاف") : "إعادة تفعيل"}</button>
+          <button type="button" onClick={() => toggleBranchStatus(item)} disabled={busy || item.is_head_office}>{item.is_active ? (item.is_head_office ? "المركز الرئيسي" : <><AdmIcon name="disable" size={16} /> إيقاف</>) : <><AdmIcon name="refresh" size={16} /> إعادة تفعيل</>}</button>
         </div></td>
       </tr>)}</tbody></table></div>}
       <form className="journal-form setup-subform" onSubmit={createBranch}>
