@@ -11,7 +11,7 @@ from .security import sensitive_value_hash
 from .models import (
     AttendanceRecord, Department, Employee, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
-    PayrollRuleSet,
+    PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer, Employee,
 )
 
 
@@ -30,9 +30,18 @@ class DepartmentSerializer(serializers.ModelSerializer):
 
 
 class JobPositionSerializer(serializers.ModelSerializer):
+    active_employee_count = serializers.SerializerMethodField()
+    vacancies = serializers.SerializerMethodField()
+
     class Meta:
         model = JobPosition
         fields = "__all__"
+
+    def get_active_employee_count(self, obj):
+        return Employee.objects.filter(company_id=obj.company_id, position_id=obj.pk, status=Employee.Status.ACTIVE).count()
+
+    def get_vacancies(self, obj):
+        return max(obj.approved_headcount - self.get_active_employee_count(obj), 0)
 
     def validate(self, attrs):
         """التحقق من صحة البيانات والعلاقات المرتبطة قبل حفظ السجل."""
@@ -40,6 +49,76 @@ class JobPositionSerializer(serializers.ModelSerializer):
         department = attrs.get("department", getattr(self.instance, "department", None))
         if department and company and department.company_id != company.pk:
             raise serializers.ValidationError({"department": "الإدارة يجب أن تتبع نفس الشركة."})
+        if attrs.get("approved_headcount", getattr(self.instance, "approved_headcount", 0)) < 0:
+            raise serializers.ValidationError({"approved_headcount": "العدد المعتمد لا يمكن أن يكون سالبًا."})
+        return attrs
+
+
+class RecruitmentRequestSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RecruitmentRequest
+        fields = "__all__"
+        read_only_fields = ("requested_by", "approved_by", "approved_at", "created_at", "updated_at")
+
+    def validate(self, attrs):
+        company = attrs.get("company", getattr(self.instance, "company", None))
+        branch = attrs.get("branch", getattr(self.instance, "branch", None))
+        department = attrs.get("department", getattr(self.instance, "department", None))
+        position = attrs.get("position", getattr(self.instance, "position", None))
+        if branch and company and branch.company_id != company.pk:
+            raise serializers.ValidationError({"branch": "الفرع لا يتبع الشركة المحددة."})
+        if department and company and department.company_id != company.pk:
+            raise serializers.ValidationError({"department": "الإدارة لا تتبع الشركة المحددة."})
+        if position and company and position.company_id != company.pk:
+            raise serializers.ValidationError({"position": "المسمى لا يتبع الشركة المحددة."})
+        if department and position and position.department_id not in (None, department.pk):
+            raise serializers.ValidationError({"department": "الإدارة لا تطابق المسمى الوظيفي."})
+        if attrs.get("headcount", getattr(self.instance, "headcount", 1)) < 1:
+            raise serializers.ValidationError({"headcount": "عدد الوظائف المطلوبة يجب أن يكون واحدًا على الأقل."})
+        return attrs
+
+
+class RecruitmentCandidateSerializer(serializers.ModelSerializer):
+    request_status = serializers.CharField(source="request.status", read_only=True)
+    class Meta:
+        model = RecruitmentCandidate
+        fields = "__all__"
+        read_only_fields = ("created_at", "updated_at")
+
+    def validate_request(self, value):
+        if value.status != RecruitmentRequest.Status.APPROVED:
+            raise serializers.ValidationError("لا يمكن إضافة مرشحين قبل اعتماد طلب التوظيف.")
+        return value
+
+
+class RecruitmentInterviewSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RecruitmentInterview
+        fields = "__all__"
+        read_only_fields = ("created_at",)
+
+    def validate_candidate(self, value):
+        if value.request.status != RecruitmentRequest.Status.APPROVED:
+            raise serializers.ValidationError("طلب التوظيف غير معتمد.")
+        return value
+
+
+class RecruitmentOfferSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RecruitmentOffer
+        fields = "__all__"
+        read_only_fields = ("accepted_at", "created_at")
+
+    def validate(self, attrs):
+        candidate = attrs.get("candidate", getattr(self.instance, "candidate", None))
+        currency = attrs.get("currency", getattr(self.instance, "currency", None))
+        salary = attrs.get("salary", getattr(self.instance, "salary", 0))
+        if candidate and candidate.request.status != RecruitmentRequest.Status.APPROVED:
+            raise serializers.ValidationError({"candidate": "طلب التوظيف غير معتمد."})
+        if candidate and currency and currency.pk != candidate.request.company.base_currency_id:
+            raise serializers.ValidationError({"currency": "عملة العرض يجب أن تطابق العملة الأساسية للشركة."})
+        if salary < 0:
+            raise serializers.ValidationError({"salary": "الراتب لا يمكن أن يكون سالبًا."})
         return attrs
 
 
