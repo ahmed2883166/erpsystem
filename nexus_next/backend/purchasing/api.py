@@ -252,7 +252,7 @@ class PurchaseOrderViewSet(PurchaseBaseViewSet):
             }, status=status.HTTP_202_ACCEPTED)
         from django.utils import timezone
         PurchaseOrder.objects.filter(pk=order.pk, status=PurchaseOrder.Status.DRAFT).update(
-            status=PurchaseOrder.Status.CONFIRMED, confirmed_at=timezone.now()
+            status=PurchaseOrder.Status.CONFIRMED, confirmed_by=request.user, confirmed_at=timezone.now()
         )
         order.refresh_from_db()
         return Response(self.get_serializer(order).data, status=status.HTTP_200_OK)
@@ -2046,7 +2046,11 @@ class PurchaseRequisitionViewSet(PurchaseBaseViewSet):
             raise ValidationError("لا يمكن إرسال طلب إلا إذا كان مسودة.")
         if not requisition.lines.exists():
             raise ValidationError("أضف بندًا واحدًا على الأقل قبل الإرسال.")
-        updated = PurchaseRequisition.objects.filter(pk=requisition.pk, status=PurchaseRequisition.Status.DRAFT).update(status=PurchaseRequisition.Status.SUBMITTED)
+        updated = PurchaseRequisition.objects.filter(pk=requisition.pk, status=PurchaseRequisition.Status.DRAFT).update(
+            status=PurchaseRequisition.Status.SUBMITTED,
+            submitted_by=request.user,
+            submitted_at=timezone.now(),
+        )
         if updated != 1:
             raise ValidationError("تغيرت حالة الطلب؛ حدّث الشاشة ثم أعد المحاولة.")
         requisition.refresh_from_db()
