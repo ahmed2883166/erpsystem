@@ -1174,7 +1174,11 @@ class EndOfServiceSettlement(models.Model):
     class Meta:
         ordering = ("-service_end_date", "-id")
         constraints = [
-            models.UniqueConstraint(fields=("employee", "service_end_date"), name="uq_hr_eos_employee_end_date"),
+            models.UniqueConstraint(
+                fields=("employee", "service_end_date"),
+                condition=~Q(status="rejected"),
+                name="uq_hr_eos_employee_end_date",
+            ),
             models.CheckConstraint(
                 condition=Q(service_end_date__gte=models.F("service_start_date")),
                 name="ck_hr_eos_service_dates",
