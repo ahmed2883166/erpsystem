@@ -7,7 +7,7 @@ import { formatMoney } from "./formatters";
 import CustomExcelExportButton from "./CustomExcelExportButton";
 import HrEmployeeProfilePanel from "./HrEmployeeProfilePanel";
 import HrRecruitmentPanel from "./HrRecruitmentPanel";
-import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory } from "./api";
+import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory, type HrDisciplinaryAction } from "./api";
 
 const statusLabels: Record<string, string> = {
   active: "نشط", leave: "إجازة", unpaid_leave: "إجازة بدون راتب",
@@ -24,7 +24,7 @@ const cycleLabels: Record<string, string> = {
 
 // الشاشة الجامعة للموارد البشرية والمرتبات وإدارة تبويبات الموظفين والحضور والدورات.
 export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: { companyId: number | null; baseCurrencyId?: number; country?: "EG" | "SA" }) {
-  const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "leaves" | "loans" | "rules" | "payroll">("employees");
+  const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "discipline" | "leaves" | "loans" | "rules" | "payroll">("employees");
   const [employees, setEmployees] = useState<HrEmployee[]>([]);
   const [cycles, setCycles] = useState<HrPayrollCycle[]>([]);
   const [ruleSets, setRuleSets] = useState<HrPayrollRuleSet[]>([]);
@@ -32,6 +32,7 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [attendance, setAttendance] = useState<HrAttendance[]>([]);
   const [employeeComponents, setEmployeeComponents] = useState<HrEmployeeComponent[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<HrLeaveRequest[]>([]);
+  const [disciplinaryActions, setDisciplinaryActions] = useState<HrDisciplinaryAction[]>([]);
   const [loans, setLoans] = useState<HrEmployeeLoan[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
@@ -68,6 +69,7 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   }, [attendanceMonth]);
   const [assignmentDraft, setAssignmentDraft] = useState({employee:"",component:"",value:"",effective_from:new Date().toISOString().slice(0,10),effective_to:""});
   const [leaveDraft, setLeaveDraft] = useState({employee:"",kind:"annual" as HrLeaveRequest["kind"],start_date:new Date().toISOString().slice(0,10),end_date:new Date().toISOString().slice(0,10),days:"1",reason:""});
+  const [disciplineDraft, setDisciplineDraft] = useState({employee:"",kind:"written_warning" as HrDisciplinaryAction["kind"],incident_date:new Date().toISOString().slice(0,10),effective_from:"",effective_to:"",deduction_amount:"0",reason:"",employee_response:"",reference:""});
   const [loanDraft, setLoanDraft] = useState({employee:"",reference:"",issue_date:new Date().toISOString().slice(0,10),first_due_date:new Date().toISOString().slice(0,10),receivable_account:"",principal:"0",installment_count:"1",installment_amount:"0",notes:""});
   const [salaryDraft, setSalaryDraft] = useState({employee:"",effective_date:new Date().toISOString().slice(0,10),raise_mode:"percentage" as "percentage"|"amount",raise_value:"0",change_type:"annual_raise",reason:""});
   const [ruleSetDraft, setRuleSetDraft] = useState({name:"",effective_from:new Date().toISOString().slice(0,10),effective_to:"",monthly_daily_divisor:"30",min_base:"",max_base:"",employee_rate:"",employer_rate:"",annual_personal_exemption:"",annual_brackets:'[{"up_to":"","rate":""}]'});
@@ -98,11 +100,11 @@ const load = async () => {
     if (!companyId) return;
     setBusy(true); setError("");
     try {
-      const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, loanRows, ruleRows, accountRows, treasuryRows] = await Promise.all([
-        hrApi.employees(companyId), hrApi.payrollCycles(companyId), api.branches(companyId), api.currencies(), hrApi.payrollComponents(companyId), hrApi.attendance(companyId), hrApi.employeeComponents(companyId), hrApi.leaveRequests(companyId), hrApi.employeeLoans(companyId), hrApi.payrollRuleSets(companyId), api.accounts(companyId), treasuryApi.accounts(companyId),
+      const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, loanRows, ruleRows, accountRows, treasuryRows, disciplineRows] = await Promise.all([
+        hrApi.employees(companyId), hrApi.payrollCycles(companyId), api.branches(companyId), api.currencies(), hrApi.payrollComponents(companyId), hrApi.attendance(companyId), hrApi.employeeComponents(companyId), hrApi.leaveRequests(companyId), hrApi.employeeLoans(companyId), hrApi.payrollRuleSets(companyId), api.accounts(companyId), treasuryApi.accounts(companyId), hrApi.disciplinaryActions(companyId),
       ]);
       setEmployees(employeeRows); setCycles(cycleRows); setComponents(componentRows); setAttendance(attendanceRows); setRuleSets(ruleRows);
-      setEmployeeComponents(assignmentRows); setLeaveRequests(leaveRows); setLoans(loanRows); setAccounts(accountRows); setTreasuryAccounts(treasuryRows.filter(x=>x.is_active));
+      setEmployeeComponents(assignmentRows); setLeaveRequests(leaveRows); setLoans(loanRows); setDisciplinaryActions(disciplineRows); setAccounts(accountRows); setTreasuryAccounts(treasuryRows.filter(x=>x.is_active));
       setLoanDisbursementAccount(String(treasuryRows.find(x=>x.is_active)?.id || ""));
       setBranches(branchRows.filter(x=>x.is_active && x.company===companyId));
       setCurrencies(currencyRows.filter(x=>x.is_active));
@@ -365,6 +367,7 @@ const exportEmployeePayReport = () => {
       <button type="button" className={tab==="attendance"?"primary-button":"subtle-button"} onClick={()=>setTab("attendance")}>الحضور</button>
       <button type="button" className={tab==="assignments"?"primary-button":"subtle-button"} onClick={()=>setTab("assignments")}>عناصر الموظفين</button>
       <button type="button" className={tab==="leaves"?"primary-button":"subtle-button"} onClick={()=>setTab("leaves")}>الإجازات</button>
+      <button type="button" className={tab==="discipline"?"primary-button":"subtle-button"} onClick={()=>setTab("discipline")}>الجزاءات والتحقيقات</button>
       <button type="button" className={tab==="loans"?"primary-button":"subtle-button"} onClick={()=>setTab("loans")}>السلف</button>
       <button type="button" className={tab==="rules"?"primary-button":"subtle-button"} onClick={()=>setTab("rules")}>القواعد القانونية</button>
       <button type="button" className={tab==="payroll"?"primary-button":"subtle-button"} onClick={()=>setTab("payroll")}>دورات المرتبات</button>
@@ -478,6 +481,23 @@ const exportEmployeePayReport = () => {
       <div className="data-table-wrap"><table><thead><tr><th>تاريخ السريان</th><th>الراتب السابق</th><th>الراتب الجديد</th><th>الفرق</th><th>نوع التغيير</th><th>السبب</th></tr></thead><tbody>
         {salaryHistoryRows.map(row=><tr key={row.id}><td>{row.effective_date}</td><td>{money(row.previous_salary)}</td><td>{money(row.new_salary)}</td><td>{money(Number(row.new_salary)-Number(row.previous_salary))}</td><td>{row.change_type==="annual_raise"?"زيادة سنوية":row.change_type==="promotion"?"ترقية":"تعديل"}</td><td>{row.reason||"—"}</td></tr>)}
       </tbody></table>{!salaryHistoryRows.length&&<div className="table-empty">{salaryDraft.employee?"لا يوجد سجل تغييرات لهذا الموظف.":"اختر موظفًا لعرض سجل الراتب."}</div>}</div>
+    </>}
+    {tab==="discipline"&&<>
+      <div className="asset-report-note">سجل موثق للتنبيهات والإنذارات والتحقيقات والخصومات والإيقاف. كل إجراء جديد ينتظر اعتماد مدير آخر، ولا يستطيع منشئه اعتماد الإجراء بنفسه. الخصومات لا تدخل الرواتب تلقائيًا قبل ربطها بدورة الرواتب واعتمادها المحاسبي.</div>
+      <form className="journal-form" onSubmit={async event=>{event.preventDefault();if(!disciplineDraft.employee)return;setBusy(true);setError("");try{await hrApi.createDisciplinaryAction({...disciplineDraft,employee:Number(disciplineDraft.employee),deduction_amount:disciplineDraft.kind==="deduction"?disciplineDraft.deduction_amount:"0",effective_from:disciplineDraft.effective_from||null,effective_to:disciplineDraft.effective_to||null});setNotice("تم تسجيل الإجراء وإرساله للاعتماد.");setDisciplineDraft(old=>({...old,reason:"",employee_response:"",reference:"",deduction_amount:"0"}));await load();}catch(reason){setError(reason instanceof Error?reason.message:"تعذر تسجيل الإجراء التأديبي.");}finally{setBusy(false);}}}>
+        <label>الموظف<select required value={disciplineDraft.employee} onChange={e=>setDisciplineDraft({...disciplineDraft,employee:e.target.value})}><option value="">اختر الموظف</option>{employees.map(e=><option key={e.id} value={e.id}>{e.code} — {e.full_name_ar}</option>)}</select></label>
+        <label>نوع الإجراء<select value={disciplineDraft.kind} onChange={e=>setDisciplineDraft({...disciplineDraft,kind:e.target.value as HrDisciplinaryAction["kind"],deduction_amount:"0"})}><option value="verbal_warning">تنبيه شفهي</option><option value="written_warning">إنذار كتابي</option><option value="investigation">إحالة للتحقيق</option><option value="deduction">خصم</option><option value="suspension">إيقاف عن العمل</option></select></label>
+        <label>تاريخ الواقعة<input type="date" required value={disciplineDraft.incident_date} onChange={e=>setDisciplineDraft({...disciplineDraft,incident_date:e.target.value})}/></label>
+        <label>رقم المحضر أو المرجع<input value={disciplineDraft.reference} onChange={e=>setDisciplineDraft({...disciplineDraft,reference:e.target.value})}/></label>
+        {disciplineDraft.kind==="deduction"&&<label>قيمة الخصم<input type="number" min="0.01" step="0.01" required value={disciplineDraft.deduction_amount} onChange={e=>setDisciplineDraft({...disciplineDraft,deduction_amount:e.target.value})}/></label>}
+        {disciplineDraft.kind==="suspension"&&<><label>بداية الإيقاف<input type="date" value={disciplineDraft.effective_from} onChange={e=>setDisciplineDraft({...disciplineDraft,effective_from:e.target.value})}/></label><label>نهاية الإيقاف<input type="date" value={disciplineDraft.effective_to} onChange={e=>setDisciplineDraft({...disciplineDraft,effective_to:e.target.value})}/></label></>}
+        <label className="form-wide">سبب الإجراء وملخص الواقعة<textarea required value={disciplineDraft.reason} onChange={e=>setDisciplineDraft({...disciplineDraft,reason:e.target.value})}/></label>
+        <label className="form-wide">رد الموظف أو دفاعه<textarea value={disciplineDraft.employee_response} onChange={e=>setDisciplineDraft({...disciplineDraft,employee_response:e.target.value})}/></label>
+        <div className="form-actions form-wide"><button className="primary-button" disabled={busy||!employees.length}>تسجيل وإرسال للاعتماد</button></div>
+      </form>
+      <div className="data-table-wrap"><table><thead><tr><th>التاريخ</th><th>الموظف</th><th>الإجراء</th><th>القيمة</th><th>السبب</th><th>الحالة</th><th>القرار</th></tr></thead><tbody>
+        {disciplinaryActions.map(x=><tr key={x.id}><td>{x.incident_date}</td><td>{x.employee_name||employees.find(e=>e.id===x.employee)?.full_name_ar||x.employee}</td><td>{{verbal_warning:"تنبيه شفهي",written_warning:"إنذار كتابي",investigation:"تحقيق",deduction:"خصم",suspension:"إيقاف"}[x.kind]}</td><td>{x.kind==="deduction"?money(x.deduction_amount):"—"}</td><td>{x.reason}</td><td>{{pending:"بانتظار الاعتماد",approved:"معتمد",rejected:"مرفوض"}[x.status]}</td><td>{x.status==="pending"?<div className="form-actions"><button type="button" className="subtle-button" disabled={busy} onClick={()=>void action(()=>hrApi.approveDisciplinaryAction(x.id),"تم اعتماد الإجراء.")}>اعتماد</button><button type="button" className="subtle-button" disabled={busy} onClick={()=>{if(window.confirm("هل تريد رفض الإجراء؟"))void action(()=>hrApi.rejectDisciplinaryAction(x.id),"تم رفض الإجراء.");}}>رفض</button></div>:x.decided_at?new Date(x.decided_at).toLocaleDateString("ar-EG"):"—"}</td></tr>)}
+      </tbody></table>{!disciplinaryActions.length&&<div className="table-empty">لا توجد إجراءات تأديبية مسجلة.</div>}</div>
     </>}
     {tab==="leaves"&&<>
       <h3>طلبات الإجازات</h3>
