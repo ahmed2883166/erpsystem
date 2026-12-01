@@ -8,7 +8,7 @@ import AdmIcon, { type AdmIconName } from "./AdmIcon";
 import OwnerPortalPanel from "./OwnerPortalPanel";
 import AboutPanel from "./AboutPanel";
 import { formatMoney, sumDecimalToFixed } from "./formatters";
-import { api, authApi, salesApi, purchasingApi, treasuryApi, type Account, type Branch, type Company, type FiscalYear, type Journal, type TrialBalance, type CustomerAging, type SupplierAging, type CashFlowReport, type DirectCashFlowReport, type IndirectCashFlowReport, type BalanceSheetReport, type IncomeStatementReport, type GeneralLedgerReport, type EquityChangesReport, type TaxCode, type ThemePreference, type CostCenter, type CompanyMembership } from "./api";
+import { api, authApi, salesApi, purchasingApi, treasuryApi, type Account, type Branch, type Company, type FiscalYear, type Journal, type TrialBalance, type CustomerAging, type SupplierAging, type CashFlowReport, type DirectCashFlowReport, type IndirectCashFlowReport, type BalanceSheetReport, type IncomeStatementReport, type GeneralLedgerReport, type EquityChangesReport, type TaxCode, type ThemePreference, type CostCenter, type CompanyMembership, type SessionUser } from "./api";
 const BackupPanel = lazy(() => import("./BackupPanel"));
 const CustomersPanel = lazy(() => import("./CustomersPanel"));
 const SuppliersPanel = lazy(() => import("./SuppliersPanel"));
@@ -671,6 +671,7 @@ function LedgerAndEquityPanel({ companyId }: { companyId: number | null }) {
 export default function App() {
   const [authStatus, setAuthStatus] = useState<"checking" | "signed-out" | "signed-in">("checking");
   const [authRefresh, setAuthRefresh] = useState(0);
+  const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
   const [themePreference, setThemePreference] = useState<ThemePreference>("system");
   const [systemPrefersDark, setSystemPrefersDark] = useState(() => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
@@ -751,9 +752,11 @@ export default function App() {
     authApi.current().then(async (session) => {
       if (cancelled) return;
       if (!session.authenticated) {
+        setCurrentUser(null);
         setAuthStatus("signed-out");
         return;
       }
+      setCurrentUser(session.user || null);
       setIsPlatformOwner(Boolean(session.user?.is_platform_owner));
       setThemePreference(session.user?.theme_preference || "system");
       setAuthStatus("signed-in");
@@ -912,6 +915,7 @@ const postDraft = async (entry: Journal) => {
   };
   const filteredJournals = journals;
   const selectedCompany = companies.find((company) => company.id === companyId);
+  const currentEmployeeProfile = currentUser?.employee_profiles.find((profile) => profile.company_id === companyId);
   const today = new Intl.DateTimeFormat("ar-EG", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
 
   useEffect(() => {
@@ -939,6 +943,7 @@ const postDraft = async (entry: Journal) => {
     try {
       await authApi.logout();
       setAuthStatus("signed-out");
+      setCurrentUser(null);
       setIsPlatformOwner(false);
       setCompanies([]); setCompanyId(null); setAccounts([]); setJournals([]);
       setSelectedJournal(null); setSidebarOpen(false);
@@ -974,12 +979,13 @@ const postDraft = async (entry: Journal) => {
           </div>)}
         </nav>
         <div className="sidebar-bottom"><a className="admin-link" href="/admin/" target="_blank" rel="noreferrer">فتح لوحة إدارة النظام ↗</a>
-          <div className="user-profile"><div className="user-avatar">A</div><div><strong>Admrail ERP v2</strong><small>منصة إدارة الأعمال</small></div><span>•••</span></div></div>
+          <div className="user-profile"><div className="user-avatar">{(currentEmployeeProfile?.full_name_ar || currentUser?.display_name || "م").slice(0, 1)}</div><div><strong>{currentEmployeeProfile?.full_name_ar || currentUser?.display_name || "مستخدم النظام"}</strong><small>{currentEmployeeProfile ? `رقم وظيفي: ${currentEmployeeProfile.code}` : currentUser?.username || "حساب النظام"}</small></div><span>•••</span></div></div>
       </aside>
       <main className="main-area">
         <header className="topbar"><div className="topbar-start"><button className="menu-toggle" onClick={() => setSidebarOpen(true)} aria-label="فتح القائمة">☰</button>
           <div className="breadcrumb"><span>Admrail ERP v2</span><b>/</b>{current?.label}</div></div>
           <div className="topbar-actions"><div className="period-select"><span className="period-dot" /> {selectedCompany?.name_ar || "لا توجد شركة"} <span>⌄</span></div>
+            <div className="user-identity" title={currentUser?.username || ""}><strong>{currentEmployeeProfile?.full_name_ar || currentUser?.display_name || currentUser?.username || "مستخدم النظام"}</strong><small>{currentEmployeeProfile?.branch__name_ar || currentUser?.username || ""}</small></div>
             <label className="theme-preference" aria-label="مظهر الواجهة"><span>المظهر</span><select className="theme-select" value={themePreference} onChange={event => void changeThemePreference(event.target.value as ThemePreference)}><option value="light">عادي</option><option value="dark">داكن</option><option value="system">حسب الجهاز</option></select></label>
             <button className="icon-button" aria-label="البحث" onClick={() => document.getElementById("global-search")?.focus()}>⌕</button>
             <a className="admin-shortcut" href="/admin/" target="_blank" rel="noreferrer">الإدارة</a>
