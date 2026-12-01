@@ -4,12 +4,17 @@ from .api import (
     AttendanceViewSet, DepartmentViewSet, EmployeeComponentViewSet, EmployeeFamilyMemberViewSet, EmployeeContractViewSet, EmployeeEmploymentEventViewSet,
     EmployeeLoanViewSet, EmployeeViewSet, JobPositionViewSet, LoanInstallmentViewSet,
     LeaveRequestViewSet, EmployeeSalaryHistoryViewSet, PayrollComponentViewSet, PayrollCycleViewSet,
-    PayrollRuleSetViewSet,
+    PayrollRuleSetViewSet, RecruitmentRequestViewSet, RecruitmentCandidateViewSet,
+    RecruitmentInterviewViewSet, RecruitmentOfferViewSet,
 )
 
 router = DefaultRouter()
 router.register("departments", DepartmentViewSet, basename="hr-department")
 router.register("positions", JobPositionViewSet, basename="hr-position")
+router.register("recruitment-requests", RecruitmentRequestViewSet, basename="hr-recruitment-request")
+router.register("recruitment-candidates", RecruitmentCandidateViewSet, basename="hr-recruitment-candidate")
+router.register("recruitment-interviews", RecruitmentInterviewViewSet, basename="hr-recruitment-interview")
+router.register("recruitment-offers", RecruitmentOfferViewSet, basename="hr-recruitment-offer")
 router.register("employees", EmployeeViewSet, basename="hr-employee")
 router.register("employee-family", EmployeeFamilyMemberViewSet, basename="hr-employee-family")
 router.register("employee-contracts", EmployeeContractViewSet, basename="hr-employee-contract")
