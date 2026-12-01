@@ -1742,11 +1742,15 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
         ).prefetch_related("lines__component").order_by(
             "employee__code", "cycle__period_start"
         )
+        if branch_raw:
+            results = results.filter(employee__branch_id=int(branch_raw))
         if report_type == "reconciliation":
             rows = []
             totals_by_currency = {}
             for cycle in cycles:
                 for posting in cycle.postings.all():
+                    if branch_raw and posting.branch_id != int(branch_raw):
+                        continue
                     entries = (("استحقاق المرتبات", posting.journal_entry), ("صرف المرتبات", posting.payment_journal_entry))
                     for label, entry in entries:
                         if entry is None:
