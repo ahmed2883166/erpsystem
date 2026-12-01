@@ -612,10 +612,11 @@ class EmployeePayrollReportApiTests(TestCase):
         entry = JournalEntry.objects.create(
             company=self.company, branch=self.branch, fiscal_year=fiscal_year, entry_number="HR-REC-001",
             entry_date=date(2026, 1, 31), description="قيد مرتبات اختبار", source_type=JournalEntry.Source.PAYROLL,
-            status=JournalEntry.Status.POSTED,
+            status=JournalEntry.Status.DRAFT,
         )
         JournalLine.objects.create(entry=entry, account=debit_account, debit=Decimal("10500"), credit=Decimal("0"))
         JournalLine.objects.create(entry=entry, account=credit_account, debit=Decimal("0"), credit=Decimal("10500"))
+        JournalEntry.objects.filter(pk=entry.pk).update(status=JournalEntry.Status.POSTED)
         PayrollPosting.objects.create(cycle=self.cycle, branch=self.branch, journal_entry=entry)
         response = self.client.get(
             f"/api/hr/payroll-cycles/statutory-report/?company={self.company.pk}"
