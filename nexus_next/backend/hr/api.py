@@ -845,7 +845,8 @@ class LeaveRequestViewSet(EmployeeScopedViewSet):
                 )
         leave.status = LeaveRequest.Status.APPROVED
         leave.approved_by = request.user
-        leave.save(update_fields=("status", "approved_by"))
+        leave.approved_at = timezone.now()
+        leave.save(update_fields=("status", "approved_by", "approved_at"))
         return response.Response(self.get_serializer(leave).data)
 
     @decorators.action(detail=True, methods=("post",))
@@ -860,7 +861,8 @@ class LeaveRequestViewSet(EmployeeScopedViewSet):
             raise PermissionDenied("ممنوع اتخاذ قرار في طلب الإجازة ذاتيًا؛ يجب أن يكون صاحب القرار شخصًا آخر غير المنشئ والموظف صاحب الطلب.")
         leave.status = LeaveRequest.Status.REJECTED
         leave.approved_by = request.user
-        leave.save(update_fields=("status", "approved_by"))
+        leave.approved_at = timezone.now()
+        leave.save(update_fields=("status", "approved_by", "approved_at"))
         return response.Response(self.get_serializer(leave).data)
 
 
