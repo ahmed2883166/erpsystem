@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Q, Sum
 from rest_framework import serializers
+from companies.identity import EmployeeActorNameField
 
 from approvals.models import FinancialApprovalRequest
 from approvals.services import refresh_financial_approval
@@ -45,8 +46,8 @@ class PurchaseReceiptSerializer(serializers.ModelSerializer):
     journal_number = serializers.CharField(source="journal_entry.entry_number", read_only=True, allow_null=True)
     supplier_name = serializers.CharField(source="supplier.name_ar", read_only=True)
     warehouse_name = serializers.CharField(source="warehouse.name_ar", read_only=True)
-    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
-    received_by_name = serializers.CharField(source="stock_movement.posted_by.username", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    received_by_name = EmployeeActorNameField(source="stock_movement.posted_by", read_only=True, allow_null=True)
     received_at = serializers.DateTimeField(source="stock_movement.posted_at", read_only=True, allow_null=True)
     line_items = serializers.SerializerMethodField()
 
@@ -285,8 +286,8 @@ class PurchaseInvoiceSerializer(serializers.ModelSerializer):
     paid_total = serializers.SerializerMethodField()
     balance_due = serializers.SerializerMethodField()
     tax_allocations = serializers.SerializerMethodField()
-    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
-    posted_by_name = serializers.CharField(source="posted_by.username", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    posted_by_name = EmployeeActorNameField(source="posted_by", read_only=True, allow_null=True)
 
     def get_tax_allocations(self, obj):
         return [{
@@ -709,9 +710,9 @@ class SupplierPaymentSerializer(serializers.ModelSerializer):
     invoice_number = serializers.CharField(source="invoice.invoice_number", read_only=True)
     journal_number = serializers.CharField(source="journal_entry.entry_number", read_only=True, allow_null=True)
     payment_account_name = serializers.CharField(source="payment_account.name_ar", read_only=True, allow_null=True)
-    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
-    posted_by_name = serializers.CharField(source="posted_by.username", read_only=True, allow_null=True)
-    reversed_by_name = serializers.CharField(source="reversed_by.username", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    posted_by_name = EmployeeActorNameField(source="posted_by", read_only=True, allow_null=True)
+    reversed_by_name = EmployeeActorNameField(source="reversed_by", read_only=True, allow_null=True)
 
     reversal_journal_entry = serializers.SerializerMethodField()
 
@@ -808,8 +809,8 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
     warehouse_name = serializers.CharField(source="warehouse.name_ar", read_only=True)
     grand_total = serializers.SerializerMethodField()
     approval_status = serializers.SerializerMethodField()
-    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
-    confirmed_by_name = serializers.CharField(source="confirmed_by.get_full_name", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    confirmed_by_name = EmployeeActorNameField(source="confirmed_by", read_only=True, allow_null=True)
 
     class Meta:
         model = PurchaseOrder
@@ -1045,9 +1046,9 @@ class PurchaseRequisitionLineInputSerializer(serializers.Serializer):
 class PurchaseRequisitionSerializer(serializers.ModelSerializer):
     lines = PurchaseRequisitionLineInputSerializer(many=True, write_only=True)
     line_items = serializers.SerializerMethodField()
-    requested_by_name = serializers.CharField(source="requested_by.get_full_name", read_only=True)
-    reviewed_by_name = serializers.CharField(source="reviewed_by.get_full_name", read_only=True, allow_null=True)
-    submitted_by_name = serializers.CharField(source="submitted_by.get_full_name", read_only=True, allow_null=True)
+    requested_by_name = EmployeeActorNameField(source="requested_by", read_only=True)
+    reviewed_by_name = EmployeeActorNameField(source="reviewed_by", read_only=True, allow_null=True)
+    submitted_by_name = EmployeeActorNameField(source="submitted_by", read_only=True, allow_null=True)
 
     class Meta:
         from .models import PurchaseRequisition
@@ -1270,7 +1271,7 @@ class PurchaseServiceAcceptanceSerializer(serializers.ModelSerializer):
     supplier_name = serializers.CharField(source="supplier.name_ar", read_only=True)
     order_number = serializers.CharField(source="order.order_number", read_only=True)
     branch = serializers.SerializerMethodField()
-    accepted_by_name = serializers.CharField(source="accepted_by.get_full_name", read_only=True, allow_null=True)
+    accepted_by_name = EmployeeActorNameField(source="accepted_by", read_only=True, allow_null=True)
 
     class Meta:
         model = PurchaseServiceAcceptance
