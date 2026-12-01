@@ -317,7 +317,7 @@ class RecruitmentCandidateViewSet(RecruitmentScopedViewSet):
 
     def perform_update(self, serializer):
         item = serializer.validated_data.get("request", serializer.instance.request)
-        self.check_recruitment_write(item.company_id)
+        self.check_recruitment_write(item.company_id, item.branch_id)
         serializer.save()
 
     def perform_destroy(self, instance):
@@ -352,15 +352,15 @@ class RecruitmentInterviewViewSet(RecruitmentScopedViewSet):
 
     def perform_create(self, serializer):
         candidate = serializer.validated_data["candidate"]
-        self.check_recruitment_write(candidate.request.company_id)
+        self.check_recruitment_write(candidate.request.company_id, candidate.request.branch_id)
         serializer.save(interviewer=self.request.user)
 
     def perform_update(self, serializer):
-        self.check_recruitment_write(serializer.instance.candidate.request.company_id)
+        self.check_recruitment_write(serializer.instance.candidate.request.company_id, serializer.instance.candidate.request.branch_id)
         serializer.save()
 
     def perform_destroy(self, instance):
-        self.check_recruitment_write(instance.candidate.request.company_id, admin_only=True)
+        self.check_recruitment_write(instance.candidate.request.company_id, instance.candidate.request.branch_id, admin_only=True)
         instance.delete()
 
 
@@ -402,7 +402,7 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
     @decorators.action(detail=True, methods=("post",))
     def accept(self, request, pk=None):
         offer = self.get_object()
-        self.check_recruitment_write(offer.candidate.request.company_id, admin_only=True)
+        self.check_recruitment_write(offer.candidate.request.company_id, offer.candidate.request.branch_id, admin_only=True)
         if offer.status != RecruitmentOffer.Status.SENT:
             raise ValidationError("لا يمكن قبول إلا عرض تم إرساله.")
         offer.status = RecruitmentOffer.Status.ACCEPTED
