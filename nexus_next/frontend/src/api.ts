@@ -1654,7 +1654,9 @@ export const hrApi = {
   recruitmentStructure: (companyId:number) => Promise.all([
     request<HrDepartment[]>(`/api/hr/departments/?company=${companyId}&is_active=true`),
     request<HrPosition[]>(`/api/hr/positions/?company=${companyId}&is_active=true`),
+    request<HrJobGrade[]>(`/api/hr/job-grades/?company=${companyId}&is_active=true`),
   ]),
+  createHrJobGrade: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrJobGrade>("/api/hr/job-grades/", {method:"POST",body:JSON.stringify(payload)}); },
   createHrDepartment: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrDepartment>("/api/hr/departments/", {method:"POST",body:JSON.stringify(payload)}); },
   createHrPosition: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrPosition>("/api/hr/positions/", {method:"POST",body:JSON.stringify(payload)}); },
   recruitmentRequests: (companyId:number) => request<HrRecruitmentRequest[]>(`/api/hr/recruitment-requests/?company=${companyId}&ordering=-created_at`),
@@ -1694,8 +1696,9 @@ export type HrEmploymentEvent = {
   created_by:number|null; created_at:string;
 };
 
-export type HrDepartment = {id:number;company:number;code:string;name_ar:string;branch:number|null;is_active:boolean};
-export type HrPosition = {id:number;company:number;code:string;name_ar:string;department:number|null;job_level:string;description:string;approved_headcount:number;active_employee_count:number;vacancies:number;is_active:boolean};
+export type HrDepartment = {id:number;company:number;code:string;name_ar:string;branch:number|null;parent:number|null;is_active:boolean};
+export type HrJobGrade = {id:number;company:number;code:string;name_ar:string;min_salary:string|null;max_salary:string|null;description:string;is_active:boolean};
+export type HrPosition = {id:number;company:number;code:string;name_ar:string;department:number|null;grade:number|null;job_level:string;description:string;approved_headcount:number;active_employee_count:number;vacancies:number;is_active:boolean};
 export type HrRecruitmentRequest = {id:number;company:number;branch:number;department:number|null;position:number;headcount:number;justification:string;target_date:string|null;status:"draft"|"pending"|"approved"|"rejected"|"closed";requested_by:number|null;approved_by:number|null;approved_at:string|null;created_at:string};
 export type HrRecruitmentCandidate = {id:number;request:number;employee:number|null;request_status:string;full_name:string;email:string;phone:string;source:string;cv_reference:string;stage:"applied"|"screening"|"interview"|"offer"|"hired"|"rejected"|"withdrawn";notes:string;created_at:string};
 export type HrRecruitmentInterview = {id:number;candidate:number;scheduled_at:string;interviewer:number|null;result:"scheduled"|"passed"|"failed"|"on_hold";feedback:string;created_at:string};
