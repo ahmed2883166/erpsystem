@@ -1845,6 +1845,9 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
                     "due_date": snapshot.get("due_date"),
                     "share_type": "employer" if is_employer else "employee",
                 }
+                if report_type == "insurance":
+                    row["insurance_number"] = employee.insurance_number
+                    row["is_insured"] = employee.is_insured
                 rows.append(row)
                 currency_totals["amount"] += amount
                 if report_type == "tax":
