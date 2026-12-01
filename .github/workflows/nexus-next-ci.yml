@@ -172,6 +172,37 @@ jobs:
           PY
       - name: Create a real PostgreSQL custom-format dump
         run: pg_dump --format=custom --no-owner --file="$GITHUB_WORKSPACE/backup-roundtrip.dump" "$NEXUS_TEST_POSTGRES_DSN"
+      - name: Encrypt the PostgreSQL dump with AES-256-GCM and remove plaintext
+        env:
+          PYTHONPATH: ${{ github.workspace }}/nexus_next/backend
+        run: |
+          python -m pip install "cryptography==50.0.0"
+          python - <<'PY'
+          from pathlib import Path
+          from core.backup_crypto import encrypt_backup
+
+          source = Path("backup-roundtrip.dump")
+          encrypted = Path("backup-roundtrip.dump.nexusenc")
+          encrypt_backup(source, encrypted, "isolated CI backup encryption phrase")
+          source.unlink()
+          assert encrypted.is_file() and not source.exists()
+          print(f"AES-256-GCM encrypted PostgreSQL dump: {encrypted.stat().st_size} bytes")
+          PY
+      - name: Decrypt and authenticate the backup for isolated restore
+        env:
+          PYTHONPATH: ${{ github.workspace }}/nexus_next/backend
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from core.backup_crypto import decrypt_backup
+
+          encrypted = Path("backup-roundtrip.dump.nexusenc")
+          restored = Path("backup-roundtrip-restored.dump")
+          decrypt_backup(encrypted, restored, "isolated CI backup encryption phrase")
+          assert restored.is_file() and restored.stat().st_size > 0
+          print(f"AES-256-GCM authentication passed: {restored.stat().st_size} bytes")
+          PY
+          echo "RESTORE_DUMP=$GITHUB_WORKSPACE/backup-roundtrip-restored.dump" >> "$GITHUB_ENV"
       - name: Create isolated restore database
         run: |
           python - <<'PY'
@@ -186,7 +217,7 @@ jobs:
       - name: Restore the PostgreSQL dump into a separate database
         run: |
           restore_dsn="${NEXUS_TEST_POSTGRES_DSN%/*}/nexus_backup_restore"
-          pg_restore --no-owner --dbname="$restore_dsn" "$GITHUB_WORKSPACE/backup-roundtrip.dump"
+          pg_restore --no-owner --dbname="$restore_dsn" "$RESTORE_DUMP"
           echo "RESTORE_DSN=$restore_dsn" >> "$GITHUB_ENV"
       - name: Verify restored rows and remove temporary dump
         run: |
@@ -202,7 +233,9 @@ jobs:
           assert rows == expected, f"Restored data mismatch: {rows!r}"
           print("PostgreSQL pg_dump/pg_restore round-trip verified.")
           PY
-          rm -f "$GITHUB_WORKSPACE/backup-roundtrip.dump"
+      - name: Remove temporary plaintext and encrypted backup files
+        if: always()
+        run: rm -f "$GITHUB_WORKSPACE/backup-roundtrip.dump" "$GITHUB_WORKSPACE/backup-roundtrip.dump.nexusenc" "$GITHUB_WORKSPACE/backup-roundtrip-restored.dump"
 
   frontend:
     runs-on: ubuntu-latest
