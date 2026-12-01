@@ -3,6 +3,7 @@
  * تربط مستندات البيع بالمخزون والإيراد والضريبة والذمم والتحصيلات.
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import AdmIcon from "./AdmIcon";
 import DocumentTemplatesPanel from "./DocumentTemplatesPanel";
 import SalesDocumentPrint from "./SalesDocumentPrint";
 import SalesReportsPanel from "./SalesReportsPanel";
@@ -327,7 +328,7 @@ const post = async (action: () => Promise<unknown>) => {
 
   if (!companyId) return <section className="work-panel"><div className="table-empty">اختر الشركة لعرض دورة المبيعات.</div></section>;
   return <section className="work-panel">
-    <div className="work-panel-head"><div><h2>دورة المبيعات والتحصيل</h2><p>عروض أسعار، تسليم مخزني، فواتير مبيعات، ثم سند قبض مرتبط بحساب العميل.</p></div><div className="table-actions"><button className="subtle-button" type="button" onClick={()=>setShowTemplatesPanel(value=>!value)}>{showTemplatesPanel?"إغلاق قوالب الطباعة":"قوالب الطباعة"}</button><span className="coming-soon">المبيعات</span></div></div>
+    <div className="work-panel-head"><div><h2>دورة المبيعات والتحصيل</h2><p>عروض أسعار، تسليم مخزني، فواتير مبيعات، ثم سند قبض مرتبط بحساب العميل.</p></div><div className="table-actions"><button className="subtle-button" type="button" onClick={()=>setShowTemplatesPanel(value=>!value)}><><AdmIcon name={showTemplatesPanel ? "close" : "print"} size={16} /> {showTemplatesPanel?"إغلاق قوالب الطباعة":"قوالب الطباعة"}</></button><span className="coming-soon">المبيعات</span></div></div>
      {showTemplatesPanel && <DocumentTemplatesPanel companyId={companyId} />}
     {error && <div className="error-banner">{error}</div>}
     <div className="inventory-tabs">
@@ -343,7 +344,7 @@ const post = async (action: () => Promise<unknown>) => {
     </div>
     {tab === "aging" && <div className="inventory-form">
       <label>تاريخ التقرير<input type="date" value={agingAsOf} onChange={e => { setAgingAsOf(e.target.value); setAging(null); }} /></label>
-      <div className="inventory-form-actions inventory-wide"><button className="primary-button" type="button" disabled={busy} onClick={() => void loadAging()}>{busy ? "جارٍ التحميل…" : "عرض أعمار المديونية"}</button></div>
+      <div className="inventory-form-actions inventory-wide"><button className="primary-button" type="button" disabled={busy} onClick={() => void loadAging()}>{busy ? "جارٍ التحميل…" : <><AdmIcon name="check" size={16} /> عرض أعمار المديونية</>}</button></div>
       {aging && <div className="inventory-wide">
         <div className="stock-card-summary">
           <div><span>غير مستحق</span><strong>{money(aging.totals.not_due)}</strong></div>
@@ -362,7 +363,7 @@ const post = async (action: () => Promise<unknown>) => {
     </div>}
     {tab === "reports" && <SalesReportsPanel companyId={companyId} customers={customers} products={products} branches={branches} />}
     {tab === "receipt-batches" && <CustomerReceiptBatchesPanel companyId={companyId} customers={customers} invoices={invoices} treasuryAccounts={treasuryAccounts} onRefresh={refresh} onPrint={batch=>setPrintTarget({kind:"receipt_batch",id:batch.id})} />}
-    <div className="customer-toolbar" style={{display:tab === "reports" || tab === "receipt-batches" ? "none" : undefined}}><div className="customer-count">عدد المستندات <strong>{(tab === "orders" ? orders : tab === "deliveries" ? deliveries : tab === "invoices" ? invoices : tab === "receipts" ? receipts : tab === "returns" ? returns : tab === "quotations" ? quotations : []).length.toLocaleString("ar-EG")}</strong></div><input placeholder="بحث برقم المستند أو العميل…" value={search} onChange={e => setSearch(e.target.value)} /><button type="button" className="subtle-button" disabled={busy} onClick={() => void refresh()}>تحديث</button><button type="button" className="primary-button" disabled={busy || tab === "aging" || tab === "reports" || tab === "receipt-batches"} onClick={() => { if (showForm) { setEditingInvoiceId(null); setInvoiceLines([]); setInvoiceForm(old => ({...old, delivery:"", invoice_number:""})); } if (tab === "quotations") { setEditingQuotationId(null); setQuoteForm(old => ({...old, customer:"", quotation_number:"", notes:""})); setQuoteLines([{product:"",quantity:"1",unit_price:"0",tax_rate:"0",tax_code:"",discount_percent:""}]); } setShowForm(v => !v); }}>{showForm ? "إغلاق النموذج" : tab === "orders" ? "أمر بيع جديد" : tab === "deliveries" ? "إذن تسليم جديد" : tab === "invoices" ? "فاتورة جديدة" : tab === "receipts" ? "سند قبض جديد" : tab === "returns" ? "مردود مبيعات جديد" : tab === "quotations" ? "عرض سعر جديد" : "التقرير"}</button></div>
+    <div className="customer-toolbar" style={{display:tab === "reports" || tab === "receipt-batches" ? "none" : undefined}}><div className="customer-count">عدد المستندات <strong>{(tab === "orders" ? orders : tab === "deliveries" ? deliveries : tab === "invoices" ? invoices : tab === "receipts" ? receipts : tab === "returns" ? returns : tab === "quotations" ? quotations : []).length.toLocaleString("ar-EG")}</strong></div><input placeholder="بحث برقم المستند أو العميل…" value={search} onChange={e => setSearch(e.target.value)} /><button type="button" className="subtle-button" disabled={busy} onClick={() => void refresh()}><AdmIcon name="refresh" size={16} /> تحديث</button><button type="button" className="primary-button" disabled={busy || tab === "aging" || tab === "reports" || tab === "receipt-batches"} onClick={() => { if (showForm) { setEditingInvoiceId(null); setInvoiceLines([]); setInvoiceForm(old => ({...old, delivery:"", invoice_number:""})); } if (tab === "quotations") { setEditingQuotationId(null); setQuoteForm(old => ({...old, customer:"", quotation_number:"", notes:""})); setQuoteLines([{product:"",quantity:"1",unit_price:"0",tax_rate:"0",tax_code:"",discount_percent:""}]); } setShowForm(v => !v); }}>{showForm ? "إغلاق النموذج" : tab === "orders" ? "أمر بيع جديد" : tab === "deliveries" ? "إذن تسليم جديد" : tab === "invoices" ? "فاتورة جديدة" : tab === "receipts" ? "سند قبض جديد" : tab === "returns" ? "مردود مبيعات جديد" : tab === "quotations" ? "عرض سعر جديد" : "التقرير"}</button></div>
 
     {showForm && tab === "orders" && <form className="inventory-form" onSubmit={createOrder}>
       <label>العميل<select required value={orderForm.customer} onChange={e=>setOrderForm({...orderForm,customer:e.target.value})}><option value="">اختر العميل</option>{customers.filter(x=>x.is_active).map(x=><option key={x.id} value={x.id}>{x.code} · {x.name_ar}</option>)}</select></label>
@@ -370,7 +371,7 @@ const post = async (action: () => Promise<unknown>) => {
       <label>رقم أمر البيع<input required maxLength={80} value={orderForm.order_number} onChange={e=>setOrderForm({...orderForm,order_number:e.target.value})}/></label>
       <label>تاريخ الأمر<input required type="date" value={orderForm.order_date} onChange={e=>setOrderForm({...orderForm,order_date:e.target.value})}/></label>
       <label>تاريخ التسليم المطلوب<input type="date" min={orderForm.order_date} value={orderForm.requested_delivery_date} onChange={e=>setOrderForm({...orderForm,requested_delivery_date:e.target.value})}/></label>
-      <div className="inventory-line-editor inventory-wide"><div className="inventory-line-heading"><strong>بنود أمر البيع</strong><button type="button" className="subtle-button" onClick={()=>setOrderLines(old=>[...old,{product:"",quantity:"1",unit_price:"0",tax_rate:"0",tax_code:"",discount_percent:""}])}>إضافة بند</button></div>
+      <div className="inventory-line-editor inventory-wide"><div className="inventory-line-heading"><strong>بنود أمر البيع</strong><button type="button" className="subtle-button" onClick={()=>setOrderLines(old=>[...old,{product:"",quantity:"1",unit_price:"0",tax_rate:"0",tax_code:"",discount_percent:""}])}><AdmIcon name="add" size={16} /> إضافة بند</button></div>
         {orderLines.map((line,index)=><div className="inventory-form-row" key={index}>
           <label>الصنف<select required value={line.product} onChange={e=>{const product=products.find(x=>x.id===Number(e.target.value));setOrderLines(old=>old.map((x,i)=>i===index?{...x,product:e.target.value,unit_price:product?.sale_price||"0"}:x));}}><option value="">اختر الصنف</option>{products.filter(x=>x.is_active&&x.product_type==="goods").map(x=><option key={x.id} value={x.id}>{x.code} · {x.name_ar}</option>)}</select></label>
           <label>الكمية<input required type="number" min="0.0001" step="0.0001" value={line.quantity} onChange={e=>setOrderLines(old=>old.map((x,i)=>i===index?{...x,quantity:e.target.value}:x))}/></label>
@@ -378,11 +379,11 @@ const post = async (action: () => Promise<unknown>) => {
           <label>الضريبة %<input type="number" min="0" max="100" step="0.0001" value={line.tax_rate} onChange={e=>setOrderLines(old=>old.map((x,i)=>i===index?{...x,tax_rate:e.target.value}:x))}/></label>
           <label>كود الضريبة<select value={line.tax_code} onChange={e=>{const code=taxCodes.find(x=>x.id===Number(e.target.value));setOrderLines(old=>old.map((x,i)=>i===index?{...x,tax_code:e.target.value,tax_rate:code?.rate||"0"}:x));}}><option value="">بدون كود</option>{taxCodes.map(code=><option key={code.id} value={code.id}>{code.code} · {code.name_ar}</option>)}</select></label>
           <label>خصم %<input type="number" min="0" max="100" step="0.0001" value={line.discount_percent} onChange={e=>setOrderLines(old=>old.map((x,i)=>i===index?{...x,discount_percent:e.target.value}:x))}/></label>
-          <button type="button" className="subtle-button" disabled={orderLines.length===1} onClick={()=>setOrderLines(old=>old.filter((_,i)=>i!==index))}>حذف</button>
+          <button type="button" className="subtle-button" disabled={orderLines.length===1} onClick={()=>setOrderLines(old=>old.filter((_,i)=>i!==index))}><AdmIcon name="close" size={16} /> حذف</button>
         </div>)}
       </div>
       <label className="inventory-wide">ملاحظات<textarea rows={2} value={orderForm.notes} onChange={e=>setOrderForm({...orderForm,notes:e.target.value})}/></label>
-      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy}>{busy?"جارٍ الحفظ…":"حفظ أمر البيع كمسودة"}</button></div>
+      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy}>{busy?"جارٍ الحفظ…":<><AdmIcon name="save" size={16} /> حفظ أمر البيع كمسودة</>}</button></div>
     </form>}
     {showForm && tab === "quotations" && <form className="inventory-form" onSubmit={createQuotation}>
       <label>العميل<select required value={quoteForm.customer} onChange={e=>setQuoteForm({...quoteForm,customer:e.target.value})}><option value="">اختر العميل</option>{customers.filter(x=>x.is_active).map(x=><option key={x.id} value={x.id}>{x.code} · {x.name_ar}</option>)}</select></label>
@@ -400,7 +401,7 @@ const post = async (action: () => Promise<unknown>) => {
         </div>)}
       </div>
       <label className="inventory-wide">ملاحظات<textarea rows={2} value={quoteForm.notes} onChange={e=>setQuoteForm({...quoteForm,notes:e.target.value})}/></label>
-      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy}>{busy?"جارٍ الحفظ…":editingQuotationId?"حفظ تعديلات العرض":"حفظ عرض السعر كمسودة"}</button></div>
+      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy}>{busy?"جارٍ الحفظ…":<><AdmIcon name="save" size={16} /> {editingQuotationId?"حفظ تعديلات العرض":"حفظ عرض السعر كمسودة"}</>}</button></div>
     </form>}
     {convertingQuoteId && <form className="inventory-form" onSubmit={convertQuotation}>
       <strong className="inventory-wide">تحويل عرض السعر إلى إذن تسليم مسودة</strong>
@@ -425,7 +426,7 @@ const post = async (action: () => Promise<unknown>) => {
           <button type="button" className="subtle-button" disabled={deliveryLines.length===1} onClick={() => setDeliveryLines(old => old.filter((_,i) => i!==index))}>حذف</button>
         </div>; })}
       </div>
-      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy}>{busy ? "جارٍ الحفظ…" : "حفظ إذن التسليم كمسودة"}</button></div>
+      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy}>{busy ? "جارٍ الحفظ…" : <><AdmIcon name="save" size={16} /> حفظ إذن التسليم كمسودة</>}</button></div>
     </form>}
     {showForm && tab === "invoices" && <form className="inventory-form" onSubmit={createInvoice}>
       <label>نوع الفاتورة<select disabled={!!editingInvoiceId} value={invoiceForm.mode} onChange={e=>{const mode=e.target.value as "delivery"|"service";setInvoiceForm({...invoiceForm,mode,delivery:"",customer:"",branch:""});setInvoiceLines(mode==="service"?[{product:undefined,product_name:"",quantity:"1",unit_price:"0",tax_rate:"0",tax_code:"",discount_percent:""}]:[]);}}><option value="delivery">فاتورة بضاعة من إذن تسليم</option><option value="service">فاتورة خدمة مباشرة</option></select></label>
@@ -480,7 +481,7 @@ const post = async (action: () => Promise<unknown>) => {
       <label className="inventory-wide">حساب الخزينة / البنك<select value={receiptForm.payment_account} onChange={e => setReceiptForm({...receiptForm, payment_account:e.target.value})}><option value="">الحساب الافتراضي حسب طريقة التحصيل</option>{treasuryAccounts.filter(account => account.is_active && account.kind === receiptForm.method).map(account => <option key={account.id} value={account.account}>{account.code} - {account.name_ar} ({account.account_code})</option>)}</select></label>
       {!receiptForm.transaction_currency && <label>المبلغ بالعملة الأساسية<input required type="number" min="0.0001" step="0.0001" value={receiptForm.amount} onChange={e => setReceiptForm({...receiptForm, amount:e.target.value})} /></label>}
       <label>مرجع التحويل/الإيصال<input value={receiptForm.reference} onChange={e => setReceiptForm({...receiptForm, reference:e.target.value})} /></label>
-      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy || !receiptForm.invoice}>{busy ? "جارٍ الحفظ…" : "حفظ سند القبض كمسودة"}</button></div>
+      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy || !receiptForm.invoice}>{busy ? "جارٍ الحفظ…" : <><AdmIcon name="save" size={16} /> حفظ سند القبض كمسودة</>}</button></div>
     </form>}
 
     {tab === "quotations" && <div className="data-table-wrap"><table><thead><tr><th>رقم العرض</th><th>العميل</th><th>التاريخ</th><th>صالح حتى</th><th>الخصم</th><th>الإجمالي</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>
@@ -488,7 +489,7 @@ const post = async (action: () => Promise<unknown>) => {
         <td className="code-cell">{q.quotation_number}</td><td>{q.customer_name}</td><td>{q.quotation_date}</td><td>{q.valid_until}</td><td>{money(q.discount_total)}</td><td>{money(q.grand_total)}</td>
         <td><span className={statusPill(q.status)}>{q.status==="draft"?"مسودة":q.status==="sent"?"مرسل":q.status==="accepted"?"مقبول":q.status==="rejected"?"مرفوض":q.status==="expired"?"منتهي":"تم التحويل"}</span></td>
         <td><div className="table-actions"><button className="subtle-button" type="button" onClick={()=>setPrintTarget({kind:"quotation",id:q.id})}>معاينة / طباعة</button>
-          {q.status==="draft" && <><button className="subtle-button" type="button" disabled={busy} onClick={()=>beginEditQuotation(q)}>تعديل</button><button className="subtle-button" type="button" disabled={busy} onClick={()=>void deleteQuotation(q)}>حذف</button><button className="primary-button" type="button" disabled={busy} onClick={()=>void quoteAction("send",q.id)}>إرسال</button></>}
+          {q.status==="draft" && <><button className="subtle-button" type="button" disabled={busy} onClick={()=>beginEditQuotation(q)}><AdmIcon name="edit" size={16} /> تعديل</button><button className="subtle-button" type="button" disabled={busy} onClick={()=>void deleteQuotation(q)}>حذف</button><button className="primary-button" type="button" disabled={busy} onClick={()=>void quoteAction("send",q.id)}>إرسال</button></>}
           {q.status==="sent" && <><button className="primary-button" type="button" disabled={busy} onClick={()=>void quoteAction("accept",q.id)}>قبول</button><button className="subtle-button" type="button" disabled={busy} onClick={()=>void quoteAction("reject",q.id)}>رفض</button></>}
           {q.status==="accepted" && <button className="primary-button" type="button" disabled={busy} onClick={()=>{setConvertingQuoteId(q.id);setQuoteDeliveryForm(old=>({...old,delivery_number:("SD-"+q.quotation_number).slice(0,37),expiry_dates:{}}));}}>تحويل لإذن تسليم</button>}
           {q.converted_delivery_number && <span>{q.converted_delivery_number}</span>}
