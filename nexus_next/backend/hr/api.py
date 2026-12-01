@@ -65,12 +65,19 @@ class CompanyScopedViewSet(viewsets.ModelViewSet):
     permission_classes = (CompanyRolePermission,)
     write_roles = ("admin", "accountant")
     admin_roles = ("admin",)
+    read_roles = None
 
     def get_queryset(self):
         """تجهيز السجلات المسموح بعرضها بعد تطبيق نطاق الشركة والفرع."""
         if self.request.user.is_superuser and not is_platform_owner(self.request.user):
             return self.queryset
-        return self.queryset.filter(company__in=accessible_companies(self.request.user))
+        queryset = self.queryset.filter(company__in=accessible_companies(self.request.user))
+        if self.read_roles is not None:
+            allowed_companies = CompanyMembership.objects.filter(
+                user=self.request.user, is_active=True, role__in=self.read_roles,
+            ).values("company_id")
+            queryset = queryset.filter(company_id__in=allowed_companies)
+        return queryset
 
     def check_company_write(self, company_id, roles=None):
         """التحقق من دور المستخدم قبل تعديل بيانات الشركة أو المرتبات."""
@@ -216,6 +223,7 @@ def _remaining_approved_recruitment_reservations(position_id, exclude_request_id
 
 
 class RecruitmentRequestViewSet(CompanyScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "hr_auditor")
     write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
     admin_roles = ("admin", "hr_manager")
     queryset = RecruitmentRequest.objects.select_related(
@@ -269,7 +277,7 @@ class RecruitmentRequestViewSet(CompanyScopedViewSet):
     @decorators.action(detail=True, methods=("post",))
     def approve(self, request, pk=None):
         item = self.get_object()
-        self.check_company_write(item.company_id, roles=("admin",))
+        self.check_company_write(item.company_id, roles=("admin", "hr_manager"))
         if item.status != RecruitmentRequest.Status.PENDING:
             raise ValidationError("لا يمكن اعتماد إلا طلب قيد المراجعة.")
         with transaction.atomic():
@@ -565,6 +573,7 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
 
 
 class DepartmentViewSet(CompanyScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "hr_auditor")
     write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
     admin_roles = ("admin", "hr_manager")
     queryset = Department.objects.select_related("company", "branch", "parent").all()
@@ -597,6 +606,7 @@ class DepartmentViewSet(CompanyScopedViewSet):
 
 
 class JobGradeViewSet(CompanyScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "hr_auditor")
     write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
     admin_roles = ("admin", "hr_manager")
     queryset = JobGrade.objects.select_related("company").all()
@@ -607,6 +617,7 @@ class JobGradeViewSet(CompanyScopedViewSet):
 
 
 class JobPositionViewSet(CompanyScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "hr_auditor")
     write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
     admin_roles = ("admin", "hr_manager")
     queryset = JobPosition.objects.select_related("company", "department", "grade").all()
@@ -636,6 +647,7 @@ class EmployeeSensitiveSearchFilter(SearchFilter):
 
 
 class EmployeeViewSet(CompanyScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "payroll_officer", "attendance_officer", "hr_auditor")
     write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
     admin_roles = ("admin", "hr_manager")
     queryset = Employee.objects.select_related("company", "branch", "department", "position", "currency", "manager__user").all()
@@ -1482,6 +1494,7 @@ class EmployeeSalaryHistoryViewSet(EmployeeScopedViewSet):
 
 
 class PayrollRuleSetViewSet(CompanyScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
     write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
     admin_roles = ("admin", "hr_manager")
     queryset = PayrollRuleSet.objects.select_related("company").all()
@@ -1506,6 +1519,7 @@ class PayrollRuleSetViewSet(CompanyScopedViewSet):
 
 
 class PayrollCycleViewSet(CompanyScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
     write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
     admin_roles = ("admin",)
     queryset = PayrollCycle.objects.select_related("company", "rule_set", "journal_entry").prefetch_related("results").all()
@@ -1520,7 +1534,7 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
             from companies.models import CompanyMembership
             company_ids = CompanyMembership.objects.filter(
                 user=self.request.user, is_active=True, all_branches=True,
-                role__in=("admin", "accountant"),
+                role__in=self.read_roles,
             ).values("company_id")
             qs = qs.filter(company_id__in=company_ids)
         return qs
@@ -1954,6 +1968,7 @@ class LoanInstallmentViewSet(viewsets.ModelViewSet):
 
 
 class EndOfServiceRuleSetViewSet(CompanyScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
     write_roles = ("admin", "hr_manager", "payroll_officer")
     admin_roles = ("admin", "hr_manager")
     queryset = EndOfServiceRuleSet.objects.select_related("company").all()
