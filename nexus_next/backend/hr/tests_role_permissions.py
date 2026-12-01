@@ -106,6 +106,41 @@ class HRRoleAPIPermissionTests(TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_hr_manager_can_see_only_employee_login_memberships(self):
+        client = self.client_for(CompanyMembership.Role.HR_MANAGER)
+        employee_user = self.user_model.objects.create_user(
+            username="hr-linked-employee", password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=employee_user, company=self.company,
+            role=CompanyMembership.Role.EMPLOYEE, all_branches=True,
+        )
+        response = client.get(f"/api/setup/memberships/?company={self.company.pk}")
+        self.assertEqual(response.status_code, 200, response.data)
+        rows = response.data["results"] if isinstance(response.data, dict) else response.data
+        self.assertTrue(any(row["user"] == employee_user.pk and row["role"] == "employee" for row in rows))
+        self.assertFalse(any(row["role"] == "accountant" for row in rows))
+
+    def test_hr_manager_can_link_employee_role_account_to_profile(self):
+        client = self.client_for(CompanyMembership.Role.HR_MANAGER)
+        employee_user = self.user_model.objects.create_user(
+            username="hr-linked-profile", password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=employee_user, company=self.company,
+            role=CompanyMembership.Role.EMPLOYEE, all_branches=True,
+        )
+        response = client.post("/api/hr/employees/", {
+            "company": self.company.pk,
+            "user": employee_user.pk,
+            "code": "HR-EMP-LINK",
+            "full_name_ar": "موظف مرتبط بحساب",
+            "branch": self.branch.pk,
+            "hire_date": "2026-12-01",
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(Employee.objects.get(pk=response.data["id"]).user_id, employee_user.pk)
+
     def test_payroll_officer_cannot_post_accounting_payroll_entry(self):
         cycle = PayrollCycle.objects.create(
             company=self.company,
