@@ -550,6 +550,53 @@ class EmployeePayrollReportApiTests(TestCase):
         )
         self.assertEqual(len(employee["periods"]), 1)
 
+    def test_statutory_payroll_reports_split_tax_insurance_and_loan_lines(self):
+        employee_insurance = PayrollComponent.objects.create(
+            company=self.company, code="EMP-INS", name_ar="تأمينات الموظف",
+            kind=PayrollComponent.Kind.DEDUCTION, method=PayrollComponent.Method.EMPLOYEE_INSURANCE,
+        )
+        employer_insurance = PayrollComponent.objects.create(
+            company=self.company, code="ER-INS", name_ar="تأمينات الشركة",
+            kind=PayrollComponent.Kind.EMPLOYER_SHARE, method=PayrollComponent.Method.EMPLOYER_INSURANCE,
+        )
+        tax = PayrollComponent.objects.create(
+            company=self.company, code="PAY-TAX", name_ar="ضريبة المرتبات",
+            kind=PayrollComponent.Kind.DEDUCTION, method=PayrollComponent.Method.PROGRESSIVE_TAX,
+        )
+        PayrollResultLine.objects.create(
+            result=self.result, component=employee_insurance, code_snapshot="EMP-INS",
+            name_snapshot="تأمينات الموظف", kind_snapshot="deduction", amount=Decimal("500"),
+            calculation_snapshot={"method": "employee_insurance", "insurance_base": "10000"},
+        )
+        PayrollResultLine.objects.create(
+            result=self.result, component=employer_insurance, code_snapshot="ER-INS",
+            name_snapshot="تأمينات الشركة", kind_snapshot="employer_share", amount=Decimal("800"),
+            calculation_snapshot={"method": "employer_insurance", "insurance_base": "10000"},
+        )
+        PayrollResultLine.objects.create(
+            result=self.result, component=tax, code_snapshot="PAY-TAX",
+            name_snapshot="ضريبة المرتبات", kind_snapshot="deduction", amount=Decimal("700"),
+            calculation_snapshot={"method": "progressive_tax", "taxable_base": "9000"},
+        )
+        PayrollResultLine.objects.create(
+            result=self.result, code_snapshot="LOAN-1-1", name_snapshot="قسط سلفة",
+            kind_snapshot="deduction", amount=Decimal("1000"),
+            calculation_snapshot={"loan_id": 1, "installment_id": 1, "due_date": "2026-01-20"},
+        )
+        base_url = "/api/hr/payroll-cycles/statutory-report/?company={}&date_from=2026-01-01&date_to=2026-01-31&report_type="
+        tax_report = self.client.get(base_url.format(self.company.pk) + "tax")
+        insurance_report = self.client.get(base_url.format(self.company.pk) + "insurance")
+        loans_report = self.client.get(base_url.format(self.company.pk) + "loans")
+        self.assertEqual(tax_report.status_code, 200, tax_report.data)
+        self.assertEqual(insurance_report.status_code, 200, insurance_report.data)
+        self.assertEqual(loans_report.status_code, 200, loans_report.data)
+        self.assertEqual(tax_report.data["rows"][0]["amount"], Decimal("700"))
+        self.assertEqual(tax_report.data["rows"][0]["base_amount"], "9000")
+        self.assertEqual({row["share_type"] for row in insurance_report.data["rows"]}, {"employee", "employer"})
+        self.assertEqual(sum(row["amount"] for row in insurance_report.data["rows"]), Decimal("1300"))
+        self.assertEqual(loans_report.data["rows"][0]["installment_id"], 1)
+        self.assertEqual(loans_report.data["rows"][0]["amount"], Decimal("1000"))
+
     def test_employee_component_assignment_rejects_overlapping_effective_dates(self):
         component = PayrollComponent.objects.create(
             company=self.company, code="BONUS-OVERLAP", name_ar="بدل ثابت",
