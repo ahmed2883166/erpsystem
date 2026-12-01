@@ -1247,8 +1247,10 @@ class EndOfServiceSettlement(models.Model):
                         "employee_id", "rule_set_id", "service_start_date", "service_end_date",
                         "service_months", "eligible_months", "basic_salary_snapshot",
                         "monthly_multiplier_snapshot", "max_service_months_snapshot",
-                        "base_entitlement", "additional_entitlements", "deductions",
-                        "net_amount", "currency_id",
+                        "base_entitlement", "leave_balance_days_snapshot",
+                        "leave_daily_divisor_snapshot", "leave_cash_snapshot",
+                        "outstanding_loans_snapshot", "additional_entitlements",
+                        "deductions", "net_amount", "currency_id",
                     )
                     if any(getattr(old, field) != getattr(self, field) for field in protected):
                         raise ValidationError("التسوية المعتمدة أو المصروفة غير قابلة للتعديل؛ استخدم إجراء تصحيح موثق.")
