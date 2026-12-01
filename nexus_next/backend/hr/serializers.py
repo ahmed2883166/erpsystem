@@ -521,11 +521,12 @@ class EmployeeComponentSerializer(serializers.ModelSerializer):
 class AttendanceRecordSerializer(serializers.ModelSerializer):
     employee_code = serializers.CharField(source="employee.code", read_only=True)
     employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
+    entered_by_name = serializers.CharField(source="entered_by.username", read_only=True, allow_null=True)
 
     class Meta:
         model = AttendanceRecord
         fields = "__all__"
-        read_only_fields = ("entered_by",)
+        read_only_fields = ("entered_by", "entered_by_name")
 
     def validate(self, attrs):
         """امنع بقاء ساعات عمل أو إضافي عند تحويل سجل الحضور إلى غياب أو إجازة."""
@@ -546,11 +547,13 @@ class AttendanceRecordSerializer(serializers.ModelSerializer):
 
 class LeaveRequestSerializer(serializers.ModelSerializer):
     employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
+    approved_by_name = serializers.CharField(source="approved_by.username", read_only=True, allow_null=True)
 
     class Meta:
         model = LeaveRequest
         fields = "__all__"
-        read_only_fields = ("status", "created_by", "approved_by", "created_at")
+        read_only_fields = ("status", "created_by", "created_by_name", "approved_by", "approved_by_name", "approved_at", "created_at")
 
     def validate(self, attrs):
         employee = attrs.get("employee", getattr(self.instance, "employee", None))
@@ -934,11 +937,12 @@ class PayrollResultSerializer(serializers.ModelSerializer):
 
 class EmployeeSalaryHistorySerializer(serializers.ModelSerializer):
     employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
+    changed_by_name = serializers.CharField(source="changed_by.username", read_only=True, allow_null=True)
 
     class Meta:
         model = EmployeeSalaryHistory
         fields = "__all__"
-        read_only_fields = ("previous_salary", "changed_by", "created_at")
+        read_only_fields = ("previous_salary", "changed_by", "changed_by_name", "created_at")
 
     def validate(self, attrs):
         """التحقق من صحة البيانات والعلاقات المرتبطة قبل حفظ السجل."""
@@ -1041,11 +1045,13 @@ class EmployeeFamilyMemberSerializer(serializers.ModelSerializer):
 
 class EmployeeDisciplinaryActionSerializer(serializers.ModelSerializer):
     employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
+    decided_by_name = serializers.CharField(source="decided_by.username", read_only=True, allow_null=True)
 
     class Meta:
         model = EmployeeDisciplinaryAction
         fields = "__all__"
-        read_only_fields = ("status", "created_by", "decided_by", "decided_at", "created_at")
+        read_only_fields = ("status", "created_by", "created_by_name", "decided_by", "decided_by_name", "decided_at", "created_at")
 
     def validate(self, attrs):
         employee = attrs.get("employee", getattr(self.instance, "employee", None))
