@@ -28,6 +28,7 @@ class EmployeeInsuranceProfileTests(TestCase):
             "company": self.company.pk,
             "code": "EMP-001",
             "full_name_ar": "موظف اختبار",
+            "birth_date": "1960-01-01",
             "branch": self.branch.pk,
             "hire_date": "2026-01-01",
             "basic_salary": "10000",
@@ -87,6 +88,31 @@ class EmployeeInsuranceProfileTests(TestCase):
         serializer = EmployeeSerializer(data=self.payload(employment_status="retired", pension_date=None))
         self.assertFalse(serializer.is_valid())
         self.assertIn("pension_date", serializer.errors)
+
+    def test_retirement_is_rejected_before_configured_retirement_age(self):
+        serializer = EmployeeSerializer(data=self.payload(
+            birth_date="1970-01-01", employment_status="retired", pension_date="2026-11-30",
+        ))
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("pension_date", serializer.errors)
+
+    def test_retirement_uses_effective_company_rule_age_of_61(self):
+        from hr.models import PayrollRuleSet
+        PayrollRuleSet.objects.create(
+            company=self.company, country="EG", name="قاعدة تقاعد 61",
+            effective_from=date(2026, 1, 1), retirement_age=61,
+            configuration={},
+        )
+        too_early = EmployeeSerializer(data=self.payload(
+            birth_date="1966-12-01", employment_status="retired", pension_date="2026-11-30",
+        ))
+        self.assertFalse(too_early.is_valid())
+        self.assertIn("pension_date", too_early.errors)
+        eligible = EmployeeSerializer(data=self.payload(
+            code="EMP-002", birth_date="1965-11-30",
+            employment_status="retired", pension_date="2026-11-30",
+        ))
+        self.assertTrue(eligible.is_valid(), eligible.errors)
 
     def test_retirement_status_accepts_pension_date_and_stops_future_payroll_status(self):
         serializer = EmployeeSerializer(data=self.payload(
