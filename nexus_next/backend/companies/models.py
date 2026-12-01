@@ -255,6 +255,7 @@ class CompanyMembership(models.Model):
     all_branches = models.BooleanField(default=False)
     branches = models.ManyToManyField(Branch, blank=True, related_name="user_memberships")
     is_active = models.BooleanField(default=True)
+    module_denials = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
