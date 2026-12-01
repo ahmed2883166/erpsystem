@@ -23,6 +23,18 @@ class InventoryAccessPermission(CompanyRolePermission):
         view_name = view.__class__.__name__
         action = getattr(view, "action", None)
 
+        # Warehouse clerks may read ordinary inventory operational screens;
+        # queryset branch scoping remains responsible for limiting the data.
+        if (
+            request.method in SAFE_METHODS
+            and view.__class__.__module__.startswith("inventory.")
+            and has_company_role_anywhere(request.user, ("warehouse_clerk",))
+        ):
+            if view_name in self.restricted_read_viewsets or action in self.restricted_read_actions:
+                return False
+            company_id = _requested_company_id(request)
+            return not is_company_module_action_denied(request.user, request, view, company_id)
+
         # Draft stock movements are a narrowly scoped warehouse-clerk action.
         # Resolve this explicit role path before applying the generic module
         # guard, while still honoring per-membership module denials.
