@@ -726,12 +726,14 @@ export const api = {
     return request<SubledgerReconciliation>(`/api/accounting/subledger-reconciliation/?${q.toString()}`);
   },
   // جلب سجل التدقيق مع فلاتر الشركة والفترة ونوع الإجراء.
-  auditEvents: (companyId: number, dateFrom: string, dateTo: string, action = "", limit = 50, offset = 0, actor = "", objectId = "", resource = "") => {
+  auditEvents: (companyId: number, dateFrom: string, dateTo: string, action = "", limit = 50, offset = 0, actor = "", objectId = "", resource = "", document = "", department = "") => {
     const q = new URLSearchParams({ company: String(companyId), date_from: dateFrom, date_to: dateTo, limit: String(limit), offset: String(offset) });
     if (action) q.set("action", action);
     if (actor) q.set("actor", actor);
     if (objectId) q.set("object_id", objectId);
     if (resource) q.set("resource", resource);
+    if (document) q.set("document", document);
+    if (department) q.set("department", department);
     return request<AuditEventResponse>(`/api/audit/events/?${q.toString()}`);
   },
   // جلب أكواد الضرائب المعرفة للشركة.
