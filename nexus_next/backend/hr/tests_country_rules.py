@@ -120,6 +120,36 @@ class CountryPayrollRulesTests(TestCase):
         })
         self.assertTrue(serializer.is_valid(), serializer.errors)
 
+    def test_retirement_age_setting_accepts_only_60_or_61(self):
+        for age in (60, 61):
+            serializer = PayrollRuleSetSerializer(data={
+                "company": self.egypt.pk, "country": "EG", "name": f"قواعد تقاعد {age}",
+                "effective_from": f"202{age - 60}-01-01", "retirement_age": age,
+                "configuration": {"monthly_daily_divisor": "30"}, "is_active": True,
+            })
+            self.assertTrue(serializer.is_valid(), serializer.errors)
+        invalid = PayrollRuleSetSerializer(data={
+            "company": self.egypt.pk, "country": "EG", "name": "سن تقاعد غير صالح",
+            "effective_from": "2028-01-01", "retirement_age": 59,
+            "configuration": {"monthly_daily_divisor": "30"}, "is_active": True,
+        })
+        self.assertFalse(invalid.is_valid())
+        self.assertIn("retirement_age", invalid.errors)
+
+    def test_retirement_age_cannot_be_changed_after_rule_set_is_used(self):
+        rule_set = PayrollRuleSet.objects.create(
+            company=self.egypt, country="EG", name="قواعد تقاعد محفوظة",
+            effective_from=date(2026, 1, 1), retirement_age=60,
+            configuration={"monthly_daily_divisor": "30"},
+        )
+        PayrollCycle.objects.create(
+            company=self.egypt, period_start=date(2026, 1, 1),
+            period_end=date(2026, 1, 31), payment_date=date(2026, 2, 1), rule_set=rule_set,
+        )
+        rule_set.retirement_age = 61
+        with self.assertRaises(ValidationError):
+            rule_set.save()
+
     def test_saudi_payroll_calculation_rejects_legacy_progressive_tax_component(self):
         branch = Branch.objects.create(company=self.saudi, code="MAIN", name_ar="الرئيسي", is_head_office=True)
         employee = Employee.objects.create(

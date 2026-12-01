@@ -675,6 +675,10 @@ class PayrollRuleSetSerializer(serializers.ModelSerializer):
         if company and country and company.country != country:
             raise serializers.ValidationError({"country": "بلد مجموعة القواعد يجب أن يطابق بلد الشركة."})
 
+        retirement_age = attrs.get("retirement_age", getattr(self.instance, "retirement_age", 60))
+        if retirement_age not in (60, 61):
+            raise serializers.ValidationError({"retirement_age": "سن التقاعد المسموح به 60 أو 61 سنة فقط."})
+
         configuration = attrs.get("configuration", getattr(self.instance, "configuration", {}))
         if not isinstance(configuration, dict):
             raise serializers.ValidationError({"configuration": "إعدادات المرتبات يجب أن تكون كائن إعدادات صحيحًا."})
@@ -682,7 +686,7 @@ class PayrollRuleSetSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"configuration": "السعودية لا تطبق ضريبة دخل على رواتب الموظفين؛ أدخل إعدادات التأمينات GOSI فقط."})
 
         if self.instance and self.instance.payrollcycle_set.exists():
-            protected = ("company", "country", "name", "effective_from", "configuration")
+            protected = ("company", "country", "name", "effective_from", "configuration", "retirement_age")
             changed = [
                 field for field in protected
                 if field in attrs and getattr(self.instance, field if field != "company" else "company_id")

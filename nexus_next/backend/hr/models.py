@@ -770,6 +770,11 @@ class PayrollRuleSet(CompanyScopedModel):
     effective_from = models.DateField()
     effective_to = models.DateField(null=True, blank=True)
     configuration = models.JSONField(default=dict, blank=True)
+    retirement_age = models.PositiveSmallIntegerField(
+        choices=((60, "60 سنة"), (61, "61 سنة")),
+        default=60,
+        verbose_name="سن التقاعد المعتمد",
+    )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -789,7 +794,7 @@ class PayrollRuleSet(CompanyScopedModel):
         if self.pk:
             old = type(self).objects.filter(pk=self.pk).first()
             if old and old.payrollcycle_set.exists():
-                protected = ("company_id", "country", "name", "effective_from", "configuration")
+                protected = ("company_id", "country", "name", "effective_from", "configuration", "retirement_age")
                 if any(getattr(old, field) != getattr(self, field) for field in protected):
                     raise ValidationError("مجموعة القواعد مرتبطة بدورة مرتبات؛ لا يمكن تعديل إعداداتها. أنشئ إصدارًا جديدًا بتاريخ سريان جديد.")
                 if old.effective_to != self.effective_to:

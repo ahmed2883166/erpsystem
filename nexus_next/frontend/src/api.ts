@@ -1537,7 +1537,7 @@ export type HrEmployee = {
   status:"active"|"leave"|"unpaid_leave"|"suspended"|"resigned"|"retired";
   basic_salary:string; currency:number; currency_code:string; payment_method:"bank"|"cash";
 };
-export type HrPayrollRuleSet = {id:number;company:number;country:"EG"|"SA";name:string;effective_from:string;effective_to:string|null;configuration:Record<string,unknown>;is_active:boolean};
+export type HrPayrollRuleSet = {id:number;company:number;country:"EG"|"SA";name:string;effective_from:string;effective_to:string|null;configuration:Record<string,unknown>;retirement_age:60|61;is_active:boolean};
 export type HrPayrollCycle = {
   id:number; company:number; period_start:string; period_end:string; payment_date:string;
   status:"draft"|"calculated"|"review"|"approved"|"posted"|"payment_pending"|"paid";

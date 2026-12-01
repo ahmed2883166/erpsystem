@@ -82,7 +82,7 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [disciplineDraft, setDisciplineDraft] = useState({employee:"",kind:"written_warning" as HrDisciplinaryAction["kind"],incident_date:new Date().toISOString().slice(0,10),effective_from:"",effective_to:"",deduction_amount:"0",reason:"",employee_response:"",reference:""});
   const [loanDraft, setLoanDraft] = useState({employee:"",reference:"",issue_date:new Date().toISOString().slice(0,10),first_due_date:new Date().toISOString().slice(0,10),receivable_account:"",principal:"0",installment_count:"1",installment_amount:"0",notes:""});
   const [salaryDraft, setSalaryDraft] = useState({employee:"",effective_date:new Date().toISOString().slice(0,10),raise_mode:"percentage" as "percentage"|"amount",raise_value:"0",change_type:"annual_raise",reason:""});
-  const [ruleSetDraft, setRuleSetDraft] = useState({name:"",effective_from:new Date().toISOString().slice(0,10),effective_to:"",monthly_daily_divisor:"30",min_base:"",max_base:"",employee_rate:"",employer_rate:"",annual_personal_exemption:"",annual_brackets:'[{"up_to":"","rate":""}]'});
+  const [ruleSetDraft, setRuleSetDraft] = useState({name:"",effective_from:new Date().toISOString().slice(0,10),effective_to:"",retirement_age:"60",monthly_daily_divisor:"30",min_base:"",max_base:"",employee_rate:"",employer_rate:"",annual_personal_exemption:"",annual_brackets:'[{"up_to":"","rate":""}]'});
   const taxBracketRows = useMemo(() => {
     try {
       const parsed = JSON.parse(ruleSetDraft.annual_brackets);
@@ -301,7 +301,7 @@ const submitRuleSet = async (event:FormEvent) => {
           return {tax:{annual_personal_exemption:Number(ruleSetDraft.annual_personal_exemption),annual_brackets:brackets}};
         })() : {}),
       };
-      await hrApi.createPayrollRuleSet({company:companyId,country,name:ruleSetDraft.name,effective_from:ruleSetDraft.effective_from,effective_to:ruleSetDraft.effective_to||null,configuration,is_active:true});
+      await hrApi.createPayrollRuleSet({company:companyId,country,name:ruleSetDraft.name,effective_from:ruleSetDraft.effective_from,effective_to:ruleSetDraft.effective_to||null,retirement_age:Number(ruleSetDraft.retirement_age),configuration,is_active:true});
       setNotice("تم حفظ مجموعة القواعد بتاريخ سريان محدد. راجع القيم القانونية قبل استخدامها.");await load();
     } catch(reason){setError(reason instanceof Error?reason.message:"تعذر حفظ مجموعة القواعد.");}
     finally{setBusy(false);}
@@ -603,6 +603,7 @@ const exportEmployeePayReport = () => {
         <label>الدولة<input readOnly value={country==="SA"?"السعودية":"مصر"}/></label>
         <label>تاريخ السريان<input type="date" required value={ruleSetDraft.effective_from} onChange={e=>setRuleSetDraft({...ruleSetDraft,effective_from:e.target.value})}/></label>
         <label>تاريخ الانتهاء<input type="date" value={ruleSetDraft.effective_to} onChange={e=>setRuleSetDraft({...ruleSetDraft,effective_to:e.target.value})}/></label>
+        <label>سن التقاعد المعتمد<select value={ruleSetDraft.retirement_age} onChange={e=>setRuleSetDraft({...ruleSetDraft,retirement_age:e.target.value})}><option value="60">60 سنة</option><option value="61">61 سنة</option></select></label>
         <label>مقسم اليوم الشهري<input type="number" min="1" step="1" required value={ruleSetDraft.monthly_daily_divisor} onChange={e=>setRuleSetDraft({...ruleSetDraft,monthly_daily_divisor:e.target.value})}/></label>
         <label>{country === "SA" ? "الحد الأدنى لأجر الاشتراك في GOSI" : "الحد الأدنى لأجر الاشتراك التأميني"}<input type="number" min="0" step="0.01" required value={ruleSetDraft.min_base} onChange={e=>setRuleSetDraft({...ruleSetDraft,min_base:e.target.value})}/></label>
         <label>{country === "SA" ? "الحد الأعلى لأجر الاشتراك في GOSI" : "الحد الأقصى لأجر الاشتراك التأميني"}<input type="number" min="0" step="0.01" required value={ruleSetDraft.max_base} onChange={e=>setRuleSetDraft({...ruleSetDraft,max_base:e.target.value})}/></label>
