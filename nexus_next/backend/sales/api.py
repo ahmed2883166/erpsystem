@@ -97,13 +97,14 @@ def _historical_sales_invoice_queryset(user, company_id):
 
 class SalesBaseViewSet(viewsets.ModelViewSet):
     permission_classes = (CompanyRolePermission,)
+    write_roles = ("admin", "accountant", "sales_manager", "sales_officer")
 
     def _check_write(self, company_id):
         """التحقق من صلاحية تنفيذ عملية تعديل داخل نطاق الشركة."""
         if not can_access_company(self.request.user, company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة المحددة.")
-        if not has_company_role(self.request.user, company_id, ("admin", "accountant")):
-            raise PermissionDenied("إجراءات المبيعات متاحة لمدير الشركة والمحاسب فقط.")
+        if not has_company_role(self.request.user, company_id, self.write_roles):
+            raise PermissionDenied("إجراءات المبيعات متاحة للأدوار المفوضة في المبيعات أو الإدارة المالية.")
 
     def perform_destroy(self, instance):
         """تنفيذ الحذف المسموح به مع حماية السجلات المرتبطة والمراحل المالية."""
