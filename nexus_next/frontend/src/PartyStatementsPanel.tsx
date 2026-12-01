@@ -1,6 +1,6 @@
 /*
- * كشوف حساب العملاء والموردين ضمن مركز التقارير.
- * تعرض الرصيد الافتتاحي والحركات المدينة والدائنة والرصيد المتحرك من واجهات التقارير الحالية.
+ * دفتر الأستاذ المساعد للعملاء والموردين ضمن مركز التقارير.
+ * يعرض حركة الأطراف حسب المستندات المرحلة مع نطاق الفرع ومطابقة الحسابات الرقابية.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatMoney, sumDecimalToFixed } from "./formatters";
@@ -145,7 +145,7 @@ export default function PartyStatementsPanel({ companyId, currency }: Props) {
     <div className="work-panel-head"><div><h2>دفتر الأستاذ المساعد — العملاء والموردون</h2><p>كشف تفصيلي لكل طرف، مع الرصيد الافتتاحي وحركة المدين والدائن والرصيد الختامي ومطابقة الحساب الرقابي</p></div><div className="report-actions"><span className="coming-soon">{busy ? "جارٍ التحميل…" : statement ? "كشف محدث" : "كشف تفصيلي"}</span>{statement && <><button type="button" className="subtle-button" onClick={downloadCsv}>تصدير CSV</button><button type="button" className="subtle-button" onClick={() => window.print()}>طباعة / PDF</button></>}</div></div>
     <div className="asset-report-filters">
       <label>نوع الحساب<select value={partyType} onChange={(event) => setPartyType(event.target.value as "customer" | "supplier")}><option value="customer">عميل</option><option value="supplier">مورد</option></select></label>
-      <label>{partyType === "customer" ? "العميل" : "المورد"}<select value={partyId} onChange={(event) => { setPartyId(event.target.value); setStatement(null); }}><option value="">اختر {partyType === "customer" ? "العميل" : "المورد"}</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.code} — {party.name_ar}</option>)}</select></label>
+      <label>{partyType === "customer" ? "العميل" : "المورد"}<select value={partyId} onChange={(event) => { setPartyId(event.target.value); setStatement(null); setReconciliation(null); }}><option value="">اختر {partyType === "customer" ? "العميل" : "المورد"}</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.code} — {party.name_ar}</option>)}</select></label>
       <label>الفرع<select value={branchId} onChange={(event) => { setBranchId(event.target.value); setStatement(null); setReconciliation(null); }}><option value="">كل الفروع المسموح بها</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name_ar} ({branch.code})</option>)}</select></label>
       <label>من تاريخ<input type="date" value={dateFrom} max={dateTo} onChange={(event) => setDateFrom(event.target.value)} /></label>
       <label>إلى تاريخ<input type="date" value={dateTo} min={dateFrom} max={today} onChange={(event) => setDateTo(event.target.value)} /></label>
