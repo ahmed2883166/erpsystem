@@ -277,13 +277,13 @@ export type SupplierReturn = {
   reversal_date: string | null; reversal_journal_entry: number | null; reversal_journal_number: string | null; reversal_movement_status: "draft" | "posted" | null;
   notes: string; return_lines: { id: number; invoice_line: number; product_code: string; product_name: string;
     quantity: string; net_amount: string; tax_amount: string; recoverable_tax_amount: string; nonrecoverable_tax_amount: string }[];
-  created_at: string; posted_at: string | null;
+  created_at: string; posted_at: string | null; created_by_name:string|null; posted_by_name:string|null;
 };
 export type SupplierRefund = {
   id: number; company: number; supplier: number; supplier_name: string; return_document: number; return_number: string;
   refund_number: string; refund_date: string; method: "cash" | "bank"; payment_account: number; payment_account_name: string;
   amount: string; reference: string; notes: string; status: "draft" | "posted" | "reversed"; journal_entry: number | null;
-  journal_number: string | null; reversal_journal_entry: number | null; reversal_journal_number: string | null; reversal_date: string | null; reversed_at: string | null; reversed_by: number | null; created_at: string; posted_at: string | null;
+  journal_number: string | null; reversal_journal_entry: number | null; reversal_journal_number: string | null; reversal_date: string | null; reversed_at: string | null; reversed_by: number | null; created_at: string; posted_at: string | null; created_by_name:string|null; posted_by_name:string|null; reversed_by_name:string|null;
 };
 export type SupplierStatement = {
   company: number; supplier: number; supplier_name: string; date_from: string | null; date_to: string | null;
