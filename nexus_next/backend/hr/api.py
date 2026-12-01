@@ -2028,7 +2028,9 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
             raise ValidationError("مقسم اليوم في قواعد المرتبات يجب أن يكون أكبر من صفر.")
         leave_cash = (salary / leave_daily_divisor * leave_days).quantize(Decimal("0.0001"))
         outstanding_loans = EmployeeLoan.objects.filter(
-            employee=employee, status=EmployeeLoan.Status.ACTIVE, issue_date__lte=end_date,
+            employee=employee,
+            status__in=(EmployeeLoan.Status.ACTIVE, EmployeeLoan.Status.SUSPENDED),
+            issue_date__lte=end_date, outstanding_balance__gt=0,
         ).aggregate(total=Sum("outstanding_balance"))["total"] or Decimal("0")
         outstanding_loans = outstanding_loans.quantize(Decimal("0.0001"))
         extras = serializer.validated_data.get("additional_entitlements", Decimal("0"))
