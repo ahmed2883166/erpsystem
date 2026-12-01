@@ -109,7 +109,8 @@ export type JournalSummary = { total: number; drafts: number; posted: number };
 export type Journal = {
   id: number; company: number; branch: number; branch_code: string; fiscal_year: number;
   fiscal_year_name: string; entry_number: string; entry_date: string; description: string;
-  source_type: string; status: string; reversal_of: number | null; lines: JournalLine[];
+  source_type: string; status: string; reversal_of: number | null; created_by_name:string; posted_by_name:string|null; posted_at:string|null;
+  reversed_by_name:string|null; reversed_at:string|null; lines: JournalLine[];
 };
 export type Customer = {
   id: number; company: number; code: string; customer_type: "company" | "individual";
@@ -123,14 +124,14 @@ export type PurchaseOrder = {
   order_number: string; order_date: string; expected_date: string | null; grand_total: string; approval_status: "pending" | "approved" | "rejected" | "superseded" | null; status: "draft" | "confirmed" | "partially_received" | "received" | "cancelled";
   notes: string; line_items: { id: number; product: number; product_code: string; product_name: string; product_type: "goods" | "service"; quantity: string;
     received_quantity: string; remaining_quantity: string; unit_price: string; tax_rate: string }[];
-  created_at: string; confirmed_at: string | null;
+  created_at: string; confirmed_at: string | null; created_by_name: string | null; confirmed_by_name: string | null;
 };
 export type PurchaseRequisition = {
   id: number; company: number; request_number: string; request_date: string; required_date: string | null;
   department: string; purpose: string; notes: string;
   status: "draft" | "submitted" | "approved" | "rejected" | "converted" | "cancelled";
-  requested_by: number; requested_by_name: string; reviewed_by: number | null; reviewed_by_name: string | null;
-  reviewed_at: string | null; review_note: string; converted_order: number | null;
+  requested_by: number; requested_by_name: string; submitted_by: number | null; submitted_by_name: string | null; submitted_at: string | null;
+  reviewed_by: number | null; reviewed_by_name: string | null; reviewed_at: string | null; review_note: string; converted_order: number | null;
   line_items: { id: number; product: number; product_code: string; product_name: string; product_type: "goods" | "service";
     requested_quantity: string; estimated_unit_price: string | null; notes: string }[];
   created_at: string;
@@ -230,7 +231,7 @@ export type PurchaseInvoice = {
   transaction_currency:number|null; exchange_rate:string|null; exchange_rate_date:string|null;
   transaction_net_total:string|null; transaction_tax_total:string|null; transaction_grand_total:string|null;
   status:"draft"|"posted"; net_total:string; tax_total:string; grand_total:string; paid_total:string; balance_due:string;
-  notes:string; journal_entry:number|null; journal_number:string|null;
+  notes:string; journal_entry:number|null; journal_number:string|null; created_by_name:string|null; posted_by_name:string|null;
   invoice_lines:{
     id:number; receipt_line:number|null; product_code:string|null; product_name:string|null;
     description:string; expense_account:number|null; expense_account_name:string|null;
@@ -1100,7 +1101,7 @@ export type SalesQuotation = {
   quotation_date:string; valid_until:string; status:"draft"|"sent"|"accepted"|"rejected"|"expired"|"converted";
   net_total:string; discount_total:string; tax_total:string; grand_total:string; notes:string; print_template_snapshot?: {template_id:number|null;name:string;style:"classic"|"modern"|"compact";config:SalesDocumentTemplate["config"]};
   converted_delivery:number|null; converted_delivery_number:string|null; created_at:string; updated_at:string;
-  sent_at:string|null; accepted_at:string|null; converted_at:string|null;
+  sent_at:string|null; sent_by_name:string|null; accepted_at:string|null; accepted_by_name:string|null; rejected_by_name:string|null; converted_at:string|null;
   quotation_lines:{id:number;product:number;product_code:string;product_name:string;quantity:string;unit_price:string;
     tax_rate:string;tax_code:number|null;discount_percent:string;discount_rule:number|null;
     discount_amount:string;net_amount:string;tax_amount:string;total_amount:string}[];
@@ -1187,7 +1188,7 @@ export type SalesOrder = {
   net_total:string;discount_total:string;tax_total:string;grand_total:string;notes:string;
   order_lines:{id:number;product:number;product_code:string;product_name:string;quantity:string;allocated_quantity:string;remaining_quantity:string;unit_price:string;
     tax_rate:string;tax_code:number|null;discount_percent:string;discount_amount:string;net_amount:string;tax_amount:string;total_amount:string}[];
-  created_at:string;updated_at:string;
+  created_at:string;updated_at:string; created_by_name:string|null; confirmed_by_name:string|null; confirmed_at:string|null;
 };
 
 export type CustomerReceiptBatchAllocation = {
@@ -1545,6 +1546,10 @@ export type HrPayrollCycle = {
   id:number; company:number; period_start:string; period_end:string; payment_date:string;
   status:"draft"|"calculated"|"review"|"approved"|"posted"|"payment_pending"|"paid";
   rule_set:number|null; results_count:number; journal_entry:number|null;
+  created_by_name:string|null; calculated_by_name:string|null; calculated_at:string|null;
+  reviewed_by_name:string|null; reviewed_at:string|null; approved_by_name:string|null; approved_at:string|null;
+  posted_by_name:string|null; posted_at:string|null; payment_prepared_by_name:string|null; payment_prepared_at:string|null;
+  paid_by_name:string|null; paid_at:string|null;
 };
 export type HrPayrollResult = {
   id:number; employee:number; employee_code:string; employee_name:string;
