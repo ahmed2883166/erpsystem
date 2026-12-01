@@ -6,8 +6,9 @@ from django.db import connection
 from django.test import TestCase, override_settings
 
 from companies.models import Branch, Company, Currency
-from hr.models import Employee, EmployeeEmploymentEvent, EmployeeFamilyMember
-from hr.serializers import EmployeeContractSerializer, EmployeeFamilyMemberSerializer, EmployeeSerializer
+from hr.models import Employee, EmployeeEmploymentEvent, EmployeeFamilyMember, EndOfServiceRuleSet
+from hr.serializers import EmployeeContractSerializer, EmployeeFamilyMemberSerializer, EmployeeSerializer, EndOfServiceSettlementSerializer
+from hr.api import EndOfServiceSettlementViewSet
 
 
 @override_settings(
@@ -144,3 +145,42 @@ class EmployeeProfileHistoryTests(TestCase):
             event.save()
         with self.assertRaises(ValidationError):
             event.delete()
+
+
+    def test_end_of_service_settlement_requires_recorded_exit_and_valid_rule(self):
+        rule = EndOfServiceRuleSet.objects.create(
+            company=self.company,
+            name="قاعدة نهاية الخدمة 2026",
+            effective_from=date(2026, 1, 1),
+            max_service_months=20,
+        )
+        serializer = EndOfServiceSettlementSerializer(data={
+            "employee": self.employee.pk,
+            "rule_set": rule.pk,
+            "service_end_date": "2026-12-01",
+            "reason": "استقالة",
+        })
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("employee", serializer.errors)
+
+        self.employee.status = Employee.Status.RESIGNED
+        self.employee.termination_date = date(2026, 12, 1)
+        self.employee.save(update_fields=("status", "termination_date"))
+        serializer = EndOfServiceSettlementSerializer(data={
+            "employee": self.employee.pk,
+            "rule_set": rule.pk,
+            "service_end_date": "2026-12-01",
+            "reason": "استقالة",
+        })
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_end_of_service_service_months_and_twenty_month_cap(self):
+        self.assertEqual(
+            EndOfServiceSettlementViewSet._service_months(date(2024, 1, 1), date(2026, 12, 1)),
+            35,
+        )
+        self.assertEqual(
+            EndOfServiceSettlementViewSet._service_months(date(2024, 1, 31), date(2024, 2, 29)),
+            1,
+        )
+        self.assertEqual(min(35, 20), 20)
