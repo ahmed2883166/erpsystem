@@ -14,7 +14,14 @@ HR_ONLY_ROLES = (
 
 
 def _requested_company_id(request):
-    raw = request.query_params.get("company") or request.data.get("company")
+    """Read the requested tenant safely from either DRF or Django requests."""
+    query_params = getattr(request, "query_params", None)
+    if query_params is None:
+        query_params = getattr(request, "GET", {})
+    data = getattr(request, "data", None)
+    if data is None:
+        data = getattr(request, "POST", {})
+    raw = query_params.get("company") or data.get("company")
     try:
         return int(raw) if raw not in (None, "") else None
     except (TypeError, ValueError):
