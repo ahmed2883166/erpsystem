@@ -515,6 +515,36 @@ class AuthenticationAndAdminAuditSignalTests(TestCase):
         self.assertEqual(response.status_code, 403)
 
 
+    def test_operational_member_can_read_history_for_documents_in_their_company(self):
+        operator = get_user_model().objects.create_user(
+            username="audit-purchasing-operator", password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=operator, company=self.company,
+            role=CompanyMembership.Role.PURCHASING_OFFICER, all_branches=True,
+        )
+        AuditEvent.objects.create(
+            actor=operator, company=self.company, branch=self.branch,
+            action="create", resource="purchasing/orders", object_id="52",
+            http_method="POST", status_code=201, succeeded=True,
+            metadata={"document_type": "purchasing.purchaseorder"},
+        )
+        self.client.force_authenticate(operator)
+        response = self.client.get(
+            "/api/audit/document-history/",
+            {"company": self.company.pk, "object_id": "52", "document_type": "purchasing.purchaseorder"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+
+    def test_hr_document_history_is_not_visible_to_non_hr_members(self):
+        response = self.client.get(
+            "/api/audit/document-history/",
+            {"company": self.company.pk, "object_id": "7", "document_type": "hr.employee"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+
 class SessionCookieSecuritySettingsTests(TestCase):
     def test_sessions_have_eight_hour_limit_and_expire_when_browser_closes(self):
         self.assertEqual(settings.SESSION_COOKIE_AGE, 8 * 60 * 60)
