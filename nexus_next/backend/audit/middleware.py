@@ -13,6 +13,12 @@ from .models import AuditEvent
 
 logger = logging.getLogger(__name__)
 
+_HR_AUDIT_SNAPSHOT_FIELDS = {
+    "status", "kind", "work_date", "start_date", "end_date", "days",
+    "worked_hours", "overtime_hours", "late_minutes", "friday_worked",
+    "period_start", "period_end", "payment_date", "approved_by_id",
+    "entered_by_id", "created_by_id", "approved_at", "reviewed_by_id",
+}
 _AUDIT_SNAPSHOT_FIELDS = {
     "status", "approval_status", "code", "order_number", "invoice_number", "receipt_number",
     "quotation_number", "movement_number", "transfer_number", "entry_number",
@@ -27,11 +33,16 @@ _AUDIT_SNAPSHOT_FIELDS = {
 
 def _safe_model_snapshot(instance):
     """Capture operational document fields only; never persist HR or credential data."""
-    if instance is None or instance._meta.app_label == "hr":
+    if instance is None:
         return {}
+    allowed_fields = (
+        _HR_AUDIT_SNAPSHOT_FIELDS
+        if instance._meta.app_label == "hr"
+        else _AUDIT_SNAPSHOT_FIELDS
+    )
     values = {}
     concrete_names = {field.attname for field in instance._meta.concrete_fields}
-    for name in _AUDIT_SNAPSHOT_FIELDS:
+    for name in allowed_fields:
         if name not in concrete_names and not hasattr(instance, name):
             continue
         try:
