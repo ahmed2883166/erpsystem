@@ -125,6 +125,70 @@ class WarehouseClerkExcludedPermission(BasePermission):
         return True
 
 
+_MODULE_PREFIXES = (
+    ("accounting.", "accounting"),
+    ("sales.", "sales"),
+    ("purchasing.", "purchasing"),
+    ("inventory.", "inventory"),
+    ("treasury.", "treasury"),
+    ("assets.", "fixed_assets"),
+    ("customers.", "customers"),
+    ("suppliers.", "suppliers"),
+    ("hr.", "hr"),
+)
+
+
+def _module_action_for_request(request, view):
+    """Map a DRF endpoint to a conservative module/action permission key."""
+    module_path = view.__class__.__module__
+    module = next((key for prefix, key in _MODULE_PREFIXES if module_path.startswith(prefix)), None)
+    if module is None:
+        return None, None
+    if request.method in SAFE_METHODS:
+        return module, "view"
+    action = getattr(view, "action", None)
+    if action in {"export", "export_csv", "export_excel", "export_pdf", "download"}:
+        return module, "export"
+    if action in {"post", "reverse", "reopen", "close", "revalue", "depreciate", "dispose", "pay", "complete_payment"}:
+        return module, "post"
+    if action in {"approve", "reject", "review", "award", "accept", "decline", "confirm", "submit", "send_to_review"}:
+        return module, "approve"
+    if action == "create" or request.method == "POST" and action is None:
+        return module, "create"
+    if action in {"update", "partial_update"} or request.method in {"PUT", "PATCH"} and action is None:
+        return module, "update"
+    if action == "destroy" or request.method == "DELETE":
+        return module, "delete"
+    return module, "create"
+
+
+def is_company_module_action_denied(user, request, view, company_id=None):
+    """Apply explicit per-membership denials; absent rules preserve the existing role policy."""
+    if not user or not user.is_authenticated or user.is_superuser:
+        return False
+    module, action = _module_action_for_request(request, view)
+    if not module or not action:
+        return False
+    if company_id is None:
+        company_id = _requested_company_id(request)
+    if company_id is None:
+        object_id = getattr(view, "kwargs", {}).get("pk")
+        queryset = getattr(view, "queryset", None)
+        if object_id is not None and queryset is not None:
+            target = queryset.filter(pk=object_id).first()
+            company_id = _resolve_object_company_id(target) if target is not None else None
+    from companies.models import CompanyMembership
+    memberships = CompanyMembership.objects.filter(
+        user=user, is_active=True, company__is_active=True,
+    )
+    if company_id is not None:
+        memberships = memberships.filter(company_id=company_id)
+    for denials in memberships.values_list("module_denials", flat=True):
+        if action in (denials or {}).get(module, []):
+            return True
+    return False
+
+
 class CompanyRolePermission(BasePermission):
     """Company membership roles control access and writes for company modules."""
 
@@ -132,6 +196,8 @@ class CompanyRolePermission(BasePermission):
 
     def has_permission(self, request, view):
         if not (request.user and request.user.is_authenticated):
+            return False
+        if is_company_module_action_denied(request.user, request, view):
             return False
         if _is_hr_only_for_request(request.user, request, view):
             return False
@@ -223,6 +289,8 @@ class CompanyRolePermission(BasePermission):
 
     def has_object_permission(self, request, view, obj):
         company_id = _resolve_object_company_id(obj)
+        if is_company_module_action_denied(request.user, request, view, company_id):
+            return False
         if not _is_hr_module(view) and company_id is not None and _has_hr_only_role(request.user, company_id):
             return False
         if request.method in SAFE_METHODS:
