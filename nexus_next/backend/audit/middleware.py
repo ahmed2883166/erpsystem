@@ -21,6 +21,9 @@ _HR_AUDIT_SNAPSHOT_FIELDS = {
     "calculated_by_id", "posted_by_id", "payment_prepared_by_id", "paid_by_id",
     "approved_at", "reviewed_at", "calculated_at", "posted_at",
     "payment_prepared_at", "paid_at", "accepted_by_id", "interviewer_id",
+    "decided_by_id", "settled_by_id", "disbursed_by_id", "changed_by_id",
+    "custody_cleared_by_id", "requested_by_id", "action", "event_type",
+    "stage", "effective_date",
 }
 _AUDIT_SNAPSHOT_FIELDS = {
     "status", "approval_status", "code", "order_number", "invoice_number", "receipt_number",
@@ -159,8 +162,15 @@ def _target_before_request(request):
     company_id = getattr(instance, "company_id", None)
     branch_id = getattr(instance, "branch_id", None)
     if company_id is None:
-        for relation_name in ("order", "invoice", "purchase_order", "sales_order", "sales_invoice", "movement", "transfer", "employee", "cycle", "receipt", "rfq", "quotation", "count", "warehouse", "policy"):
-            related = getattr(instance, relation_name, None)
+        for relation_path in (
+            "order", "invoice", "purchase_order", "sales_order", "sales_invoice",
+            "movement", "transfer", "employee", "cycle", "receipt", "rfq",
+            "quotation", "count", "warehouse", "policy", "request",
+            "candidate__request", "result__cycle", "candidate__request__company",
+        ):
+            related = instance
+            for relation_name in relation_path.split("__"):
+                related = getattr(related, relation_name, None) if related is not None else None
             if related is None:
                 continue
             company_id = getattr(related, "company_id", None)
