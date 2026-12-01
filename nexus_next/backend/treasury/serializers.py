@@ -106,6 +106,9 @@ class TreasuryAccountSerializer(serializers.ModelSerializer):
 
 
 class TreasuryTransactionSerializer(serializers.ModelSerializer):
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    posted_by_name = EmployeeActorNameField(source="journal_entry.posted_by", read_only=True, allow_null=True)
+    reversed_by_name = EmployeeActorNameField(source="reversed_by", read_only=True, allow_null=True)
     source_name = serializers.CharField(source="source_account.name_ar", read_only=True)
     destination_name = serializers.CharField(source="destination_account.name_ar", read_only=True, default="")
     counter_account_code = serializers.CharField(source="counter_account.code", read_only=True, default="")
@@ -119,8 +122,8 @@ class TreasuryTransactionSerializer(serializers.ModelSerializer):
                   "destination_account", "destination_name", "counter_account", "counter_account_code",
                   "kind", "status", "document_number", "transaction_date", "amount",
                   "transaction_currency", "transaction_amount", "exchange_rate", "exchange_rate_date", "carrying_amount", "description",
-                  "reference", "cash_flow_category", "journal_entry", "journal_number", "reversal_journal_entry", "reversal_journal_number", "reversed_at", "reversed_by", "created_at", "posted_at")
-        read_only_fields = ("status", "journal_entry", "reversal_journal_entry", "reversed_at", "reversed_by", "created_at", "posted_at", "carrying_amount")
+                  "reference", "cash_flow_category", "journal_entry", "journal_number", "reversal_journal_entry", "reversal_journal_number", "reversed_at", "reversed_by", "created_by_name", "posted_by_name", "reversed_by_name", "created_at", "posted_at")
+        read_only_fields = ("status", "journal_entry", "reversal_journal_entry", "reversed_at", "reversed_by", "created_by_name", "posted_by_name", "reversed_by_name", "created_at", "posted_at", "carrying_amount")
 
     def validate(self, attrs):
         """التحقق من صحة البيانات والعلاقات المرتبطة قبل حفظ السجل."""
