@@ -38,8 +38,15 @@ class Department(CompanyScopedModel):
             raise ValidationError({"branch": "الفرع يجب أن يتبع نفس الشركة."})
         if self.parent_id and self.parent.company_id != self.company_id:
             raise ValidationError({"parent": "الإدارة الأعلى يجب أن تتبع نفس الشركة."})
-        if self.parent_id == self.pk and self.pk:
-            raise ValidationError({"parent": "لا يمكن أن تكون الإدارة هي الإدارة الأعلى لنفسها."})
+        ancestor = self.parent
+        visited = set()
+        while ancestor:
+            if ancestor.pk in visited:
+                raise ValidationError({"parent": "يوجد تسلسل إداري دائري بالفعل."})
+            visited.add(ancestor.pk)
+            if self.pk and ancestor.pk == self.pk:
+                raise ValidationError({"parent": "لا يمكن تكوين دورة في التسلسل الإداري."})
+            ancestor = ancestor.parent
 
 
 class JobGrade(CompanyScopedModel):
