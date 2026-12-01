@@ -1592,6 +1592,10 @@ export const hrApi = {
   createDisciplinaryAction: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrDisciplinaryAction>("/api/hr/disciplinary-actions/", {method:"POST",body:JSON.stringify(payload)}); },
   approveDisciplinaryAction: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<HrDisciplinaryAction>(`/api/hr/disciplinary-actions/${id}/approve/`, {method:"POST",body:"{}"}); },
   rejectDisciplinaryAction: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<HrDisciplinaryAction>(`/api/hr/disciplinary-actions/${id}/reject/`, {method:"POST",body:"{}"}); },
+  // جلب أرصدة الإجازات حسب الموظف والسنة.
+  leaveBalances: (companyId:number) => request<HrLeaveBalance[]>(`/api/hr/leave-balances/?company=${companyId}&ordering=-year,employee__code`),
+  // إنشاء أو تحديث رصيد إجازة سنوي.
+  createLeaveBalance: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrLeaveBalance>("/api/hr/leave-balances/", {method:"POST",body:JSON.stringify(payload)}); },
   // جلب طلبات إجازات الموظفين.
   leaveRequests: (companyId:number) => request<HrLeaveRequest[]>(`/api/hr/leave-requests/?company=${companyId}&ordering=-start_date`),
   // تسجيل طلب إجازة جديد.
@@ -1682,6 +1686,7 @@ export const hrApi = {
 export type HrPayrollComponent = {id:number;company:number;code:string;name_ar:string;kind:"earning"|"deduction"|"employer_share";method:"fixed"|"percent_basic"|"per_day"|"per_hour"|"friday_double_day"|"employee_insurance"|"employer_insurance"|"progressive_tax"|"manual";default_value:string;affects_taxable_base:boolean;affects_insurance_base:boolean;requires_approval:boolean;is_active:boolean;expense_account:number|null;payable_account:number|null};
 export type HrEmployeeComponent = {id:number;employee:number;component:number;component_name:string;value:string|null;effective_from:string;effective_to:string|null;is_active:boolean};
 export type HrAttendance = {id:number;employee:number;employee_code:string;employee_name:string;work_date:string;status:"present"|"absent"|"leave"|"unpaid_leave"|"holiday";worked_hours:string;overtime_hours:string;friday_worked:boolean;late_minutes:number;notes:string};
+export type HrLeaveBalance = {id:number;employee:number;employee_name:string;kind:"annual"|"sick"|"emergency"|"unpaid";year:number;opening_days:string;accrued_days:string;carryover_days:string;adjustment_days:string;used_days:string;available_days:string;notes:string;updated_by:number|null;updated_at:string};
 export type HrLeaveRequest = {id:number;employee:number;employee_name:string;kind:"annual"|"sick"|"emergency"|"unpaid";start_date:string;end_date:string;days:string;reason:string;status:"pending"|"approved"|"rejected"};
 export type HrEmployeeLoan = {id:number;employee:number;employee_name:string;reference:string;issue_date:string;principal:string;installment_count:number;installment_amount:string;receivable_account:number|null;outstanding_balance:string;status:"draft"|"pending"|"active"|"settled"|"suspended";disbursement_transaction:number|null;disbursed_at:string|null;approval_pending?:boolean;detail?:string;notes:string};
 
