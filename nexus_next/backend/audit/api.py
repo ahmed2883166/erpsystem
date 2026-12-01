@@ -248,10 +248,6 @@ class DocumentAuditHistoryView(APIView):
             ).first()
             if membership is None:
                 raise PermissionDenied("لا تملك صلاحية عرض مستندات هذه الشركة.")
-            hr_roles = (
-                CompanyMembership.Role.HR_MANAGER,
-                CompanyMembership.Role.HR_AUDITOR,
-            )
             if document_type.startswith("hr.") and membership.role not in (
                 CompanyMembership.Role.ADMIN,
                 CompanyMembership.Role.HR_MANAGER,
