@@ -14,7 +14,8 @@ from .models import AuditEvent
 logger = logging.getLogger(__name__)
 
 _HR_AUDIT_SNAPSHOT_FIELDS = {
-    "status", "kind", "work_date", "start_date", "end_date", "days",
+    "status", "kind", "work_date", "start_date", "end_date", "effective_from", "effective_to",
+    "hire_date", "termination_date", "days", "department_id", "branch_id",
     "worked_hours", "overtime_hours", "late_minutes", "friday_worked",
     "period_start", "period_end", "payment_date", "approved_by_id",
     "entered_by_id", "created_by_id", "updated_by_id", "reviewed_by_id",
@@ -23,7 +24,8 @@ _HR_AUDIT_SNAPSHOT_FIELDS = {
     "payment_prepared_at", "paid_at", "accepted_by_id", "interviewer_id",
     "decided_by_id", "settled_by_id", "disbursed_by_id", "changed_by_id",
     "custody_cleared_by_id", "requested_by_id", "action", "event_type",
-    "stage", "effective_date",
+    "stage", "effective_date", "decided_at", "disbursed_at", "custody_cleared_at",
+    "created_at", "updated_at",
 }
 _AUDIT_SNAPSHOT_FIELDS = {
     "status", "approval_status", "code", "order_number", "invoice_number", "receipt_number",
@@ -35,6 +37,8 @@ _AUDIT_SNAPSHOT_FIELDS = {
     "dispatched_by_id", "confirmed_by_id", "awarded_by_id", "rejected_by_id",
     "requested_by_id", "submitted_by_id", "sent_by_id", "accepted_by_id", "paid_by_id", "decided_by_id", "supplier_id",
     "customer_id", "warehouse_id", "branch_id", "reason", "discount_reason", "price_override_reason", "decision_note", "source_type",
+    "invoice_number", "order_number", "request_number", "receipt_number", "delivery_number",
+    "quotation_number", "entry_number", "document_number",
     "submitted_at", "sent_at", "accepted_at", "approved_at", "reviewed_at", "posted_at",
     "received_at", "delivered_at", "confirmed_at", "awarded_at", "paid_at", "reversed_at",
 }
