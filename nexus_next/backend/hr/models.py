@@ -111,6 +111,7 @@ class RecruitmentCandidate(models.Model):
         WITHDRAWN = "withdrawn", "انسحب"
 
     request = models.ForeignKey(RecruitmentRequest, on_delete=models.PROTECT, related_name="candidates")
+    employee = models.OneToOneField("hr.Employee", null=True, blank=True, on_delete=models.PROTECT, related_name="recruitment_source")
     full_name = models.CharField(max_length=180)
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=40, blank=True)
