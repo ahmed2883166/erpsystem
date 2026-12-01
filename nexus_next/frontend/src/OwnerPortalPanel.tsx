@@ -6,6 +6,9 @@ type Props = {
   companies: Company[];
   onCompaniesChanged: (companies: Company[]) => void;
   onLogout: () => Promise<void>;
+  themePreference: "light" | "dark" | "system";
+  effectiveTheme: "light" | "dark";
+  onThemePreferenceChange: (theme: "light" | "dark" | "system") => Promise<void>;
 };
 
 const activities = [
@@ -13,7 +16,7 @@ const activities = [
   ["restaurants", "مطاعم"], ["industrial", "صناعي"],
 ] as const;
 
-export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogout }: Props) {
+export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogout, themePreference, effectiveTheme, onThemePreferenceChange }: Props) {
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [currencyLoading, setCurrencyLoading] = useState(true);
   const [currencyError, setCurrencyError] = useState("");
@@ -229,7 +232,7 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
     finally { setBusy(false); }
   };
 
-  return <div className="app-shell" dir="rtl">
+  return <div className="app-shell" dir="rtl" data-theme={effectiveTheme}>
     <aside className="sidebar">
       <div className="brand-lockup"><div className="brand-symbol">A</div><div><strong>ADMRAIL</strong><span>PLATFORM OWNER</span></div></div>
       <div className="workspace"><div className="workspace-avatar">PO</div><div><strong>مالك المنصة</strong><small>إدارة سجل الشركات فقط</small></div></div>
@@ -238,7 +241,7 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
     </aside>
     <main className="main-area">
       <header className="topbar"><div className="breadcrumb"><span>Admrail ERP v2</span><b>/</b>لوحة مالك المنصة</div>
-        <div className="topbar-actions"><span className="coming-soon">وصول إداري محدود</span><button type="button" className="subtle-button" onClick={() => setShowAbout(true)}>حول البرنامج</button><button type="button" className="subtle-button" onClick={() => void onLogout()}>تسجيل الخروج</button></div>
+        <div className="topbar-actions"><label className="theme-preference" aria-label="مظهر الواجهة"><span>المظهر</span><select className="theme-select" value={themePreference} onChange={event => void onThemePreferenceChange(event.target.value as "light" | "dark" | "system")}><option value="light">عادي</option><option value="dark">داكن</option><option value="system">حسب الجهاز</option></select></label><span className="coming-soon">وصول إداري محدود</span><button type="button" className="subtle-button" onClick={() => setShowAbout(true)}>حول البرنامج</button><button type="button" className="subtle-button" onClick={() => void onLogout()}>تسجيل الخروج</button></div>
       </header>
       <div className="page-content">
         {showAbout && <AboutPanel onClose={() => setShowAbout(false)} />}
