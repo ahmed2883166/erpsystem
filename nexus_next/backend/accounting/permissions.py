@@ -143,12 +143,15 @@ class CompanyRolePermission(BasePermission):
                 return False
         # Warehouse clerks are restricted to inventory endpoints, including read-only APIs.
         from companies.models import CompanyMembership
-        if CompanyMembership.objects.filter(
+        warehouse_clerk_memberships = CompanyMembership.objects.filter(
             user=request.user,
             is_active=True,
             company__is_active=True,
             role=CompanyMembership.Role.WAREHOUSE_CLERK,
-        ).exists() and not view.__class__.__module__.startswith("inventory."):
+        )
+        if company_id is not None:
+            warehouse_clerk_memberships = warehouse_clerk_memberships.filter(company_id=company_id)
+        if warehouse_clerk_memberships.exists() and not view.__class__.__module__.startswith("inventory."):
             return False
         return True
 
