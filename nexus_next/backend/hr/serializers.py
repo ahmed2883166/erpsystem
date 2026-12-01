@@ -238,7 +238,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
                 instance.user_id == user.pk
                 or (instance.manager_id and instance.manager.user_id == user.pk)
                 or user.has_perm("hr.view_sensitive_employee_data")
-                or self._membership_role in ("admin", "accountant", "hr_manager", "hr_officer", "hr_auditor")
+                or self._membership_role in ("admin", "accountant", "hr_manager", "hr_auditor")
             )
         )
 
@@ -253,8 +253,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
         if not self._can_view_sensitive_data(instance):
             for field in ("national_id", "insurance_number"):
                 data[field] = "••••••••" if data[field] else ""
-            # Bank account details are omitted entirely for users without
-            # sensitive-data access; masking still exposes the field itself.
+            # Bank account details are never returned to users without
+            # explicit sensitive-data access.
             data.pop("bank_account", None)
         if not can_view_compensation:
             for field in ("basic_salary", "insurance_wage", "payment_method", "bank_name"):
