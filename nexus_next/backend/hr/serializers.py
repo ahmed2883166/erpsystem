@@ -1074,8 +1074,12 @@ class EndOfServiceSettlementSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"rule_set": "قاعدة نهاية الخدمة يجب أن تتبع شركة الموظف."})
         if employee and employee.status not in (Employee.Status.RESIGNED, Employee.Status.RETIRED):
             raise serializers.ValidationError({"employee": "يجب تسجيل استقالة الموظف أو إحالته للمعاش قبل إنشاء التسوية."})
-        if employee and end_date and employee.termination_date != end_date:
-            raise serializers.ValidationError({"service_end_date": "تاريخ التسوية يجب أن يطابق تاريخ انتهاء خدمة الموظف."})
+        expected_exit_date = (
+            employee.pension_date if employee and employee.status == Employee.Status.RETIRED
+            else employee.termination_date if employee else None
+        )
+        if employee and end_date and expected_exit_date != end_date:
+            raise serializers.ValidationError({"service_end_date": "تاريخ التسوية يجب أن يطابق تاريخ انتهاء الخدمة أو الإحالة للمعاش."})
         if employee and end_date and self.instance is None and EndOfServiceSettlement.objects.filter(
             employee=employee, service_end_date=end_date,
         ).exclude(status=EndOfServiceSettlement.Status.REJECTED).exists():
