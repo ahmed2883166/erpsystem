@@ -1046,8 +1046,10 @@ class CustomerReceiptSerializer(serializers.ModelSerializer):
         model = CustomerReceipt
         fields = ("id", "company", "customer", "customer_name", "invoice", "invoice_number",
                   "receipt_number", "receipt_date", "method", "payment_account", "payment_account_name", "amount", "transaction_currency", "transaction_currency_code", "transaction_amount", "exchange_rate", "exchange_rate_date", "carrying_base_amount", "historical_carrying_base_amount", "realized_fx_gain", "realized_fx_loss", "reference", "status", "print_template_snapshot",
-                  "journal_entry", "journal_number", "created_at", "posted_at", "reversal_journal_entry")
-        read_only_fields = ("status", "print_template_snapshot", "carrying_base_amount", "historical_carrying_base_amount", "realized_fx_gain", "realized_fx_loss", "journal_entry", "journal_number", "created_at", "posted_at")
+                  "journal_entry", "journal_number", "created_at", "created_by_name",
+                  "posted_by", "posted_by_name", "posted_at", "reversed_by", "reversed_by_name",
+                  "reversed_at", "reversal_journal_entry")
+        read_only_fields = ("status", "print_template_snapshot", "carrying_base_amount", "historical_carrying_base_amount", "realized_fx_gain", "realized_fx_loss", "journal_entry", "journal_number", "created_at", "created_by_name", "posted_by", "posted_by_name", "posted_at", "reversed_by", "reversed_by_name", "reversed_at")
 
     def validate(self, attrs):
         """التحقق من صحة المدخلات واتساق العلاقات قبل قبول بيانات المستند."""
