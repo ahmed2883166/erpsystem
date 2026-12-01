@@ -1761,7 +1761,9 @@ class CustomerReceiptViewSet(SalesBaseViewSet):
             detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
             raise ValidationError(detail) from exc
         CustomerReceipt.objects.filter(pk=receipt.pk, status=CustomerReceipt.Status.POSTED).update(
-            status=CustomerReceipt.Status.REVERSED
+            status=CustomerReceipt.Status.REVERSED,
+            reversed_by=request.user,
+            reversed_at=timezone.now(),
         )
         receipt.refresh_from_db()
         data = self.get_serializer(receipt).data
