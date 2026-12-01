@@ -736,6 +736,56 @@ class PayrollResultLine(models.Model):
 
 
 
+class EmployeeDisciplinaryAction(models.Model):
+    """سجل إنذارات وجزاءات وتحقيقات الموظف مع اعتماد مستقل وأثر تدقيقي."""
+
+    class Kind(models.TextChoices):
+        VERBAL_WARNING = "verbal_warning", "تنبيه شفهي"
+        WRITTEN_WARNING = "written_warning", "إنذار كتابي"
+        INVESTIGATION = "investigation", "إحالة للتحقيق"
+        DEDUCTION = "deduction", "خصم"
+        SUSPENSION = "suspension", "إيقاف عن العمل"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "بانتظار الاعتماد"
+        APPROVED = "approved", "معتمد"
+        REJECTED = "rejected", "مرفوض"
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="disciplinary_actions")
+    kind = models.CharField(max_length=24, choices=Kind.choices)
+    incident_date = models.DateField()
+    effective_from = models.DateField(null=True, blank=True)
+    effective_to = models.DateField(null=True, blank=True)
+    deduction_amount = models.DecimalField(max_digits=18, decimal_places=4, default=0)
+    reason = models.TextField()
+    employee_response = models.TextField(blank=True)
+    reference = models.CharField(max_length=60, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="created_hr_disciplinary_actions")
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="decided_hr_disciplinary_actions")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-incident_date", "-id")
+        indexes = [models.Index(fields=("employee", "status", "incident_date"), name="hr_disc_emp_status_idx")]
+        constraints = [
+            models.CheckConstraint(condition=Q(deduction_amount__gte=0), name="ck_hr_disc_deduction_nonnegative"),
+            models.CheckConstraint(condition=Q(effective_to__isnull=True) | Q(effective_from__isnull=True) | Q(effective_to__gte=models.F("effective_from")), name="ck_hr_disc_effective_dates"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.effective_from and self.effective_to and self.effective_to < self.effective_from:
+            raise ValidationError({"effective_to": "تاريخ نهاية الجزاء يسبق تاريخ بدايته."})
+        if self.deduction_amount < 0:
+            raise ValidationError({"deduction_amount": "قيمة الخصم لا يمكن أن تكون سالبة."})
+        if self.kind == self.Kind.DEDUCTION and self.deduction_amount <= 0:
+            raise ValidationError({"deduction_amount": "أدخل قيمة الخصم المعتمدة."})
+        if self.kind != self.Kind.DEDUCTION and self.deduction_amount:
+            raise ValidationError({"deduction_amount": "قيمة الخصم تستخدم مع نوع الجزاء خصم فقط."})
+
+
 class EmployeeFamilyMember(models.Model):
     """بيانات أفراد أسرة الموظف ومعاليه ضمن ملفه المركزي."""
     class Relation(models.TextChoices):
