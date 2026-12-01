@@ -196,9 +196,23 @@ try {
         throw "Database contains tables but no Django migration history. Automatic migration is refused to protect existing data."
     }
     if ([int]$schema.table_count -gt 0) {
-        Write-Host "Existing database detected. Creating a new encrypted backup before migration checks." -ForegroundColor Yellow
+        Write-Host "Existing database detected. Verifying encrypted-backup readiness before migration checks." -ForegroundColor Yellow
         $backupScript = Join-Path $AppRoot "scripts\backup-postgres.ps1"
-        if (-not (Test-Path -LiteralPath $backupScript -PathType Leaf)) { throw "Encrypted backup script is missing." }
+        if (-not (Test-Path -LiteralPath $backupScript -PathType Leaf)) { throw "Encrypted backup script is missing. No migrations were applied." }
+        $backupKey = Join-Path $Backend ".secrets\backup-key.dpapi"
+        if (-not (Test-Path -LiteralPath $backupKey -PathType Leaf)) {
+            throw "Backup encryption is not initialized. No migrations were applied. Open Owner Toolkit > Existing Client > option 9 to initialize the key and save its recovery file on an offline USB drive, then option 8 to configure the backup destination, and retry."
+        }
+        Push-Location $Backend
+        try {
+            $backupConfig = @(& $python manage.py get_backup_configuration 2>&1)
+            $backupConfigExit = $LASTEXITCODE
+            $backupDestination = [string]($backupConfig | Select-Object -Last 1)
+            if ($backupConfigExit -ne 0 -or [string]::IsNullOrWhiteSpace($backupDestination)) {
+                throw "Backup destination is not configured. No migrations were applied. Open Owner Toolkit > Existing Client > option 8, choose the backup drive (for example K:\AdmRailBackups), verify it, then retry."
+            }
+        } finally { Pop-Location }
+        Write-Host ("Verified backup destination: " + $backupDestination.Trim()) -ForegroundColor Cyan
         & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File $backupScript
         if ($LASTEXITCODE -ne 0) { throw "Encrypted backup failed. No migrations were applied; keep the database and .env." }
     } else {
