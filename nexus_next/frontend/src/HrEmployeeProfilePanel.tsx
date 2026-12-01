@@ -178,8 +178,8 @@ export default function HrEmployeeProfilePanel({
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy || !baseCurrencyId}><AdmIcon name="save" size={16} /> حفظ نسخة العقد</button></div>
       </form>
       )}
-      <div className="data-table-wrap"><table><thead><tr><th>المرجع</th><th>النوع</th><th>الفترة</th>{canViewContractSalary && <th>الراتب</th>}<th>الحالة</th><th>المستند</th></tr></thead><tbody>
-        {contracts.map((contract) => <tr key={contract.id}><td>{contract.reference}</td><td>{contract.contract_type}</td><td>{contract.start_date} — {contract.end_date || "مفتوح"}</td>{canViewContractSalary && <td>{contract.basic_salary_snapshot}</td>}<td>{contract.status}</td><td>{contract.document_name || contract.document_reference || "—"}</td></tr>)}
+      <div className="data-table-wrap"><table><thead><tr><th>المرجع</th><th>النوع</th><th>الفترة</th>{canViewContractSalary && <th>الراتب</th>}<th>الحالة</th><th>المستند</th><th>أنشأ العقد</th><th>وقت الإنشاء</th></tr></thead><tbody>
+        {contracts.map((contract) => <tr key={contract.id}><td>{contract.reference}</td><td>{contract.contract_type}</td><td>{contract.start_date} — {contract.end_date || "مفتوح"}</td>{canViewContractSalary && <td>{contract.basic_salary_snapshot}</td>}<td>{contract.status}</td><td>{contract.document_name || contract.document_reference || "—"}</td><td>{contract.created_by_name || "غير مسجل في السجل القديم"}</td><td>{contract.created_at ? new Date(contract.created_at).toLocaleString("ar-EG") : "—"}</td></tr>)}
       </tbody></table>{!contracts.length && <div className="table-empty">لا توجد عقود مسجلة.</div>}</div>
 
       <div className="section-heading"><div><h3>التاريخ الوظيفي</h3><p>سجل زمني لا يسمح بتعديل أو حذف الحركات بعد تسجيلها.</p></div><span className="module-count">{events.length} حركة</span></div>
@@ -192,8 +192,8 @@ export default function HrEmployeeProfilePanel({
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy}><AdmIcon name="save" size={16} /> تسجيل الحركة الوظيفية</button></div>
       </form>
       )}
-      <div className="data-table-wrap"><table><thead><tr><th>التاريخ</th><th>الحركة</th><th>الحالة الجديدة</th><th>السبب</th></tr></thead><tbody>
-        {events.map((row) => <tr key={row.id}><td>{row.effective_date}</td><td>{eventLabels[row.event_type]}</td><td>{row.new_status || "—"}</td><td>{row.reason}</td></tr>)}
+      <div className="data-table-wrap"><table><thead><tr><th>التاريخ</th><th>الحركة</th><th>الحالة الجديدة</th><th>السبب</th><th>سجل الحركة</th></tr></thead><tbody>
+        {events.map((row) => <tr key={row.id}><td>{row.effective_date}</td><td>{eventLabels[row.event_type]}</td><td>{row.new_status || "—"}</td><td>{row.reason}</td><td>{row.created_by_name || "غير مسجل في السجل القديم"}{row.created_at ? " · " + new Date(row.created_at).toLocaleString("ar-EG") : ""}</td></tr>)}
       </tbody></table>{!events.length && <div className="table-empty">لا يوجد تاريخ وظيفي مسجل.</div>}</div>
     </>}
     {busy && <p className="form-hint" aria-live="polite">جارٍ حفظ أو تحميل بيانات الملف…</p>}
