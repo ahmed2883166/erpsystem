@@ -83,6 +83,8 @@ class WarehouseClerkExcludedPermission(BasePermission):
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated:
             return False
+        if is_company_module_action_denied(request.user, request, view):
+            return False
         if _is_hr_only_for_request(request.user, request, view):
             return False
         from companies.models import CompanyMembership
@@ -108,7 +110,8 @@ class WarehouseClerkExcludedPermission(BasePermission):
 
     def has_object_permission(self, request, view, obj):
         if _is_hr_module(view):
-            return True
+            company_id = _resolve_object_company_id(obj)
+            return not is_company_module_action_denied(request.user, request, view, company_id)
         company_id = _resolve_object_company_id(obj)
         if company_id is not None and _has_hr_only_role(request.user, company_id):
             return False
