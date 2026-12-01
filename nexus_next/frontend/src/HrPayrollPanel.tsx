@@ -419,8 +419,8 @@ const exportEmployeePayReport = () => {
     const roleTabs: Record<string, string[]> = {
       admin: all, accountant: all, hr_manager: all,
       hr_officer: ["employees", "profile", "recruitment", "leaves", "discipline"],
-      payroll_officer: ["employees", "profile", "components", "assignments", "loans", "rules", "payroll", "insuranceBenefits", "payrollReports"],
-      attendance_officer: ["employees", "profile", "attendance", "leaves"],
+      payroll_officer: ["employees", "components", "assignments", "loans", "rules", "payroll", "insuranceBenefits", "payrollReports"],
+      attendance_officer: ["employees", "attendance", "leaves"],
       hr_auditor: all, employee: ["employees", "profile", "leaves", "payslips"],
       viewer: [], warehouse_clerk: [],
     };
@@ -751,7 +751,7 @@ const exportEmployeePayReport = () => {
 
       </>}
     </>}
-    {tab==="profile" && <HrEmployeeProfilePanel employees={employees} baseCurrencyId={baseCurrencyId}/>}
+    {tab==="profile" && <HrEmployeeProfilePanel employees={employees} baseCurrencyId={baseCurrencyId} membershipRole={membershipRole}/>}
     {tab==="payslips" && <section className="work-panel">
       <div className="section-heading"><div><h3>مفردات راتبي</h3><p>تظهر هنا دورات المرتبات المنشورة المرتبطة بحسابك فقط.</p></div></div>
       {myPayslips.length ? myPayslips.map((slip)=><article className="report-drilldown" key={slip.id} style={{marginBottom:16}}>
