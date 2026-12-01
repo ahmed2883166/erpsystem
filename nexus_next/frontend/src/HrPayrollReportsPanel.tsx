@@ -105,7 +105,7 @@ export default function HrPayrollReportsPanel({companyId,country}:{companyId:num
             <td>{row.employee_code}</td><td>{row.employee_name}</td><td>{row.branch}</td><td>{row.department||"—"}</td><td>{row.period_start} — {row.period_end}</td>
             {reportType==="payroll"&&<><td>{money(row.basic_salary)}</td><td>{money(row.earnings)}</td><td>{money(row.employee_deductions)}</td><td>{money(row.employer_share)}</td><td><strong>{money(row.net_pay)}</strong></td><td>{money(row.company_cost)}</td></>}
             {reportType==="cost"&&<><td>{money(row.net_pay)}</td><td>{money(row.employer_share)}</td><td><strong>{money(row.company_cost)}</strong></td></>}
-            {(reportType==="tax"||reportType==="insurance"||reportType==="loans")&&<><td>{row.name||row.code||"—"}</td><td>{money(row.base_amount)}</td><td>{row.share_type==="employer"?"حصة الشركة":row.share_type==="employee"?"حصة الموظف":row.kind==="deduction"?"استقطاع":"—"}</td><td><strong>{money(row.amount)}</strong></td><td>{row.due_date||"—"}</td></>}
+            {(reportType==="tax"||reportType==="insurance"||reportType==="loans")&&<><td>{row.name||row.code||"—"}</td><td>{reportType==="loans"?(row.installment_id??"—"):money(row.base_amount)}</td><td>{row.share_type==="employer"?"حصة الشركة":row.share_type==="employee"?"حصة الموظف":row.kind==="deduction"?"استقطاع":"—"}</td><td><strong>{money(row.amount)}</strong></td><td>{row.due_date||"—"}</td></>}
             <td>{cycleLabels[row.cycle_status]||row.cycle_status}</td>
           </tr>)}</tbody>
         </>}
