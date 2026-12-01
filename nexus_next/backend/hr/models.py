@@ -580,6 +580,22 @@ class EmployeeBusinessTrip(models.Model):
     actual_expenses = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
     settlement_note = models.TextField(blank=True)
     settlement_date = models.DateField(null=True, blank=True)
+    settlement_expense_account = models.ForeignKey(
+        "accounting.ChartOfAccount", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="employee_business_trip_expenses",
+    )
+    settlement_payable_account = models.ForeignKey(
+        "accounting.ChartOfAccount", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="employee_business_trip_payables",
+    )
+    settlement_journal_entry = models.OneToOneField(
+        "accounting.JournalEntry", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="employee_business_trip_settlement",
+    )
+    settlement_cash_transaction = models.OneToOneField(
+        "treasury.TreasuryTransaction", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="employee_business_trip_settlement_cash",
+    )
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="created_hr_business_trips")
     decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="decided_hr_business_trips")
