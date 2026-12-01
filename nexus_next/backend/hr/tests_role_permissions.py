@@ -73,12 +73,18 @@ class HRRoleAPIPermissionTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         for field in ("basic_salary", "insurance_wage", "payment_method", "bank_name", "bank_account"):
             self.assertNotIn(field, response.data)
+        list_response = client.get(f"/api/hr/employees/?company={self.company.pk}")
+        self.assertEqual(list_response.status_code, 200, list_response.data)
+        self.assertNotIn("basic_salary", list_response.data[0])
 
     def test_payroll_officer_can_read_salary_but_cannot_edit_employee_master_data(self):
         client = self.client_for(CompanyMembership.Role.PAYROLL_OFFICER)
         read_response = client.get(f"/api/hr/employees/{self.employee.pk}/")
         self.assertEqual(read_response.status_code, 200, read_response.data)
         self.assertIn("basic_salary", read_response.data)
+        list_response = client.get(f"/api/hr/employees/?company={self.company.pk}")
+        self.assertEqual(list_response.status_code, 200, list_response.data)
+        self.assertIn("basic_salary", list_response.data[0])
         write_response = client.patch(
             f"/api/hr/employees/{self.employee.pk}/",
             {"phone": "01000000000"},
@@ -122,3 +128,13 @@ class HRRoleAPIPermissionTests(TestCase):
             "reason": "طلب إجازة",
         }, format="json")
         self.assertEqual(response.status_code, 201, response.data)
+        other_employee = Employee.objects.create(
+            company=self.company, code="HR-EMP-002", full_name_ar="موظف آخر",
+            branch=self.branch, hire_date=date(2020, 1, 1), basic_salary="7000", currency=self.currency,
+        )
+        other_response = client.post("/api/hr/leave-requests/", {
+            "employee": other_employee.pk, "kind": "annual",
+            "start_date": "2026-12-11", "end_date": "2026-12-11",
+            "days": "1", "reason": "محاولة لطلب إجازة لموظف آخر",
+        }, format="json")
+        self.assertEqual(other_response.status_code, 403)
