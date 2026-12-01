@@ -10,7 +10,7 @@ from .security import sensitive_value_hash
 
 from .models import (
     AttendanceRecord, Department, Employee, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
-    JobGrade, JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
+    JobGrade, JobPosition, LeaveRequest, EmployeeLeaveBalance, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
 )
 
@@ -439,6 +439,32 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
         model = LeaveRequest
         fields = "__all__"
         read_only_fields = ("status", "created_by", "approved_by", "created_at")
+
+
+class EmployeeLeaveBalanceSerializer(serializers.ModelSerializer):
+    employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
+    used_days = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    available_days = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = EmployeeLeaveBalance
+        fields = "__all__"
+        read_only_fields = ("used_days", "available_days", "updated_by", "updated_at")
+
+    def validate(self, attrs):
+        employee = attrs.get("employee", getattr(self.instance, "employee", None))
+        kind = attrs.get("kind", getattr(self.instance, "kind", LeaveRequest.Kind.ANNUAL))
+        year = attrs.get("year", getattr(self.instance, "year", None))
+        opening = attrs.get("opening_days", getattr(self.instance, "opening_days", 0))
+        accrued = attrs.get("accrued_days", getattr(self.instance, "accrued_days", 0))
+        carryover = attrs.get("carryover_days", getattr(self.instance, "carryover_days", 0))
+        if min(opening, accrued, carryover) < 0:
+            raise serializers.ValidationError("رصيد أول المدة والاستحقاق والترحيل لا يمكن أن يكون سالبًا.")
+        if employee and year and EmployeeLeaveBalance.objects.filter(
+            employee=employee, kind=kind, year=year
+        ).exclude(pk=self.instance.pk if self.instance else None).exists():
+            raise serializers.ValidationError({"year": "يوجد رصيد مسجل بالفعل لهذا الموظف والنوع والسنة."})
+        return attrs
 
 
 class EmployeeLoanSerializer(serializers.ModelSerializer):
