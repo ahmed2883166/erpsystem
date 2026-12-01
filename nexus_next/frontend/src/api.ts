@@ -1774,13 +1774,13 @@ export type HrEmployeeFamilyMember = {
 export type HrEmployeeContract = {
   id:number; employee:number; reference:string; contract_type:"permanent"|"fixed"|"temporary"|"part_time";
   start_date:string; end_date:string|null; basic_salary_snapshot:string; currency:number; status:"draft"|"active"|"expired"|"cancelled";
-  document_name:string; document_reference:string; notes:string; created_by:number|null; created_at:string;
+  document_name:string; document_reference:string; notes:string; created_by:number|null; created_by_name:string|null; created_at:string;
 };
 export type HrEmploymentEvent = {
   id:number; employee:number; event_type:"hired"|"transfer"|"promotion"|"status_change"|"contract_change"|"resigned"|"retired"|"terminated";
   effective_date:string; previous_branch:number|null; new_branch:number|null; previous_department:number|null; new_department:number|null;
   previous_position:number|null; new_position:number|null; previous_status:string; new_status:string; reason:string;
-  created_by:number|null; created_at:string;
+  created_by:number|null; created_by_name:string|null; created_at:string;
 };
 
 export type HrDepartment = {id:number;company:number;code:string;name_ar:string;branch:number|null;parent:number|null;is_active:boolean};
