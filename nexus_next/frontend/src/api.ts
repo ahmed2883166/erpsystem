@@ -1650,6 +1650,19 @@ export const hrApi = {
   employmentEvents: (employeeId:number) => request<HrEmploymentEvent[]>(`/api/hr/employment-events/?employee=${employeeId}`),
   // إضافة حركة وظيفية موثقة إلى السجل الزمني.
   createEmploymentEvent: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrEmploymentEvent>("/api/hr/employment-events/", {method:"POST",body:JSON.stringify(payload)}); },
+  // قراءة الإدارات والمسميات والطاقة الوظيفية.
+  recruitmentStructure: (companyId:number) => Promise.all([
+    request<HrDepartment[]>(`/api/hr/departments/?company=${companyId}&is_active=true`),
+    request<HrPosition[]>(`/api/hr/positions/?company=${companyId}&is_active=true`),
+  ]),
+  recruitmentRequests: (companyId:number) => request<HrRecruitmentRequest[]>(`/api/hr/recruitment-requests/?company=${companyId}&ordering=-created_at`),
+  createRecruitmentRequest: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentRequest>("/api/hr/recruitment-requests/", {method:"POST",body:JSON.stringify(payload)}); },
+  recruitmentRequestAction: async (id:number, action:"submit"|"approve"|"reject"|"close") => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentRequest>(`/api/hr/recruitment-requests/${id}/${action}/`, {method:"POST"}); },
+  recruitmentCandidates: (companyId:number) => request<HrRecruitmentCandidate[]>(`/api/hr/recruitment-candidates/?request__company=${companyId}&ordering=-created_at`),
+  createRecruitmentCandidate: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentCandidate>("/api/hr/recruitment-candidates/", {method:"POST",body:JSON.stringify(payload)}); },
+  updateRecruitmentCandidate: async (id:number,payload:Partial<HrRecruitmentCandidate>) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentCandidate>(`/api/hr/recruitment-candidates/${id}/`, {method:"PATCH",body:JSON.stringify(payload)}); },
+  createRecruitmentInterview: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentInterview>("/api/hr/recruitment-interviews/", {method:"POST",body:JSON.stringify(payload)}); },
+  createRecruitmentOffer: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrRecruitmentOffer>("/api/hr/recruitment-offers/", {method:"POST",body:JSON.stringify(payload)}); },
 };
 
 export type HrPayrollComponent = {id:number;company:number;code:string;name_ar:string;kind:"earning"|"deduction"|"employer_share";method:"fixed"|"percent_basic"|"per_day"|"per_hour"|"friday_double_day"|"employee_insurance"|"employer_insurance"|"progressive_tax"|"manual";default_value:string;affects_taxable_base:boolean;affects_insurance_base:boolean;requires_approval:boolean;is_active:boolean;expense_account:number|null;payable_account:number|null};
@@ -1674,3 +1687,10 @@ export type HrEmploymentEvent = {
   previous_position:number|null; new_position:number|null; previous_status:string; new_status:string; reason:string;
   created_by:number|null; created_at:string;
 };
+
+export type HrDepartment = {id:number;company:number;code:string;name_ar:string;branch:number|null;is_active:boolean};
+export type HrPosition = {id:number;company:number;code:string;name_ar:string;department:number|null;job_level:string;description:string;approved_headcount:number;active_employee_count:number;vacancies:number;is_active:boolean};
+export type HrRecruitmentRequest = {id:number;company:number;branch:number;department:number|null;position:number;headcount:number;justification:string;target_date:string|null;status:"draft"|"pending"|"approved"|"rejected"|"closed";requested_by:number|null;approved_by:number|null;approved_at:string|null;created_at:string};
+export type HrRecruitmentCandidate = {id:number;request:number;request_status:string;full_name:string;email:string;phone:string;source:string;cv_reference:string;stage:"applied"|"screening"|"interview"|"offer"|"hired"|"rejected"|"withdrawn";notes:string;created_at:string};
+export type HrRecruitmentInterview = {id:number;candidate:number;scheduled_at:string;interviewer:number|null;result:"scheduled"|"passed"|"failed"|"on_hold";feedback:string;created_at:string};
+export type HrRecruitmentOffer = {id:number;candidate:number;salary:string;currency:number;contract_type:"permanent"|"fixed"|"temporary"|"part_time";proposed_start_date:string;expires_on:string|null;status:"draft"|"sent"|"accepted"|"declined"|"expired";accepted_at:string|null;notes:string;created_at:string};
