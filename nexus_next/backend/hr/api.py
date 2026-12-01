@@ -1298,6 +1298,8 @@ class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
             "settlement_cash_transaction",
         ).get(pk=self.get_object().pk)
         self.check_employee_write(trip.employee)
+        if not has_company_role(request.user, trip.employee.company_id, ("admin", "accountant")):
+            raise PermissionDenied("ترحيل سند تسوية المأمورية متاح للمحاسب أو مدير الشركة فقط.")
         if trip.status != EmployeeBusinessTrip.Status.SETTLED or not trip.settlement_cash_transaction_id:
             raise ValidationError("لا يوجد سند نقدي مرتبط بتسوية هذه المأمورية.")
         document = TreasuryTransaction.objects.select_for_update(of=("self",)).get(
