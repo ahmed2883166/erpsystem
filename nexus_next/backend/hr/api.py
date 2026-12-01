@@ -525,9 +525,31 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
 class DepartmentViewSet(CompanyScopedViewSet):
     queryset = Department.objects.select_related("company", "branch", "parent").all()
     serializer_class = DepartmentSerializer
-    filterset_fields = ("company", "branch", "is_active")
+    filterset_fields = ("company", "branch", "parent", "is_active")
     search_fields = ("code", "name_ar")
     ordering_fields = ("code", "name_ar")
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if not self.request.user.is_superuser or is_platform_owner(self.request.user):
+            qs = qs.filter(Q(branch__isnull=True) | Q(branch__in=accessible_branches(self.request.user)))
+        return qs
+
+    def perform_create(self, serializer):
+        company = serializer.validated_data["company"]
+        branch = serializer.validated_data.get("branch")
+        self.check_company_write(company.pk)
+        if branch and not can_access_branch(self.request.user, branch.pk, company.pk):
+            raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع الإدارة.")
+        serializer.save()
+
+    def perform_update(self, serializer):
+        company = serializer.validated_data.get("company", serializer.instance.company)
+        branch = serializer.validated_data.get("branch", serializer.instance.branch)
+        self.check_company_write(company.pk)
+        if branch and not can_access_branch(self.request.user, branch.pk, company.pk):
+            raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع الإدارة.")
+        serializer.save()
 
 
 class JobGradeViewSet(CompanyScopedViewSet):
