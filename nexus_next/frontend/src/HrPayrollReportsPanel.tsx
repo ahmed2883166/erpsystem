@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { formatMoney } from "./formatters";
 import { hrApi, type HrStatutoryPayrollReport } from "./api";
+import AdmIcon from "./AdmIcon";
 
 type ReportType = HrStatutoryPayrollReport["report_type"];
 const reportLabels: Record<ReportType,string> = {
@@ -73,13 +74,13 @@ export default function HrPayrollReportsPanel({companyId,country}:{companyId:num
       </select></label>
       <label>من تاريخ<input type="date" value={dateFrom} onChange={e=>setDateFrom(e.target.value)}/></label>
       <label>إلى تاريخ<input type="date" value={dateTo} onChange={e=>setDateTo(e.target.value)}/></label>
-      <button type="button" className="primary-button" disabled={busy||dateFrom>dateTo||taxNotApplicable} onClick={()=>void load()}>{busy?"جارٍ التحميل…":"عرض التقرير"}</button>
+      <button type="button" className="primary-button" disabled={busy||dateFrom>dateTo||taxNotApplicable} onClick={()=>void load()}>{busy?"جارٍ التحميل…":<><AdmIcon name="reports" size={16} /> عرض التقرير</>}</button>
     </div>
     {taxNotApplicable&&<p className="asset-report-note">لا تطبق ضريبة دخل على رواتب الموظفين في السعودية؛ تقرير الضريبة غير متاح لهذه الشركة.</p>}
     {error&&<p className="form-error" role="alert">{error}</p>}
     {report&&<>
       <div className="section-heading"><div><h3>{reportLabels[reportType]}</h3><p>{report.date_from} — {report.date_to} · {report.row_count} سجل</p></div>
-        <div className="report-actions"><button type="button" className="subtle-button" onClick={exportCsv}>تصدير CSV (Excel)</button><button type="button" className="subtle-button" onClick={()=>window.print()}>طباعة / PDF</button></div>
+        <div className="report-actions"><button type="button" className="subtle-button" onClick={exportCsv}><AdmIcon name="export" size={16} /> تصدير CSV (Excel)</button><button type="button" className="subtle-button" onClick={()=>window.print()}><AdmIcon name="print" size={16} /> طباعة / PDF</button></div>
       </div>
       <p className="asset-report-note">{report.currency_note}</p>
       <div className="metrics-grid report-metrics">
