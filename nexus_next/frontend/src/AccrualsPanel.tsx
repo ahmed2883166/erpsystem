@@ -47,7 +47,7 @@ export default function AccrualsPanel({companyId}:{companyId:number|null}) {
     if (!companyId) { setItems([]); return; }
     const [s,a,b,y,c,sixth] = await Promise.all([
       accrualApi.list(companyId), api.accounts(companyId), api.branches(companyId),
-      api.fiscalYears(companyId), api.allCostCenters(companyId), api.journals(companyId,1,""),
+      api.fiscalYears(companyId), api.allCostCenters(companyId), api.journals(companyId,null,""),
     ]);
     setItems(s); setAccounts(a.filter(x=>x.is_active && !x.is_group && x.allow_posting));
     setBranches(b); setYears(y.filter(x=>x.status==="open")); setCenters(c.filter(x=>x.is_active));
