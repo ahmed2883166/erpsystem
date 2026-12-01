@@ -10,7 +10,7 @@ from .security import sensitive_value_hash
 
 from .models import (
     AttendanceRecord, Department, Employee, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
-    JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
+    JobGrade, JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
 )
 
@@ -24,8 +24,30 @@ class DepartmentSerializer(serializers.ModelSerializer):
         """التحقق من صحة البيانات والعلاقات المرتبطة قبل حفظ السجل."""
         company = attrs.get("company", getattr(self.instance, "company", None))
         branch = attrs.get("branch", getattr(self.instance, "branch", None))
+        parent = attrs.get("parent", getattr(self.instance, "parent", None))
         if branch and company and branch.company_id != company.pk:
             raise serializers.ValidationError({"branch": "الفرع يجب أن يتبع نفس الشركة."})
+        if parent and company and parent.company_id != company.pk:
+            raise serializers.ValidationError({"parent": "الإدارة الأعلى يجب أن تتبع نفس الشركة."})
+        if parent and self.instance and parent.pk == self.instance.pk:
+            raise serializers.ValidationError({"parent": "لا يمكن اختيار الإدارة نفسها كإدارة أعلى."})
+        return attrs
+
+
+class JobGradeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = JobGrade
+        fields = "__all__"
+
+    def validate(self, attrs):
+        minimum = attrs.get("min_salary", getattr(self.instance, "min_salary", None))
+        maximum = attrs.get("max_salary", getattr(self.instance, "max_salary", None))
+        if minimum is not None and minimum < 0:
+            raise serializers.ValidationError({"min_salary": "الحد الأدنى للراتب لا يمكن أن يكون سالبًا."})
+        if maximum is not None and maximum < 0:
+            raise serializers.ValidationError({"max_salary": "الحد الأقصى للراتب لا يمكن أن يكون سالبًا."})
+        if minimum is not None and maximum is not None and maximum < minimum:
+            raise serializers.ValidationError({"max_salary": "الحد الأقصى أقل من الحد الأدنى."})
         return attrs
 
 
@@ -47,8 +69,11 @@ class JobPositionSerializer(serializers.ModelSerializer):
         """التحقق من صحة البيانات والعلاقات المرتبطة قبل حفظ السجل."""
         company = attrs.get("company", getattr(self.instance, "company", None))
         department = attrs.get("department", getattr(self.instance, "department", None))
+        grade = attrs.get("grade", getattr(self.instance, "grade", None))
         if department and company and department.company_id != company.pk:
             raise serializers.ValidationError({"department": "الإدارة يجب أن تتبع نفس الشركة."})
+        if grade and company and grade.company_id != company.pk:
+            raise serializers.ValidationError({"grade": "الدرجة الوظيفية يجب أن تتبع نفس الشركة."})
         if attrs.get("approved_headcount", getattr(self.instance, "approved_headcount", 0)) < 0:
             raise serializers.ValidationError({"approved_headcount": "العدد المعتمد لا يمكن أن يكون سالبًا."})
         return attrs
