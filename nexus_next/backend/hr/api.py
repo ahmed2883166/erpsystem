@@ -1870,6 +1870,36 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
         notes = str(request.data.get("notes", "")).strip()
         if not notes:
             raise ValidationError({"notes": "سجّل نتيجة مراجعة العهدة والأصول والمستندات قبل تأكيد الإخلاء."})
+
+        # Do not accept a self-attestation while company fixed assets are still
+        # assigned to this employee. The asset must first be handed over through
+        # the asset-movement workflow and its approval must update the custodian.
+        from assets.models import FixedAsset
+
+        outstanding_assets = list(
+            FixedAsset.objects.filter(
+                company_id=settlement.employee.company_id,
+                custodian_employee_id=settlement.employee_id,
+                status=FixedAsset.Status.ACTIVE,
+            )
+            .select_related("branch")
+            .order_by("code")
+            .values("code", "name_ar", "branch__name_ar")[:51]
+        )
+        if outstanding_assets:
+            asset_labels = [
+                f"{row['code']} — {row['name_ar']} ({row['branch__name_ar']})"
+                for row in outstanding_assets[:50]
+            ]
+            extra = "، وتوجد أصول أخرى." if len(outstanding_assets) > 50 else ""
+            raise ValidationError({
+                "assets": [
+                    "لا يمكن تأكيد إخلاء العهدة قبل نقل الأصول المسجلة باسم الموظف واعتماد حركاتها.",
+                    *asset_labels,
+                    *([extra] if extra else []),
+                ]
+            })
+
         settlement.custody_cleared = True
         settlement.custody_clearance_notes = notes
         settlement.custody_cleared_by = request.user
