@@ -30,7 +30,7 @@ class HRRoleAPIPermissionTests(TestCase):
 
     def client_for(self, role):
         user = self.user_model.objects.create_user(
-            username=f"hr-role-{role}", password="test-password",
+            username=f"hr-role-access-{role}" if role == CompanyMembership.Role.EMPLOYEE else f"hr-role-{role}", password="test-password",
         )
         CompanyMembership.objects.create(
             user=user, company=self.company, role=role, all_branches=True,
