@@ -1191,3 +1191,14 @@ button:focus-visible,a:focus-visible{outline:3px solid rgba(45,145,129,.35);outl
 .table-toolbar input{border:1px solid #dfe8e4;border-radius:10px;background:#fff}
 .nav-item:focus-visible,.dashboard-kpi:focus-visible{outline:3px solid rgba(112,211,188,.5);outline-offset:2px}
 @media(max-width:600px){.form-actions button,.toolbar-actions button,.report-actions button{min-height:40px}}
+
+
+/* لوحة المؤشرات: عرض الأرقام في جدول واضح بدل بطاقات متفرقة. */
+.dashboard-kpi-table-wrap{margin:0 22px}
+.dashboard-kpi-table{width:100%;min-width:680px;border-collapse:collapse}
+.dashboard-kpi-table th,.dashboard-kpi-table td{padding:11px 13px;text-align:right;vertical-align:middle}
+.dashboard-kpi-table-label{display:inline-flex;align-items:center;gap:9px;font-weight:750;color:#344b49}
+.dashboard-kpi-table-label i{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:8px;background:#edf5f1;color:#28796c;font-style:normal;font-size:12px}
+.dashboard-kpi-table-value{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;color:#263d40}
+.dashboard-kpi-table-action{min-height:32px;padding:5px 9px;white-space:nowrap}
+@media(max-width:760px){.dashboard-kpi-table-wrap{margin:0 12px}.dashboard-kpi-table{min-width:650px}}
