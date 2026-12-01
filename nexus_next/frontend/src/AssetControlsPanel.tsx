@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import AdmIcon from "./AdmIcon";
 import {
   fixedAssetsApi,
   type FixedAsset,
@@ -125,7 +126,7 @@ export default function AssetControlsPanel({ asset, fiscalYearId, periodDate, on
       </select></label>
       {componentForm.depreciation_method === "declining_balance" && <label>معدل الإهلاك السنوي (%)<input required type="number" min="0.0001" max="100" step="0.0001" value={componentForm.declining_rate_percentage} onChange={e=>setComponentForm({...componentForm,declining_rate_percentage:e.target.value})}/></label>}
       {componentForm.depreciation_method === "units_of_production" && <label>إجمالي وحدات الإنتاج<input required type="number" min="1" step="1" value={componentForm.production_units_total} onChange={e=>setComponentForm({...componentForm,production_units_total:e.target.value})}/></label>}
-      <button className="primary-button" type="submit" disabled={saving}>إضافة مكوّن</button>
+      <button className="primary-button" type="submit" disabled={saving}><AdmIcon name="add" size={16} /> إضافة مكوّن</button>
     </form>
     <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>المكوّن</th><th>التكلفة</th><th>العمر</th><th>طريقة الإهلاك</th><th>الإهلاك المتراكم</th></tr></thead><tbody>
       {components.map(row=><tr key={row.id}><td>{row.code}</td><td>{row.name_ar}</td><td>{Number(row.original_cost).toLocaleString("ar-EG")}</td><td>{row.useful_life_months} شهر</td><td>{row.depreciation_method==="straight_line"?"ثابت":row.depreciation_method==="declining_balance"?"متناقص":"وحدات الإنتاج"}</td><td>{Number(row.accumulated_depreciation).toLocaleString("ar-EG")}</td></tr>)}
@@ -136,7 +137,7 @@ export default function AssetControlsPanel({ asset, fiscalYearId, periodDate, on
         <input type="number" min="1" step="1" value={componentUnits[String(row.id)] || ""} onChange={e=>{const next={...componentUnits,[String(row.id)]:e.target.value};setComponentUnits(next);onComponentUnitsChange?.(next);}}/>
       </label>)}
     </div>}
-    {components.length > 0 && <button className="primary-button" type="button" disabled={saving} onClick={()=>void runComponentDepreciation()}>تشغيل إهلاك المكونات للفترة</button>}
+    {components.length > 0 && <button className="primary-button" type="button" disabled={saving} onClick={()=>void runComponentDepreciation()}><AdmIcon name="check" size={16} /> تشغيل إهلاك المكونات للفترة</button>}
 
     <div className="asset-form-heading"><strong>وثائق التأمين</strong><small>سجل الوثيقة والتغطية وقيمة التأمين والقسط وفترة السريان؛ لا يتم إنشاء قيد تلقائي من هذا السجل.</small></div>
     <form className="asset-form" onSubmit={savePolicy}>
@@ -148,7 +149,7 @@ export default function AssetControlsPanel({ asset, fiscalYearId, periodDate, on
       <label>قسط التأمين<input type="number" min="0" step="0.0001" value={policyForm.premium_amount} onChange={e=>setPolicyForm({...policyForm,premium_amount:e.target.value})}/></label>
       <label>مرجع الوثيقة / الملف<input value={policyForm.document_reference} onChange={e=>setPolicyForm({...policyForm,document_reference:e.target.value})}/></label>
       <label>نطاق التغطية<input value={policyForm.coverage_description} onChange={e=>setPolicyForm({...policyForm,coverage_description:e.target.value})}/></label>
-      <button className="primary-button" type="submit" disabled={saving}>تسجيل وثيقة التأمين</button>
+      <button className="primary-button" type="submit" disabled={saving}><AdmIcon name="save" size={16} /> تسجيل وثيقة التأمين</button>
     </form>
     <div className="data-table-wrap"><table><thead><tr><th>الوثيقة</th><th>شركة التأمين</th><th>من</th><th>إلى</th><th>قيمة التغطية</th><th>الحالة</th></tr></thead><tbody>
       {policies.map(row=><tr key={row.id}><td>{row.policy_number}</td><td>{row.insurer_name}</td><td>{row.start_date}</td><td>{row.end_date}</td><td>{Number(row.insured_value).toLocaleString("ar-EG")}</td><td>{row.status==="active"?"سارية":row.status==="expired"?"منتهية":"ملغاة"}</td></tr>)}
@@ -164,7 +165,7 @@ export default function AssetControlsPanel({ asset, fiscalYearId, periodDate, on
         <option value="matched">الأصل موجود</option><option value="not_found">الأصل غير موجود</option>
       </select></label>
       <label>حالة الأصل / الملاحظات<input value={countForm.condition_notes} onChange={e=>setCountForm({...countForm,condition_notes:e.target.value})}/></label>
-      <button className="primary-button" type="submit" disabled={saving}>حفظ محضر الجرد</button>
+      <button className="primary-button" type="submit" disabled={saving}><AdmIcon name="save" size={16} /> حفظ محضر الجرد</button>
     </form>
     <div className="data-table-wrap"><table><thead><tr><th>التاريخ</th><th>الموقع الفعلي</th><th>العهدة الفعلية</th><th>النتيجة</th><th>ملاحظات الحالة</th></tr></thead><tbody>
       {counts.map(row=><tr key={row.id}><td>{row.count_date}</td><td>{row.counted_location}</td><td>{row.counted_custodian}</td><td>{row.result==="matched"?"مطابق":row.result==="not_found"?"غير موجود":row.result==="location_mismatch"?"اختلاف موقع":row.result==="custodian_mismatch"?"اختلاف عهدة":"ملاحظة حالة"}</td><td>{row.condition_notes}</td></tr>)}
