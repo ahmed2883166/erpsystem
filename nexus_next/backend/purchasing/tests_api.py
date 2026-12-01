@@ -719,6 +719,10 @@ class PurchasingWorkflowTests(APITestCase):
             f"/api/purchasing/payments/{payment_id}/post/", {}, format="json"
         )
         self.assertEqual(posted_payment.status_code, 200, posted_payment.data)
+        self.assertEqual(posted_payment.data["created_by_name"], self.user.username)
+        self.assertEqual(posted_payment.data["posted_by"], self.user.pk)
+        self.assertEqual(posted_payment.data["posted_by_name"], self.user.username)
+        self.assertIsNone(posted_payment.data["reversed_by"])
         self.assertEqual(posted_payment.data["payment_account"], alternate_bank.pk)
         self.assertTrue(JournalLine.objects.filter(
             entry_id=posted_payment.data["journal_entry"], account=alternate_bank,
