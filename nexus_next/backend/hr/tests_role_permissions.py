@@ -172,6 +172,7 @@ class HRRoleAPIPermissionTests(TestCase):
         self.assertEqual(profile_response.status_code, 200, profile_response.data)
         profile_rows = profile_response.data["results"] if isinstance(profile_response.data, dict) else profile_response.data
         self.assertEqual([row["id"] for row in profile_rows], [self.employee.pk])
+        self.assertIn("basic_salary", profile_rows[0])
         response = client.post("/api/hr/leave-requests/", {
             "employee": self.employee.pk,
             "kind": "annual",
