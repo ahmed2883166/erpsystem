@@ -1,4 +1,5 @@
 import AdmIcon from "./AdmIcon";
+import DocumentAuditHistoryButton from "./DocumentAuditHistoryButton";
 import { useEffect, useState, type FormEvent } from "react";
 import { accrualApi, api, type Account, type AccrualKind, type AccrualSchedule, type Branch, type CostCenter, type FiscalYear, type Journal } from "./api";
 
@@ -109,7 +110,7 @@ export default function AccrualsPanel({companyId}:{companyId:number|null}) {
     </form>
     {error && <div className="error-banner">{error}</div>}{notice && <div className="success-banner">{notice}</div>}
     <div className="data-table-wrap"><table><thead><tr><th>النوع</th><th>البيان</th><th>الفترة</th><th>المبلغ</th><th>الحساب المدين</th><th>الحساب الدائن</th><th>الحالة</th><th>إجراء</th></tr></thead>
-      <tbody>{items.map(item=><tr key={item.id}><td>{kindLabels[item.kind]}</td><td>{item.description}<div className="table-secondary-text">{item.branch_name}</div></td><td>{item.start_date} — {item.end_date}</td><td>{Number(item.total_amount).toLocaleString("ar-EG",{maximumFractionDigits:4})}</td><td>{item.debit_account_code} - {item.debit_account_name}</td><td>{item.credit_account_code} - {item.credit_account_name}</td><td><span className={`status-pill ${item.status}`}>{statusLabels[item.status]}</span></td><td>{item.status==="draft"?<button className="subtle-button" disabled={busy} onClick={()=>void approve(item)}><AdmIcon name="check" size={16} /> اعتماد</button>:item.status==="approved"?<span className="table-secondary-text">راجع الاستحقاقات بالأسفل</span>: "—"}</td></tr>)}</tbody>
+      <tbody>{items.map(item=><tr key={item.id}><td>{kindLabels[item.kind]}</td><td>{item.description}<div className="table-secondary-text">{item.branch_name}</div></td><td>{item.start_date} — {item.end_date}</td><td>{Number(item.total_amount).toLocaleString("ar-EG",{maximumFractionDigits:4})}</td><td>{item.debit_account_code} - {item.debit_account_name}</td><td>{item.credit_account_code} - {item.credit_account_name}</td><td><span className={`status-pill ${item.status}`}>{statusLabels[item.status]}</span></td><td><div className="table-actions">{item.status==="draft"?<button className="subtle-button" disabled={busy} onClick={()=>void approve(item)}><AdmIcon name="check" size={16} /> اعتماد</button>:item.status==="approved"?<span className="table-secondary-text">راجع الاستحقاقات بالأسفل</span>: "—"}<DocumentAuditHistoryButton companyId={companyId} documentId={item.id} documentType="accounting.accrualschedule" /></div></td></tr>)}</tbody>
     </table></div>
     {items.map(item=><section className="activity-panel" key={item.id}><div className="activity-title"><div><h3>{item.description}</h3><p>الاستحقاقات المجدولة — {kindLabels[item.kind]}</p></div></div>
       <div className="data-table-wrap"><table><thead><tr><th>الفترة</th><th>المبلغ</th><th>رقم القيد</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
