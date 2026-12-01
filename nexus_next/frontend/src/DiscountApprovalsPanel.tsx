@@ -2,6 +2,7 @@
  * موافقات الخصومات: ضبط سياسة حدود الخصم ومراجعة طلبات الموافقة على فواتير البيع.
  * تعرض حالة الطلب وتتيح الإجراءات وفق صلاحيات الاعتماد الممنوحة للمستخدم.
  */
+import AdmIcon from "./AdmIcon";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, approvalsApi, type DiscountApprovalPolicy, type SalesInvoiceApproval, type FinancialApprovalRequest } from "./api";
 
@@ -156,7 +157,7 @@ const decide = async (row: SalesInvoiceApproval, decision: "approve" | "reject")
       <label>أقصى إجمالي فاتورة مشتريات دون موافقة<input type="number" min="0" step="0.0001" value={purchaseAmountLimit} onChange={e => setPurchaseAmountLimit(e.target.value)} placeholder="اتركه فارغًا لإلغاء الحد" /></label>
       <label>أقصى إجمالي أمر شراء دون موافقة<input type="number" min="0" step="0.0001" value={purchaseOrderAmountLimit} onChange={e => setPurchaseOrderAmountLimit(e.target.value)} placeholder="اتركه فارغًا لإلغاء الحد" /></label>
       <label>أقصى قيمة سند صرف دون موافقة<input type="number" min="0" step="0.0001" value={paymentAmountLimit} onChange={e => setPaymentAmountLimit(e.target.value)} placeholder="اتركه فارغًا لإلغاء الحد" /></label>
-      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy}>{busy ? "جارٍ الحفظ…" : policy ? "تحديث سياسة الموافقات" : "تفعيل سياسة الموافقات"}</button><button type="button" className="subtle-button" disabled={busy} onClick={() => void refresh()}>تحديث</button></div>
+      <div className="inventory-form-actions"><button className="primary-button" type="submit" disabled={busy}>{busy ? "جارٍ الحفظ…" : <><AdmIcon name="save" size={16} /> {policy ? "تحديث سياسة الموافقات" : "تفعيل سياسة الموافقات"}</>}</button><button type="button" className="subtle-button" disabled={busy} onClick={() => void refresh()}><AdmIcon name="refresh" size={16} /> تحديث</button></div>
       <p className="inventory-report-note inventory-wide">{policy ? "الحدود الحالية محفوظة للشركة. تغييرها لا يغيّر الحدود المسجلة على الفواتير السابقة." : "لم يتم إعداد سياسة موافقات لهذه الشركة بعد."} يمكن ضبط أي حد أو أكثر، ولا يمكن ترك جميع الحدود فارغة معًا. جميع الحدود النقدية بعملة الشركة الأساسية. إعداد السياسة وتعديلها متاحان لمدير الشركة فقط.</p>
     </form>}
     {!canManage && <p className="inventory-report-note">عرض طلبات الموافقة متاح حسب صلاحيات الشركة؛ تعديل السياسة واعتماد الطلبات متاحان لمدير الشركة فقط.</p>}
@@ -182,7 +183,7 @@ const decide = async (row: SalesInvoiceApproval, decision: "approve" | "reject")
             </table></div>
           </details></td>
           <td>{row.requested_by_name}</td><td>{statusLabel[row.status]}</td>
-          <td>{row.status === "pending" ? canManage ? <div className="table-actions"><button type="button" className="primary-button" disabled={busy} onClick={() => void decide(row, "approve")}>اعتماد</button><button type="button" className="subtle-button" disabled={busy} onClick={() => void decide(row, "reject")}>رفض</button></div> : "بانتظار قرار المدير" : <span>{row.decided_by_name || "—"}{row.decision_note ? ` · ${row.decision_note}` : ""}</span>}</td>
+          <td>{row.status === "pending" ? canManage ? <div className="table-actions"><button type="button" className="primary-button" disabled={busy} onClick={() => void decide(row, "approve")}><AdmIcon name="check" size={16} /> اعتماد</button><button type="button" className="subtle-button" disabled={busy} onClick={() => void decide(row, "reject")}><AdmIcon name="close" size={16} /> رفض</button></div> : "بانتظار قرار المدير" : <span>{row.decided_by_name || "—"}{row.decision_note ? ` · ${row.decision_note}` : ""}</span>}</td>
         </tr>)}
         {!requests.length && <tr><td colSpan={14}>لا توجد طلبات موافقة مالية لهذه الشركة.</td></tr>}</tbody>
       </table>
