@@ -19,6 +19,8 @@ export default function AuditPanel({ companyId }: { companyId: number | null }) 
   const [action, setAction] = useState<AuditAction>("");
   const [actor, setActor] = useState("");
   const [objectId, setObjectId] = useState("");
+  const [document, setDocument] = useState("");
+  const [department, setDepartment] = useState("");
   const [resource, setResource] = useState("");
   const [items, setItems] = useState<AuditEvent[]>([]);
   const [count, setCount] = useState(0);
@@ -42,7 +44,7 @@ useEffect(() => {
     }
     setBusy(true);
     setError("");
-    api.auditEvents(companyId, from, to, action, pageSize, (page - 1) * pageSize, actor.trim(), objectId.trim(), resource.trim())
+    api.auditEvents(companyId, from, to, action, pageSize, (page - 1) * pageSize, actor.trim(), objectId.trim(), resource.trim(), document.trim(), department.trim())
       .then(result => {
         if (!cancelled) {
           setItems(result.results);
@@ -58,7 +60,7 @@ useEffect(() => {
       })
       .finally(() => { if (!cancelled) setBusy(false); });
     return () => { cancelled = true; };
-  }, [companyId, from, to, action, actor, objectId, resource, page]);
+  }, [companyId, from, to, action, actor, objectId, resource, document, department, page]);
 
   // تنسيق وقت الحدث للعرض بالتنسيق المحلي العربي.
 const dateTime = (value: string) => new Date(value).toLocaleString("ar-EG", {
@@ -95,8 +97,10 @@ const resourceLabel = (resource: string) => {
           <option value="delete">حذف</option><option value="action">إجراء / ترحيل / اعتماد</option>
         </select></label>
         <label>الموظف<input value={actor} onChange={event => { setActor(event.target.value); setPage(1); }} placeholder="اسم المستخدم أو الموظف" /></label>
-        <label>رقم المستند<input value={objectId} onChange={event => { setObjectId(event.target.value); setPage(1); }} placeholder="رقم السجل" /></label>
+        <label>رقم السجل<input value={objectId} onChange={event => { setObjectId(event.target.value); setPage(1); }} placeholder="المعرّف الداخلي" /></label>
+        <label>رقم المستند<input value={document} onChange={event => { setDocument(event.target.value); setPage(1); }} placeholder="مثل INV-2026-001" /></label>
         <label>القسم / المسار<input value={resource} onChange={event => { setResource(event.target.value); setPage(1); }} placeholder="مثل purchasing أو sales" /></label>
+        <label>معرّف قسم الموارد البشرية<input value={department} onChange={event => { setDepartment(event.target.value); setPage(1); }} placeholder="اختياري" inputMode="numeric" /></label>
         <div className="audit-count">{busy ? "جارٍ التحميل…" : count.toLocaleString("ar-EG") + " سجل إجمالي"}</div>
       </div>
       {error && <div className="error-banner">{error}</div>}
