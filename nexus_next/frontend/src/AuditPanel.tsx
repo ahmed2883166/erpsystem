@@ -93,7 +93,8 @@ const dateTime = (value: string) => new Date(value).toLocaleString("ar-EG", {
   // إظهار اسم الإجراء الفعلي من مسار العملية بدل الاكتفاء بكلمة "إجراء".
   const actionLabel = (event: AuditEvent) => {
     if (event.action !== "action") return actionNames[event.action] || event.action;
-    const endpoint = event.resource.split("/").filter(Boolean).at(-1) || "";
+    const parts = event.resource.split("/").filter(Boolean);
+    const endpoint = parts[parts.length - 1] || "";
     const labels: Record<string, string> = {
       post: "ترحيل", approve: "اعتماد", reject: "رفض", reverse: "عكس",
       confirm: "تأكيد", cancel: "إلغاء", submit: "إرسال للمراجعة",
