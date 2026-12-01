@@ -400,10 +400,29 @@ class SalesQuotationSerializer(serializers.ModelSerializer):
     quotation_lines = SalesQuotationLineSerializer(source="lines", many=True, read_only=True)
     customer_name = serializers.CharField(source="customer.name_ar", read_only=True)
     converted_delivery_number = serializers.CharField(source="converted_delivery.delivery_number", read_only=True, allow_null=True)
-    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
-    sent_by_name = serializers.CharField(source="sent_by.get_full_name", read_only=True, allow_null=True)
-    accepted_by_name = serializers.CharField(source="accepted_by.get_full_name", read_only=True, allow_null=True)
-    rejected_by_name = serializers.CharField(source="rejected_by.get_full_name", read_only=True, allow_null=True)
+    created_by_name = serializers.SerializerMethodField()
+    sent_by_name = serializers.SerializerMethodField()
+    accepted_by_name = serializers.SerializerMethodField()
+    rejected_by_name = serializers.SerializerMethodField()
+
+    def _actor_name(self, user, company_id):
+        if not user:
+            return None
+        from hr.models import Employee
+        employee_name = Employee.objects.filter(user_id=user.pk, company_id=company_id).values_list("full_name_ar", flat=True).first()
+        return employee_name or getattr(user, "display_name", "") or user.get_full_name() or user.get_username()
+
+    def get_created_by_name(self, obj):
+        return self._actor_name(obj.created_by, obj.company_id)
+
+    def get_sent_by_name(self, obj):
+        return self._actor_name(obj.sent_by, obj.company_id)
+
+    def get_accepted_by_name(self, obj):
+        return self._actor_name(obj.accepted_by, obj.company_id)
+
+    def get_rejected_by_name(self, obj):
+        return self._actor_name(obj.rejected_by, obj.company_id)
 
     class Meta:
         model = SalesQuotation
@@ -1029,9 +1048,25 @@ class CustomerReceiptSerializer(serializers.ModelSerializer):
     transaction_currency_code = serializers.CharField(source="transaction_currency.code", read_only=True, allow_null=True)
     journal_number = serializers.CharField(source="journal_entry.entry_number", read_only=True, allow_null=True)
     payment_account_name = serializers.CharField(source="payment_account.name_ar", read_only=True, allow_null=True)
-    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
-    posted_by_name = serializers.CharField(source="posted_by.username", read_only=True, allow_null=True)
-    reversed_by_name = serializers.CharField(source="reversed_by.username", read_only=True, allow_null=True)
+    created_by_name = serializers.SerializerMethodField()
+    posted_by_name = serializers.SerializerMethodField()
+    reversed_by_name = serializers.SerializerMethodField()
+
+    def _actor_name(self, user, company_id):
+        if not user:
+            return None
+        from hr.models import Employee
+        employee_name = Employee.objects.filter(user_id=user.pk, company_id=company_id).values_list("full_name_ar", flat=True).first()
+        return employee_name or getattr(user, "display_name", "") or user.get_full_name() or user.get_username()
+
+    def get_created_by_name(self, obj):
+        return self._actor_name(obj.created_by, obj.company_id)
+
+    def get_posted_by_name(self, obj):
+        return self._actor_name(obj.posted_by, obj.company_id)
+
+    def get_reversed_by_name(self, obj):
+        return self._actor_name(obj.reversed_by, obj.company_id)
 
     reversal_journal_entry = serializers.SerializerMethodField()
 
