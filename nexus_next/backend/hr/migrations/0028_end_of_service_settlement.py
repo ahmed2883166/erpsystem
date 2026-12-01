@@ -83,7 +83,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="endofservicesettlement",
-            constraint=models.CheckConstraint(condition=models.Q(("basic_salary_snapshot__gte", 0), ("monthly_multiplier_snapshot__gt", 0), ("base_entitlement__gte", 0), ("additional_entitlements__gte", 0), ("deductions__gte", 0), ("net_amount__gte", 0)), name="ck_hr_eos_amounts_nonnegative"),
+            constraint=models.CheckConstraint(condition=models.Q(("basic_salary_snapshot__gte", 0), ("monthly_multiplier_snapshot__gt", 0), ("base_entitlement__gte", 0), ("additional_entitlements__gte", 0), ("deductions__gte", 0), ("net_amount__gt", 0)), name="ck_hr_eos_amounts_nonnegative"),
         ),
         migrations.AddIndex(
             model_name="endofservicesettlement",
