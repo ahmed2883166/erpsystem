@@ -7,6 +7,15 @@ import AdmIcon from "./AdmIcon";
 import { api, type Branch, type CompanyMembership, type CompanyUserLookup } from "./api";
 
 type Props = { companyId: number | null };
+const permissionModules = [
+  ["accounting", "المحاسبة"], ["sales", "المبيعات"], ["purchasing", "المشتريات"],
+  ["inventory", "المخزون"], ["treasury", "الخزينة والبنوك"], ["fixed_assets", "الأصول الثابتة"],
+  ["customers", "العملاء"], ["suppliers", "الموردون"], ["hr", "الموارد البشرية"], ["reports", "التقارير"],
+] as const;
+const permissionActions = [
+  ["view", "العرض"], ["create", "الإضافة"], ["update", "التعديل"], ["delete", "الحذف"],
+  ["post", "الترحيل / التنفيذ"], ["approve", "الاعتماد"], ["export", "التصدير"],
+] as const;
 const roleNames: Record<CompanyMembership["role"], string> = {
   admin: "مدير الشركة", accountant: "محاسب", viewer: "مشاهد", warehouse_clerk: "أمين مخزن",
   hr_manager: "مدير الموارد البشرية", hr_officer: "شؤون العاملين", payroll_officer: "مسؤول الرواتب",
@@ -29,6 +38,7 @@ export default function CompanyAccessPanel({ companyId }: Props) {
   const [editActive, setEditActive] = useState(true);
   const [editAllBranches, setEditAllBranches] = useState(false);
   const [editBranches, setEditBranches] = useState<number[]>([]);
+  const [editModuleDenials, setEditModuleDenials] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -83,6 +93,7 @@ const create = async (event: FormEvent) => {
 const beginEdit = (row: CompanyMembership) => {
     setEditing(row.id); setEditRole(row.role); setEditActive(row.is_active);
     setEditAllBranches(row.all_branches); setEditBranches(row.branches);
+    setEditModuleDenials(row.module_denials || {});
   };
   // حفظ تغييرات الدور ونطاق الفروع وحالة عضوية المستخدم.
 const saveEdit = async (row: CompanyMembership) => {
@@ -91,11 +102,21 @@ const saveEdit = async (row: CompanyMembership) => {
       await api.updateMembership(row.id, {
         role: editRole, is_active: editActive, all_branches: editAllBranches,
         branches: editAllBranches ? [] : editBranches,
+        module_denials: editModuleDenials,
       });
       setEditing(null); setNotice("تم تحديث صلاحيات المستخدم.");
       await refresh();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحديث الصلاحيات."); }
     finally { setBusy(false); }
+  };
+  const toggleModuleDenial = (module: string, action: string) => {
+    setEditModuleDenials(current => {
+      const actions = new Set(current[module] || []);
+      if (actions.has(action)) actions.delete(action); else actions.add(action);
+      const next = { ...current };
+      if (actions.size) next[module] = [...actions]; else delete next[module];
+      return next;
+    });
   };
   // إضافة فرع إلى الاختيارات أو إزالته دون تكرار المعرفات.
 const toggle = (items: number[], id: number, setter: (value: number[]) => void) =>
@@ -129,13 +150,13 @@ const toggle = (items: number[], id: number, setter: (value: number[]) => void) 
     <div className="data-table-wrap"><table><thead><tr><th>اسم الموظف / المستخدم</th><th>الدور</th><th>نطاق الفروع</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>
       {rows.map(row => <tr key={row.id}>
         <td><strong>{row.employee_name || row.display_name || row.username}</strong><br /><small dir="ltr">@{row.username}</small></td>
-        <td>{editing === row.id ? <select value={editRole} onChange={e => setEditRole(e.target.value as CompanyMembership["role"])}><option value="admin">مدير الشركة</option><option value="accountant">محاسب</option><option value="viewer">مشاهد</option><option value="warehouse_clerk">أمين مخزن</option><option value="hr_manager">مدير الموارد البشرية</option><option value="hr_officer">شؤون العاملين</option><option value="payroll_officer">مسؤول الرواتب</option><option value="attendance_officer">مسؤول الحضور والانصراف</option><option value="hr_auditor">مراجع الموارد البشرية</option><option value="internal_auditor">مراجع داخلي</option><option value="purchasing_manager">مدير المشتريات</option><option value="purchasing_officer">مسؤول المشتريات</option><option value="sales_manager">مدير المبيعات</option><option value="sales_officer">مسؤول المبيعات</option><option value="warehouse_manager">مدير المخازن</option><option value="employee">موظف</option></select> : roleNames[row.role]}</td>
+        <td>{editing === row.id ? <><select value={editRole} onChange={e => setEditRole(e.target.value as CompanyMembership["role"])}><option value="admin">مدير الشركة</option><option value="accountant">محاسب</option><option value="viewer">مشاهد</option><option value="warehouse_clerk">أمين مخزن</option><option value="hr_manager">مدير الموارد البشرية</option><option value="hr_officer">شؤون العاملين</option><option value="payroll_officer">مسؤول الرواتب</option><option value="attendance_officer">مسؤول الحضور والانصراف</option><option value="hr_auditor">مراجع الموارد البشرية</option><option value="internal_auditor">مراجع داخلي</option><option value="purchasing_manager">مدير المشتريات</option><option value="purchasing_officer">مسؤول المشتريات</option><option value="sales_manager">مدير المبيعات</option><option value="sales_officer">مسؤول المبيعات</option><option value="warehouse_manager">مدير المخازن</option><option value="employee">موظف</option></select><details className="membership-permission-denials"><summary>تخصيص منع الإجراءات</summary><small>القواعد هنا تمنع إجراءات إضافية فقط؛ ولا تمنح صلاحية لا يسمح بها الدور الأساسي.</small>{permissionModules.map(([module, moduleLabel]) => <details key={module}><summary>{moduleLabel}</summary><div className="access-branch-editor">{permissionActions.map(([action, actionLabel]) => <label key={action}><input type="checkbox" checked={(editModuleDenials[module] || []).includes(action)} onChange={() => toggleModuleDenial(module, action)} /> منع {actionLabel}</label>)}</div></details>)}</details></> : roleNames[row.role]}</td>
         <td>{editing === row.id ? <div className="access-branch-editor"><label><input type="checkbox" checked={editAllBranches} onChange={e => setEditAllBranches(e.target.checked)} /> كل الفروع</label>{!editAllBranches && branches.map(branch => <label key={branch.id}><input type="checkbox" checked={editBranches.includes(branch.id)} onChange={() => toggle(editBranches, branch.id, setEditBranches)} /> {branch.code}</label>)}</div> : row.all_branches ? "جميع الفروع" : branches.filter(b => row.branches.includes(b.id)).map(b => b.code).join("، ") || "لا توجد فروع محددة"}</td>
         <td>{editing === row.id ? <label><input type="checkbox" checked={editActive} onChange={e => setEditActive(e.target.checked)} /> نشط</label> : row.is_active ? "نشط" : "معطل"}</td>
         <td>{canManage && (editing === row.id ? <div className="table-actions"><button type="button" className="primary-button" disabled={busy} onClick={() => void saveEdit(row)}><AdmIcon name="save" size={16} /> حفظ</button><button type="button" className="subtle-button" onClick={() => setEditing(null)}><AdmIcon name="close" size={16} /> إلغاء</button></div> : <button type="button" className="subtle-button" disabled={busy} onClick={() => beginEdit(row)}><AdmIcon name="edit" size={16} /> تعديل الصلاحيات</button>)}</td>
       </tr>)}
       {!rows.length && <tr><td colSpan={5}>لا توجد عضويات مسجلة لهذه الشركة.</td></tr>}
     </tbody></table></div>
-    <p className="inventory-report-note">الأدوار تشمل مدير الشركة والمحاسب وأمين المخزن، وأدوار الموارد البشرية: مدير HR، شؤون العاملين، مسؤول الرواتب، مسؤول الحضور والانصراف، مراجع HR للقراءة فقط، والموظف لبياناته وطلباته الذاتية. لا يمكن تعطيل آخر مدير نشط للشركة، ولا يمكن منح المستخدم فروعًا تتبع شركة أخرى.</p>
+    <p className="inventory-report-note">يمكن تخصيص منع العرض والإضافة والتعديل والحذف والترحيل والاعتماد والتصدير لكل قسم بجانب الدور الأساسي. هذه القيود لا تمنح صلاحيات إضافية. الأدوار تشمل مدير الشركة والمحاسب وأمين المخزن، وأدوار الموارد البشرية: مدير HR، شؤون العاملين، مسؤول الرواتب، مسؤول الحضور والانصراف، مراجع HR للقراءة فقط، والموظف لبياناته وطلباته الذاتية. لا يمكن تعطيل آخر مدير نشط للشركة، ولا يمكن منح المستخدم فروعًا تتبع شركة أخرى.</p>
   </section>;
 }
