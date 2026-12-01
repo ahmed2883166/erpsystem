@@ -8,6 +8,7 @@ import CustomExcelExportButton from "./CustomExcelExportButton";
 import HrEmployeeProfilePanel from "./HrEmployeeProfilePanel";
 import HrRecruitmentPanel from "./HrRecruitmentPanel";
 import HrEndOfServicePanel from "./HrEndOfServicePanel";
+import HrInsuranceBenefitsPanel from "./HrInsuranceBenefitsPanel";
 import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory, type HrDisciplinaryAction, type HrBusinessTrip, type HrLeaveBalance } from "./api";
 
 const statusLabels: Record<string, string> = {
@@ -25,7 +26,7 @@ const cycleLabels: Record<string, string> = {
 
 // الشاشة الجامعة للموارد البشرية والمرتبات وإدارة تبويبات الموظفين والحضور والدورات.
 export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: { companyId: number | null; baseCurrencyId?: number; country?: "EG" | "SA" }) {
-  const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "discipline" | "businessTrips" | "leaves" | "loans" | "rules" | "payroll" | "endOfService">("employees");
+  const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "discipline" | "businessTrips" | "leaves" | "loans" | "rules" | "payroll" | "endOfService" | "insuranceBenefits">("employees");
   const [employees, setEmployees] = useState<HrEmployee[]>([]);
   const [cycles, setCycles] = useState<HrPayrollCycle[]>([]);
   const [ruleSets, setRuleSets] = useState<HrPayrollRuleSet[]>([]);
@@ -398,6 +399,7 @@ const exportEmployeePayReport = () => {
       <button type="button" className={tab==="rules"?"primary-button":"subtle-button"} onClick={()=>setTab("rules")}>القواعد القانونية</button>
       <button type="button" className={tab==="payroll"?"primary-button":"subtle-button"} onClick={()=>setTab("payroll")}>دورات المرتبات</button>
       <button type="button" className={tab==="endOfService"?"primary-button":"subtle-button"} onClick={()=>setTab("endOfService")}>نهاية الخدمة</button>
+      <button type="button" className={tab==="insuranceBenefits"?"primary-button":"subtle-button"} onClick={()=>setTab("insuranceBenefits")}>التأمينات والمزايا</button>
       <button type="button" className="subtle-button" onClick={()=>void load()} disabled={busy}>تحديث البيانات</button>
     </div>
     {error&&<div className="error-banner">{error}</div>}{notice&&<div className="success-banner">{notice}</div>}
@@ -697,6 +699,7 @@ const exportEmployeePayReport = () => {
     </>}
     {tab==="profile" && <HrEmployeeProfilePanel employees={employees} baseCurrencyId={baseCurrencyId}/>}
     {tab==="endOfService" && <HrEndOfServicePanel companyId={companyId} employees={employees} accounts={accounts} treasuryAccounts={treasuryAccounts}/>}
+    {tab==="insuranceBenefits" && <HrInsuranceBenefitsPanel companyId={companyId} employees={employees}/>}
     {tab==="recruitment" && <HrRecruitmentPanel companyId={companyId} baseCurrencyId={baseCurrencyId} branches={branches}/>}
     <p className="asset-report-note">ملاحظة تشغيلية: الترحيل المحاسبي والصرف يمران بمراحل اعتماد منفصلة. يجب ربط حسابات الاستقطاعات وحصة صاحب العمل، وإدخال القواعد القانونية المعتمدة قبل احتساب دورة فعلية. لا يتم تحديث أقساط السلف إلا بعد نجاح صرف مستندات الخزينة.</p>
   </section>;
