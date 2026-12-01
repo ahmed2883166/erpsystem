@@ -1563,7 +1563,7 @@ export type HrStatutoryPayrollReport = {
     employee_id?:number;employee_code?:string;employee_name?:string;branch:string;department?:string;currency:string;
     cycle_id:number;period_start:string;period_end:string;cycle_status?:string;code?:string;name?:string;kind?:string;method?:string;
     basic_salary?:string;earnings?:string;employee_deductions?:string;employer_share?:string;net_pay?:string;company_cost?:string;
-    amount:string;base_amount?:string|null;taxable_base_before_insurance?:string|null;loan_id?:number|null;
+    amount?:string;base_amount?:string|null;taxable_base_before_insurance?:string|null;loan_id?:number|null;
     installment_id?:number|null;due_date?:string|null;share_type?:"employee"|"employer";journal_type?:string;entry_id?:number;entry_number?:string;entry_date?:string;entry_status?:string;debit?:string;credit?:string;difference?:string;balanced?:boolean;
   }[];
 };
