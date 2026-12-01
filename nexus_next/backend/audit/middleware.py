@@ -13,6 +13,24 @@ from .models import AuditEvent
 
 logger = logging.getLogger(__name__)
 
+
+def _actor_display_name(actor, company_id=None):
+    """Prefer the employee's company-specific Arabic name for audit attribution."""
+    if not actor:
+        return "مستخدم غير مسجل"
+    try:
+        from hr.models import Employee
+        employees = Employee.objects.filter(user_id=actor.pk)
+        if company_id is not None:
+            employees = employees.filter(company_id=company_id)
+        employee_name = employees.order_by("company_id", "pk").values_list("full_name_ar", flat=True).first()
+        if employee_name:
+            return employee_name
+    except Exception:
+        logger.exception("Could not resolve employee display name for audit event")
+    return getattr(actor, "display_name", "") or actor.get_full_name() or actor.get_username()
+
+
 _HR_AUDIT_SNAPSHOT_FIELDS = {
     "status", "kind", "work_date", "start_date", "end_date", "effective_from", "effective_to",
     "hire_date", "termination_date", "days", "department_id", "branch_id",
@@ -297,7 +315,7 @@ class AuditTrailMiddleware:
                 request_id=request_id,
                 actor=actor,
                 actor_username_snapshot=actor.get_username() if actor else "",
-                actor_name_snapshot=(actor.get_full_name() or actor.get_username()) if actor else "مستخدم غير مسجل",
+                actor_name_snapshot=_actor_display_name(actor, company.pk if company else None) if actor else "مستخدم غير مسجل",
                 company=company,
                 branch=branch,
                 action=action,
