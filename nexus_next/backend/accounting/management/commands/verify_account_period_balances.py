@@ -38,7 +38,7 @@ class Command(BaseCommand):
                 for locked_company_id in company_ids:
                     acquire_company_rollup_lock(locked_company_id, shared=False)
                 mismatch_count = self._verify_locked(company_id, options)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - notify on every verification failure, then preserve the original exception.
             self._send_failure_alert(company_id, error_type=type(exc).__name__)
             raise
 
@@ -75,7 +75,7 @@ class Command(BaseCommand):
                 fail_silently=False,
             )
             self.stdout.write("Rollup failure email alert sent.")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - an alert failure must never mask the verification failure.
             self.stderr.write(f"Rollup failure email could not be sent ({type(exc).__name__}).")
 
     def _verify_locked(self, company_id, options):
