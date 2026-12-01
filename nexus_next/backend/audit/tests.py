@@ -284,7 +284,7 @@ class AuditEventApiTests(TestCase):
         membership.role = "purchasing_manager"
         membership.save()
         accounting_response = self.client.get("/api/accounting/journal-entries/?company=%s" % self.company.pk)
-        purchasing_response = self.client.get("/api/purchasing/purchase-orders/?company=%s" % self.company.pk)
+        purchasing_response = self.client.get("/api/purchasing/orders/?company=%s" % self.company.pk)
         self.assertEqual(accounting_response.status_code, 403)
         self.assertEqual(purchasing_response.status_code, 200)
 
