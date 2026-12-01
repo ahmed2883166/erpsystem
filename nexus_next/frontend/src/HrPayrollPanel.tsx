@@ -413,8 +413,8 @@ const exportEmployeePayReport = () => {
     const all = ["employees", "profile", "recruitment", "components", "attendance", "assignments", "discipline", "businessTrips", "leaves", "loans", "rules", "payroll", "endOfService", "insuranceBenefits", "payrollReports"];
     const roleTabs: Record<string, string[]> = {
       admin: all, accountant: all, hr_manager: all,
-      hr_officer: ["employees", "profile", "recruitment", "attendance", "leaves", "discipline"],
-      payroll_officer: ["employees", "profile", "components", "assignments", "businessTrips", "loans", "rules", "payroll", "endOfService", "insuranceBenefits", "payrollReports"],
+      hr_officer: ["employees", "profile", "recruitment", "leaves", "discipline"],
+      payroll_officer: ["employees", "profile", "components", "assignments", "loans", "rules", "payroll", "insuranceBenefits", "payrollReports"],
       attendance_officer: ["employees", "profile", "attendance", "leaves"],
       hr_auditor: all, employee: ["employees", "profile", "leaves"],
       viewer: [], warehouse_clerk: [],
