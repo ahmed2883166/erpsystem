@@ -1088,6 +1088,8 @@ class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
             "employee", "employee__company", "employee__branch", "advance_transaction",
         ).get(pk=self.get_object().pk)
         self.check_employee_write(trip.employee)
+        if not has_company_role(request.user, trip.employee.company_id, ("admin", "accountant")):
+            raise PermissionDenied("ترحيل سلفة المأمورية متاح للمحاسب أو مدير الشركة فقط.")
         if trip.status != EmployeeBusinessTrip.Status.APPROVED or not trip.advance_transaction_id:
             raise ValidationError("اعتمد المأمورية وجهّز مستند صرف السلفة أولًا.")
         document = TreasuryTransaction.objects.select_for_update(of=("self",)).get(pk=trip.advance_transaction_id)
@@ -1111,6 +1113,8 @@ class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
             "advance_receivable_account",
         ).get(pk=self.get_object().pk)
         self.check_employee_write(trip.employee)
+        if not has_company_role(request.user, trip.employee.company_id, ("admin", "accountant")):
+            raise PermissionDenied("التسوية المالية للمأمورية متاحة للمحاسب أو مدير الشركة فقط.")
         if trip.status != EmployeeBusinessTrip.Status.APPROVED:
             raise ValidationError("لا يمكن تسوية مأمورية غير معتمدة.")
         if trip.advance_amount > 0 and (
@@ -1372,6 +1376,8 @@ class EmployeeLoanViewSet(EmployeeScopedViewSet):
         ).get(pk=self.get_object().pk)
         employee = loan.employee
         self.check_employee_write(employee)
+        if not has_company_role(request.user, employee.company_id, ("admin", "accountant")):
+            raise PermissionDenied("صرف السلفة متاح للمحاسب أو مدير الشركة فقط.")
 
         if loan.status in (EmployeeLoan.Status.SETTLED, EmployeeLoan.Status.SUSPENDED):
             raise ValidationError("لا يمكن صرف سلفة مسددة أو موقوفة.")
