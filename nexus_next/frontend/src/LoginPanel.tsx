@@ -1,5 +1,5 @@
 /*
- * شاشة دخول Admrail ERP v2: كلمة المرور ثم TOTP أو كود استرداد للحسابات المحمية.
+ * شاشة دخول Admrail ERP v2: المصادقة الثنائية اختيارية ويختار المستخدم تفعيلها.
  */
 import { useState, type FormEvent } from "react";
 import { authApi } from "./api";
@@ -9,6 +9,7 @@ type Props = { onLogin: () => void };
 export default function LoginPanel({ onLogin }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [enableMfa, setEnableMfa] = useState(false);
   const [token, setToken] = useState("");
   const [recoveryCode, setRecoveryCode] = useState("");
   const [useRecovery, setUseRecovery] = useState(false);
@@ -34,7 +35,7 @@ export default function LoginPanel({ onLogin }: Props) {
     setBusy(true);
     try {
       if (!mfaStep) {
-        const result = await authApi.login(username.trim(), password);
+        const result = await authApi.login(username.trim(), password, enableMfa);
         if (result.mfa_required) {
           setMfaStep(true);
           setEnrollment(Boolean(result.enrollment_required));
@@ -71,6 +72,7 @@ export default function LoginPanel({ onLogin }: Props) {
     setToken("");
     setRecoveryCode("");
     setUseRecovery(false);
+    setEnableMfa(false);
     setError("");
   };
 
@@ -136,6 +138,17 @@ export default function LoginPanel({ onLogin }: Props) {
               كلمة المرور
               <input type="password" autoComplete="current-password" required value={password}
                 onChange={(event) => setPassword(event.target.value)} disabled={busy} />
+            </label>
+            <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 8 }}>
+              <input type="checkbox" checked={enableMfa}
+                onChange={(event) => setEnableMfa(event.target.checked)} disabled={busy}
+                style={{ width: 18, height: 18, marginTop: 3 }} />
+              <span>
+                تفعيل المصادقة الثنائية الاختيارية لهذا الحساب
+                <small style={{ display: "block", opacity: 0.75, marginTop: 4 }}>
+                  اختيارك غير إجباري. إذا لم تحدد هذا الخيار ستدخل بكلمة المرور فقط.
+                </small>
+              </span>
             </label>
           </>
         ) : (
