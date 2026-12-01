@@ -52,6 +52,8 @@ function dashboardPayload(url: string) {
 
 describe("DashboardPanel", () => {
   beforeEach(() => {
+    // Keep date-dependent dashboard defaults aligned with the fixed report fixtures.
+    vi.setSystemTime(new Date(2026, 10, 28, 12));
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => jsonResponse(dashboardPayload(String(input))));
     vi.stubGlobal("fetch", fetchMock);
@@ -61,6 +63,7 @@ describe("DashboardPanel", () => {
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it("loads cash and inventory KPIs with the financial statements", async () => {
