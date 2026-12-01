@@ -727,16 +727,38 @@ class LeaveRequestViewSet(EmployeeScopedViewSet):
         self.check_employee_write(employee)
         serializer.save(created_by=self.request.user)
 
+    def perform_update(self, serializer):
+        leave = serializer.instance
+        self.check_employee_write(leave.employee)
+        if leave.status != LeaveRequest.Status.PENDING:
+            raise ValidationError("لا يمكن تعديل طلب إجازة بعد اعتماده أو رفضه.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self.check_employee_write(instance.employee, admin_only=True)
+        if instance.status != LeaveRequest.Status.PENDING:
+            raise ValidationError("لا يمكن حذف طلب إجازة تمت معالجته.")
+        instance.delete()
+
     @decorators.action(detail=True, methods=("post",))
     @transaction.atomic
     def approve(self, request, pk=None):
         """اعتماد طلب الإجازة مع منع الاعتماد الذاتي وتوثيق الاستثناء الأعلى."""
         leave = LeaveRequest.objects.select_for_update().select_related("employee", "employee__company").get(pk=self.get_object().pk)
         self.check_employee_write(leave.employee, admin_only=True)
+        Employee.objects.select_for_update(of=("self",)).get(pk=leave.employee_id)
         if leave.status != LeaveRequest.Status.PENDING:
             raise ValidationError("لا يمكن اعتماد أو رفض طلب تمت معالجته.")
         if leave.created_by_id == request.user.pk or leave.employee.user_id == request.user.pk:
             raise PermissionDenied("ممنوع اعتماد طلب الإجازة ذاتيًا؛ يجب أن يكون المعتمد شخصًا آخر غير المنشئ والموظف صاحب الطلب.")
+        overlapping = LeaveRequest.objects.select_for_update(of=("self",)).filter(
+            employee_id=leave.employee_id,
+            status__in=(LeaveRequest.Status.PENDING, LeaveRequest.Status.APPROVED),
+            start_date__lte=leave.end_date,
+            end_date__gte=leave.start_date,
+        ).exclude(pk=leave.pk)
+        if overlapping.exists():
+            raise ValidationError("توجد إجازة أخرى معلقة أو معتمدة تتداخل مع هذه الفترة.")
         if leave.kind == LeaveRequest.Kind.ANNUAL:
             balance = EmployeeLeaveBalance.objects.select_for_update().filter(
                 employee=leave.employee, kind=leave.kind, year=leave.start_date.year,
