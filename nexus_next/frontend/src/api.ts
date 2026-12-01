@@ -1560,7 +1560,7 @@ export type HrStatutoryPayrollReport = {
   branch:number|null; currency_note:string; row_count:number;
   totals_by_currency:Record<string,{amount?:string;employee_share?:string;employer_share?:string;taxable_base?:string;insurance_base?:string;debit?:string;credit?:string;difference?:string}>;
   rows:{
-    employee_id?:number;employee_code?:string;employee_name?:string;branch:string;department?:string;currency:string;
+    employee_id?:number;employee_code?:string;employee_name?:string;insurance_number?:string;is_insured?:boolean;branch:string;department?:string;currency:string;
     cycle_id:number;period_start:string;period_end:string;cycle_status?:string;code?:string;name?:string;kind?:string;method?:string;
     basic_salary?:string;earnings?:string;employee_deductions?:string;employer_share?:string;net_pay?:string;company_cost?:string;
     amount?:string;base_amount?:string|null;taxable_base_before_insurance?:string|null;loan_id?:number|null;
