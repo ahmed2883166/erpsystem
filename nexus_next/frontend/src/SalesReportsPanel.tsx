@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { salesApi, type Branch, type Customer, type Product, type SalesPerformanceReport } from "./api";
 import { formatMoney } from "./formatters";
+import AdmIcon from "./AdmIcon";
 
 type Props = { companyId:number|null; customers:Customer[]; products:Product[]; branches:Branch[] };
 const today = () => {
@@ -36,7 +37,7 @@ export default function SalesReportsPanel({companyId,customers,products,branches
     <div className="work-panel-head"><div><h2>تقرير أداء المبيعات</h2><p>مقارنة المبيعات والمرتجعات وصافي المبيعات وتكلفة المبيعات والربح حسب العميل والصنف.</p></div>
       <div className="report-actions">
         <button type="button" className="subtle-button" disabled={!report||exporting} onClick={async()=>{if(!report||!companyId)return;setExporting(true);setError("");try{const blob=await salesApi.salesPerformanceExcel(companyId,report.date_from,report.date_to,report.branch||undefined,report.customer_filter||undefined,report.product_filter||undefined);const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=`sales-performance-${report.date_from}-${report.date_to}.xlsx`;link.style.display="none";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);}catch(reason){setError(reason instanceof Error?reason.message:"تعذر تصدير ملف Excel.");}finally{setExporting(false);}}}>{exporting?"جارٍ تجهيز Excel…":"تصدير Excel (.xlsx)"}</button>
-        <button type="button" className="subtle-button" disabled={!report} onClick={()=>{const panel=document.querySelector(".sales-performance-panel");panel?.classList.add("print-active");window.print();panel?.classList.remove("print-active");}}>طباعة / PDF</button>
+        <button type="button" className="subtle-button" disabled={!report} onClick={()=>{const panel=document.querySelector(".sales-performance-panel");panel?.classList.add("print-active");window.print();panel?.classList.remove("print-active");}}><AdmIcon name="print" size={16} /> طباعة / PDF</button>
       </div>
     </div>
     {!companyId&&<div className="table-empty">اختر شركة لعرض التقرير.</div>}
