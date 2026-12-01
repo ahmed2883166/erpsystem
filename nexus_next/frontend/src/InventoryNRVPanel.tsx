@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import AdmIcon from "./AdmIcon";
 import { formatMoney } from "./formatters";
 import { inventoryApi, type InventoryValuationAssessment, type Product, type Warehouse } from "./api";
 
@@ -88,7 +89,7 @@ export default function InventoryNRVPanel({ companyId, products, warehouses }: P
         <label>تاريخ التقييم<input required type="date" value={form.assessment_date} onChange={(event) => setForm({ ...form, assessment_date: event.target.value })} /></label>
         <label>صافي القيمة البيعية للوحدة<input required type="number" min="0" step="0.000001" value={form.net_realizable_value_per_unit} onChange={(event) => setForm({ ...form, net_realizable_value_per_unit: event.target.value })} /></label>
         <label>ملاحظات<input value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></label>
-        <div className="inventory-wide"><button className="primary-button" type="submit" disabled={busy}>{busy ? "جارٍ الترحيل…" : "إنشاء وترحيل تقييم NRV"}</button></div>
+        <div className="inventory-wide"><button className="primary-button" type="submit" disabled={busy}>{busy ? "جارٍ الترحيل…" : <><AdmIcon name="check" size={16} /> إنشاء وترحيل تقييم NRV</>}</button></div>
       </form>
       {error && <div className="error-banner">{error}</div>}
     </section>
@@ -107,7 +108,7 @@ export default function InventoryNRVPanel({ companyId, products, warehouses }: P
           <td>{formatMoney(row.carrying_value_before)}</td><td>{formatMoney(row.carrying_value_after)}</td>
           <td>{formatMoney(row.adjustment_amount)}</td><td>{row.journal_number || "—"}</td>
           <td>{row.status === "posted" ? "مرحّل" : row.status === "reversed" ? "معكوس" : "مسودة"}</td>
-          <td>{row.status === "posted" ? <button className="subtle-button" type="button" disabled={busy} onClick={() => void reverse(row)}>عكس</button> : "—"}</td>
+          <td>{row.status === "posted" ? <button className="subtle-button" type="button" disabled={busy} onClick={() => void reverse(row)}><AdmIcon name="refresh" size={16} /> عكس</button> : "—"}</td>
         </tr>)}
         {!rows.length && <tr><td colSpan={11}>لا توجد تقييمات مخزون مسجلة.</td></tr>}
       </tbody></table></div>
