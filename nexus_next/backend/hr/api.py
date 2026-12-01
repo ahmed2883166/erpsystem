@@ -478,6 +478,13 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
         if candidate.employee_id or candidate.stage == RecruitmentCandidate.Stage.HIRED:
             raise ValidationError("تم تحويل هذا المرشح إلى موظف بالفعل.")
         with transaction.atomic():
+            offer = RecruitmentOffer.objects.select_for_update().get(pk=offer.pk)
+            candidate = RecruitmentCandidate.objects.select_for_update().select_related(
+                "request", "request__company", "request__branch", "request__department", "request__position",
+            ).get(pk=candidate.pk)
+            recruitment = candidate.request
+            if offer.status != RecruitmentOffer.Status.ACCEPTED or candidate.employee_id:
+                raise ValidationError("تم تغيير حالة العرض أو تحويل المرشح بالفعل؛ حدّث البيانات.")
             position = JobPosition.objects.select_for_update().get(pk=recruitment.position_id)
             active_count = Employee.objects.filter(
                 company_id=recruitment.company_id, position_id=position.pk, status=Employee.Status.ACTIVE,
