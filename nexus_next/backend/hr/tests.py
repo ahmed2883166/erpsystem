@@ -755,6 +755,8 @@ class EmployeePayrollReportApiTests(TestCase):
         leave.refresh_from_db()
         self.assertEqual(leave.status, LeaveRequest.Status.REJECTED)
         self.assertEqual(leave.approved_by_id, manager.pk)
+        self.assertIsNotNone(leave.approved_at)
+        self.assertEqual(response.data["approved_by_name"], manager.username)
 
     def test_payroll_rule_set_rejects_malformed_numeric_configuration(self):
         response = self.client.post("/api/hr/payroll-rule-sets/", {
@@ -878,6 +880,8 @@ class EmployeePayrollReportApiTests(TestCase):
         self.assertEqual(created.status_code, 201, created.data)
         leave = LeaveRequest.objects.get(pk=created.data["id"])
         self.assertEqual(leave.created_by_id, manager.pk)
+        self.assertEqual(created.data["created_by_name"], manager.username)
+        self.assertIsNone(created.data["approved_at"])
 
     def test_leave_request_creator_cannot_approve_or_reject_own_request(self):
         from audit.models import AuditEvent
