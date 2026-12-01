@@ -782,7 +782,7 @@ class LeaveRequestViewSet(EmployeeScopedViewSet):
             raise PermissionDenied("ممنوع اعتماد طلب الإجازة ذاتيًا؛ يجب أن يكون المعتمد شخصًا آخر غير المنشئ والموظف صاحب الطلب.")
         overlapping = LeaveRequest.objects.select_for_update(of=("self",)).filter(
             employee_id=leave.employee_id,
-            status__in=(LeaveRequest.Status.PENDING, LeaveRequest.Status.APPROVED),
+            status=LeaveRequest.Status.APPROVED,
             start_date__lte=leave.end_date,
             end_date__gte=leave.start_date,
         ).exclude(pk=leave.pk)
