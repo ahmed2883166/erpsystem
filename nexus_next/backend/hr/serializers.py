@@ -11,7 +11,7 @@ from .security import sensitive_value_hash
 from .models import (
     AttendanceRecord, Department, Employee, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
-    PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer, Employee,
+    PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
 )
 
 
