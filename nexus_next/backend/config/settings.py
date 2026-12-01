@@ -10,8 +10,10 @@ environ.Env.read_env(BASE_DIR / ".env")
 
 # مفاتيح التشغيل تُقرأ من ملف البيئة ولا تُضمّن داخل المستودع.
 SECRET_KEY = env("DJANGO_SECRET_KEY")
-MFA_ENCRYPTION_KEY = env.str("MFA_ENCRYPTION_KEY", default="")
-FIELD_ENCRYPTION_KEY = env.str("FIELD_ENCRYPTION_KEY", default="")
+MFA_ENCRYPTION_KEYS = env.list("MFA_ENCRYPTION_KEYS", default=[])
+MFA_ENCRYPTION_KEY = env.str("MFA_ENCRYPTION_KEY", default="")  # Legacy decrypt fallback during key rotation.
+FIELD_ENCRYPTION_KEYS = env.list("FIELD_ENCRYPTION_KEYS", default=[])
+FIELD_ENCRYPTION_KEY = env.str("FIELD_ENCRYPTION_KEY", default="")  # Legacy decrypt fallback during key rotation.
 FIELD_HASH_KEY = env.str("FIELD_HASH_KEY", default="")
 DEBUG = env("DJANGO_DEBUG")
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["127.0.0.1", "localhost"])

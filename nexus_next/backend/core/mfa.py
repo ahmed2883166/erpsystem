@@ -3,9 +3,10 @@ import base64
 import io
 import secrets
 import time
+from datetime import timedelta
 from urllib.parse import quote
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 import pyotp
 import qrcode
 from qrcode.image.svg import SvgPathImage
@@ -14,6 +15,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
+from django.utils import timezone
 
 _SESSION_USER = "mfa_pending_user_id"
 _SESSION_BACKEND = "mfa_pending_backend"
@@ -31,13 +33,57 @@ def requires_mfa(user):
 
 
 def _fernet():
-    key = getattr(settings, "MFA_ENCRYPTION_KEY", "")
-    if not key:
-        raise ImproperlyConfigured("MFA_ENCRYPTION_KEY is required for protected users.")
+    keys = [
+        str(key).strip()
+        for key in (getattr(settings, "MFA_ENCRYPTION_KEYS", ()) or ())
+        if str(key).strip()
+    ]
+    legacy_key = getattr(settings, "MFA_ENCRYPTION_KEY", "")
+    if legacy_key and legacy_key.strip() and legacy_key.strip() not in keys:
+        keys.append(legacy_key.strip())
+    if not keys:
+        raise ImproperlyConfigured("MFA_ENCRYPTION_KEYS or MFA_ENCRYPTION_KEY is required for protected users.")
     try:
-        return Fernet(key.encode("ascii"))
+        return MultiFernet([Fernet(key.encode("ascii")) for key in keys])
     except (ValueError, UnicodeEncodeError) as exc:
-        raise ImproperlyConfigured("MFA_ENCRYPTION_KEY must be a valid Fernet key.") from exc
+        raise ImproperlyConfigured("MFA encryption keys must be valid Fernet keys.") from exc
+
+
+def check_user_mfa_lock(user_id, limit=10, window=900):
+    """Reject MFA challenges while the account-wide failure window is locked."""
+    from core.models import MfaFailure
+
+    failure = MfaFailure.objects.filter(user_id=user_id).only("locked_until").first()
+    if failure and failure.locked_until and failure.locked_until > timezone.now():
+        raise PermissionError("تم تعليق التحقق مؤقتاً بسبب كثرة المحاولات. حاول بعد 15 دقيقة.")
+
+
+def record_mfa_failure(user_id, limit=10, window=900):
+    """Atomically count failures per user across sessions and application processes."""
+    from core.models import MfaFailure
+
+    now = timezone.now()
+    with transaction.atomic():
+        failure, _ = MfaFailure.objects.get_or_create(
+            user_id=user_id,
+            defaults={"window_started_at": now},
+        )
+        failure = MfaFailure.objects.select_for_update().get(pk=failure.pk)
+        if now - failure.window_started_at >= timedelta(seconds=window):
+            failure.failure_count = 0
+            failure.window_started_at = now
+            failure.locked_until = None
+        failure.failure_count += 1
+        if failure.failure_count >= limit:
+            failure.locked_until = now + timedelta(seconds=window)
+        failure.save(update_fields=("failure_count", "window_started_at", "locked_until", "updated_at"))
+
+
+def clear_mfa_failures(user_id):
+    """Clear account-wide MFA failures only after a successful verification."""
+    from core.models import MfaFailure
+
+    MfaFailure.objects.filter(user_id=user_id).delete()
 
 
 def encrypt_totp_secret(secret):
@@ -88,6 +134,7 @@ def _clear_challenge(session):
 
 
 def begin_mfa_challenge(request, user):
+    check_user_mfa_lock(user.pk)
     request.session.flush()
     _fernet()
     enrollment = not user.totp_enabled
@@ -124,6 +171,7 @@ def complete_mfa_challenge(request, token="", recovery_code=""):
     if not user_id or not started or not backend or int(time.time()) - int(started) > _CHALLENGE_SECONDS:
         _clear_challenge(request.session)
         raise ValueError("انتهت صلاحية التحقق؛ أعد تسجيل الدخول.")
+    check_user_mfa_lock(user_id)
     attempts = int(request.session.get(_SESSION_ATTEMPTS, 0)) + 1
     request.session[_SESSION_ATTEMPTS] = attempts
     if attempts > _MAX_ATTEMPTS:
@@ -149,11 +197,14 @@ def complete_mfa_challenge(request, token="", recovery_code=""):
                  if check_password(normalized, stored_hash)),
                 None,
             )
-            if matched_index is None:
-                raise ValueError("كود الاسترداد غير صحيح أو سبق استخدامه.")
-            hashes.pop(matched_index)
-            locked_user.totp_recovery_codes = hashes
-            locked_user.save(update_fields=["totp_recovery_codes"])
+            if matched_index is not None:
+                hashes.pop(matched_index)
+                locked_user.totp_recovery_codes = hashes
+                locked_user.save(update_fields=["totp_recovery_codes"])
+        if matched_index is None:
+            record_mfa_failure(user.pk)
+            raise ValueError("كود الاسترداد غير صحيح أو سبق استخدامه.")
+        clear_mfa_failures(user.pk)
         _clear_challenge(request.session)
         return user, backend, []
 
@@ -163,6 +214,7 @@ def complete_mfa_challenge(request, token="", recovery_code=""):
         raise ValueError("إعداد المصادقة غير مكتمل؛ أعد تسجيل الدخول.")
     counter = _matching_counter(decrypt_totp_secret(encrypted), token)
     if counter is None or counter <= user.totp_last_counter:
+        record_mfa_failure(user.pk)
         raise ValueError("رمز التحقق غير صحيح أو سبق استخدامه.")
 
     recovery_codes = []
@@ -177,6 +229,8 @@ def complete_mfa_challenge(request, token="", recovery_code=""):
         })
     changed = User.objects.filter(pk=user.pk, totp_last_counter__lt=counter).update(**updates)
     if changed != 1:
+        record_mfa_failure(user.pk)
         raise ValueError("رمز التحقق غير صحيح أو سبق استخدامه.")
+    clear_mfa_failures(user.pk)
     _clear_challenge(request.session)
     return user, backend, recovery_codes

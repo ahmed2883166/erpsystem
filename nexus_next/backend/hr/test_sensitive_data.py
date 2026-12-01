@@ -9,7 +9,7 @@ from django.test import TestCase, override_settings
 from companies.models import Branch, Company, CompanyMembership, Currency
 from hr.api import EmployeeSensitiveSearchFilter
 from hr.models import Employee
-from hr.security import sensitive_value_hash
+from hr.security import decrypt_sensitive_value, encrypt_sensitive_value, sensitive_value_hash
 from hr.serializers import EmployeeSerializer
 
 
@@ -76,6 +76,20 @@ class EmployeeSensitiveDataTests(TestCase):
         self.assertEqual(self.employee.national_id_hash, sensitive_value_hash("29001011234567"))
         self.assertEqual(self.employee.insurance_number_hash, sensitive_value_hash("INS-123456"))
         self.assertEqual(self.employee.bank_account_hash, sensitive_value_hash("EG123456789"))
+
+
+    def test_field_multifernet_encrypts_with_primary_and_decrypts_previous_keys(self):
+        primary = Fernet.generate_key().decode("ascii")
+        previous = Fernet.generate_key().decode("ascii")
+        with override_settings(FIELD_ENCRYPTION_KEYS=[primary, previous], FIELD_ENCRYPTION_KEY=""):
+            encrypted = encrypt_sensitive_value("NATIONAL-IDENTIFIER")
+            token = encrypted.removeprefix("enc:v1:")
+            self.assertEqual(
+                Fernet(primary.encode("ascii")).decrypt(token.encode("ascii")),
+                b"NATIONAL-IDENTIFIER",
+            )
+            old_token = Fernet(previous.encode("ascii")).encrypt(b"OLD-IDENTIFIER").decode("ascii")
+            self.assertEqual(decrypt_sensitive_value("enc:v1:" + old_token), "OLD-IDENTIFIER")
 
     def test_employee_search_matches_encrypted_identifiers_by_hmac(self):
         request = SimpleNamespace(query_params={"search": "29001011234567"})

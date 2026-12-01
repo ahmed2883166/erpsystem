@@ -284,6 +284,43 @@ class TotpLoginSecurityTests(TestCase):
         self.assertEqual(replayed.status_code, 401)
 
 
+
+    def test_mfa_lockout_is_shared_across_new_sessions(self):
+        from core.mfa import encrypt_totp_secret
+        self.user.totp_secret_encrypted = encrypt_totp_secret("JBSWY3DPEHPK3PXP")
+        self.user.totp_enabled = True
+        self.user.save(update_fields=("totp_secret_encrypted", "totp_enabled"))
+
+        for _session in range(2):
+            challenge = self._login(enable_mfa=False)
+            self.assertEqual(challenge.status_code, 200, challenge.content)
+            self.assertTrue(challenge.json()["mfa_required"])
+            for _attempt in range(5):
+                failed = self.client.post(
+                    "/api/auth/mfa/verify/",
+                    data=json.dumps({"token": "000000"}),
+                    content_type="application/json",
+                )
+                self.assertEqual(failed.status_code, 401, failed.content)
+
+        blocked = self._login(enable_mfa=False)
+        self.assertEqual(blocked.status_code, 429, blocked.content)
+
+    def test_mfa_multifernet_encrypts_with_primary_and_decrypts_previous_keys(self):
+        from cryptography.fernet import Fernet
+        from core.mfa import decrypt_totp_secret, encrypt_totp_secret
+
+        primary = Fernet.generate_key().decode("ascii")
+        previous = Fernet.generate_key().decode("ascii")
+        with override_settings(MFA_ENCRYPTION_KEYS=[primary, previous], MFA_ENCRYPTION_KEY=""):
+            encrypted = encrypt_totp_secret("JBSWY3DPEHPK3PXP")
+            self.assertEqual(
+                Fernet(primary.encode("ascii")).decrypt(encrypted.encode("ascii")),
+                b"JBSWY3DPEHPK3PXP",
+            )
+            legacy = Fernet(previous.encode("ascii")).encrypt(b"JBSWY3DPEHPK3PXP").decode("ascii")
+            self.assertEqual(decrypt_totp_secret(legacy), "JBSWY3DPEHPK3PXP")
+
     def test_company_admin_can_choose_optional_totp(self):
         self.user.company_memberships.update(
             role=CompanyMembership.Role.ADMIN, all_branches=True,

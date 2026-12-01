@@ -2,7 +2,7 @@
 import hashlib
 import hmac
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
@@ -11,13 +11,20 @@ _ENCRYPTED_PREFIX = "enc:v1:"
 
 
 def _fernet():
-    key = getattr(settings, "FIELD_ENCRYPTION_KEY", "")
-    if not key:
-        raise ImproperlyConfigured("FIELD_ENCRYPTION_KEY is required for employee-sensitive data.")
+    keys = [
+        str(key).strip()
+        for key in (getattr(settings, "FIELD_ENCRYPTION_KEYS", ()) or ())
+        if str(key).strip()
+    ]
+    legacy_key = getattr(settings, "FIELD_ENCRYPTION_KEY", "")
+    if legacy_key and legacy_key.strip() and legacy_key.strip() not in keys:
+        keys.append(legacy_key.strip())
+    if not keys:
+        raise ImproperlyConfigured("FIELD_ENCRYPTION_KEYS or FIELD_ENCRYPTION_KEY is required for employee-sensitive data.")
     try:
-        return Fernet(key.encode("ascii"))
+        return MultiFernet([Fernet(key.encode("ascii")) for key in keys])
     except (ValueError, UnicodeEncodeError) as exc:
-        raise ImproperlyConfigured("FIELD_ENCRYPTION_KEY must be a valid Fernet key.") from exc
+        raise ImproperlyConfigured("FIELD encryption keys must be valid Fernet keys.") from exc
 
 
 def encrypt_sensitive_value(value):

@@ -46,3 +46,21 @@ class BackupRun(models.Model):
         ordering = ("-created_at", "-pk")
         verbose_name = "عملية نسخ احتياطي"
         verbose_name_plural = "عمليات النسخ الاحتياطي"
+
+
+class MfaFailure(models.Model):
+    """Account-wide MFA failure window shared by all sessions and processes."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="mfa_failure_state",
+    )
+    failure_count = models.PositiveSmallIntegerField(default=0)
+    window_started_at = models.DateTimeField()
+    locked_until = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "محاولات تحقق MFA"
+        verbose_name_plural = "محاولات تحقق MFA"

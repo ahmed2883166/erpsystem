@@ -90,6 +90,8 @@ def session_login(request):
     if requires_mfa(user) or enable_mfa:
         try:
             return JsonResponse(begin_mfa_challenge(request, user))
+        except PermissionError as exc:
+            return JsonResponse({"detail": str(exc)}, status=429)
         except ImproperlyConfigured:
             return JsonResponse(
                 {"detail": "إعداد مفتاح تشفير MFA غير مكتمل؛ تواصل مع مسؤول النظام."},
@@ -114,6 +116,8 @@ def session_mfa_verify(request):
         user, backend, recovery_codes = complete_mfa_challenge(
             request, token=token, recovery_code=recovery_code,
         )
+    except PermissionError as exc:
+        return JsonResponse({"detail": str(exc)}, status=429)
     except ValueError as exc:
         return JsonResponse({"detail": str(exc)}, status=401)
     except ImproperlyConfigured:
