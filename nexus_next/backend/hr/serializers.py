@@ -230,6 +230,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
                 if field in self.fields:
                     self.fields[field].read_only = True
 
+    # HR officers can manage employee records without receiving bank details.
     def _can_view_sensitive_data(self, instance):
         request = self.context.get("request")
         user = getattr(request, "user", None)
