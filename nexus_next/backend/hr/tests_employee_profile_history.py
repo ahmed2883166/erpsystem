@@ -5,8 +5,10 @@ from django.core.exceptions import ValidationError
 from django.db import connection
 from django.test import TestCase, override_settings
 
-from companies.models import Branch, Company, Currency
-from hr.models import Employee, EmployeeEmploymentEvent, EmployeeFamilyMember, EndOfServiceRuleSet, EndOfServiceSettlement
+from companies.models import Branch, Company, CompanyMembership, Currency
+from accounts.models import User
+from rest_framework.test import APIClient
+from hr.models import Employee, EmployeeEmploymentEvent, EmployeeFamilyMember, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeLeaveBalance, LeaveRequest, EmployeeLoan, PayrollRuleSet
 from hr.serializers import EmployeeContractSerializer, EmployeeFamilyMemberSerializer, EmployeeSerializer, EndOfServiceSettlementSerializer
 from hr.api import EndOfServiceSettlementViewSet
 
@@ -214,3 +216,51 @@ class EmployeeProfileHistoryTests(TestCase):
             settlement.save(update_fields=("status", "updated_at"))
         settlement.refresh_from_db()
         self.assertEqual(settlement.status, EndOfServiceSettlement.Status.DRAFT)
+
+
+    def test_end_of_service_snapshots_available_annual_leave_and_active_loan_balance(self):
+        self.employee.status = Employee.Status.RESIGNED
+        self.employee.termination_date = date(2026, 12, 1)
+        self.employee.save(update_fields=("status", "termination_date"))
+        EmployeeLeaveBalance.objects.create(
+            employee=self.employee, kind=LeaveRequest.Kind.ANNUAL, year=2026,
+            opening_days=Decimal("10"), accrued_days=Decimal("20"),
+        )
+        LeaveRequest.objects.create(
+            employee=self.employee, kind=LeaveRequest.Kind.ANNUAL,
+            start_date=date(2026, 3, 1), end_date=date(2026, 3, 3),
+            days=Decimal("2.5"), status=LeaveRequest.Status.APPROVED,
+            reason="إجازة سنوية معتمدة",
+        )
+        EmployeeLoan.objects.create(
+            employee=self.employee, reference="LOAN-EOS-1", issue_date=date(2026, 1, 1),
+            principal=Decimal("5000"), installment_count=5,
+            installment_amount=Decimal("1000"), outstanding_balance=Decimal("1500"),
+            status=EmployeeLoan.Status.ACTIVE,
+        )
+        PayrollRuleSet.objects.create(
+            company=self.company, country="EG", name="قواعد مرتبات الاختبار",
+            effective_from=date(2026, 1, 1),
+            configuration={"monthly_daily_divisor": 30},
+        )
+        rule = EndOfServiceRuleSet.objects.create(
+            company=self.company, name="قاعدة نهاية الخدمة للاختبار",
+            effective_from=date(2026, 1, 1), max_service_months=20,
+        )
+        admin = User.objects.create_user(username="eos_admin", password="test-password")
+        CompanyMembership.objects.create(
+            user=admin, company=self.company, role="admin", all_branches=True,
+        )
+        client = APIClient()
+        client.force_authenticate(user=admin)
+        result = client.post("/api/hr/end-of-service-settlements/", {
+            "employee": self.employee.pk, "rule_set": rule.pk,
+            "service_end_date": "2026-12-01", "reason": "استقالة",
+        }, format="json")
+        self.assertEqual(result.status_code, 201, result.data)
+        settlement = EndOfServiceSettlement.objects.get(pk=result.data["id"])
+        self.assertEqual(settlement.leave_balance_days_snapshot, Decimal("27.50"))
+        self.assertEqual(settlement.leave_cash_snapshot, Decimal("11000.0000"))
+        self.assertEqual(settlement.outstanding_loans_snapshot, Decimal("1500.0000"))
+        self.assertEqual(settlement.base_entitlement, Decimal("240000.0000"))
+        self.assertEqual(settlement.net_amount, Decimal("249500.0000"))
