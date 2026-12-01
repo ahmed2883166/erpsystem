@@ -196,15 +196,16 @@ export default function StockTransfersPanel({
       <section className="activity-panel inventory-report-section">
         <div className="activity-title"><div><h3>مستندات التحويل</h3><p>راجع المسودات وحالة كل تحويل وعدد مرات الاستلام.</p></div></div>
         <div className="data-table-wrap"><table>
-          <thead><tr><th>رقم التحويل</th><th>التاريخ</th><th>من مخزن</th><th>إلى مخزن</th><th>الأصناف</th><th>الاستلامات</th><th>الحالة</th><th>الإجراء</th></tr></thead>
+          <thead><tr><th>رقم التحويل</th><th>التاريخ</th><th>من مخزن</th><th>إلى مخزن</th><th>أنشأ التحويل</th><th>شحنه</th><th>وقت الشحن</th><th>الأصناف</th><th>الاستلامات</th><th>الحالة</th><th>الإجراء</th></tr></thead>
           <tbody>{transfers.map((transfer) => <tr key={transfer.id}>
             <td className="code-cell">{transfer.transfer_number}</td><td>{transfer.transfer_date}</td>
             <td>{transfer.source_warehouse_name}</td><td>{transfer.destination_warehouse_name}</td>
+            <td>{transfer.created_by_name || "غير مسجل في السجل القديم"}</td><td>{transfer.dispatched_by_name || (transfer.status === "draft" ? "لم يُشحن بعد" : "غير مسجل في السجل القديم")}</td><td>{transfer.dispatched_at ? new Date(transfer.dispatched_at).toLocaleString("ar-EG") : "—"}</td>
             <td>{transfer.lines.length}</td><td>{transfer.receipts_count}</td>
             <td><span className={transfer.status === "received" ? "status-pill posted" : transfer.status === "partially_received" ? "status-pill draft" : "status-pill"}>{statusLabel(transfer.status)}</span></td>
             <td>{transfer.status === "draft" ? <button type="button" className="primary-button" disabled={busyTransfer === transfer.id} onClick={() => void dispatch(transfer)}>{busyTransfer === transfer.id ? "جارٍ الشحن…" : <><AdmIcon name="check" size={16} /> شحن التحويل</>}</button> : "—"}</td>
           </tr>)}
-          {!transfers.length && <tr><td colSpan={8}>{busy ? "جارٍ تحميل التحويلات…" : "لا توجد تحويلات مسجلة بعد."}</td></tr>}</tbody>
+          {!transfers.length && <tr><td colSpan={11}>{busy ? "جارٍ تحميل التحويلات…" : "لا توجد تحويلات مسجلة بعد."}</td></tr>}</tbody>
         </table></div>
       </section>
 
