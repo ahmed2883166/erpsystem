@@ -170,8 +170,6 @@ class RecruitmentOffer(models.Model):
         super().clean()
         if self.salary < 0:
             raise ValidationError({"salary": "الراتب المعروض لا يمكن أن يكون سالبًا."})
-        if self.expires_on and self.expires_on < self.proposed_start_date:
-            raise ValidationError({"expires_on": "انتهاء العرض يسبق تاريخ بدء العمل المقترح."})
         if self.candidate_id and self.currency_id and self.currency_id != self.candidate.request.company.base_currency_id:
             raise ValidationError({"currency": "عملة العرض يجب أن تطابق العملة الأساسية للشركة."})
 
