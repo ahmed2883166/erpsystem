@@ -1,3 +1,4 @@
+from calendar import monthrange
 from datetime import timedelta
 from decimal import Decimal
 
@@ -1770,7 +1771,9 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
     @staticmethod
     def _service_months(start_date, end_date):
         months = (end_date.year - start_date.year) * 12 + end_date.month - start_date.month
-        if end_date.day < start_date.day:
+        start_is_month_end = start_date.day == monthrange(start_date.year, start_date.month)[1]
+        end_is_month_end = end_date.day == monthrange(end_date.year, end_date.month)[1]
+        if end_date.day < start_date.day and not (start_is_month_end and end_is_month_end):
             months -= 1
         return max(0, months)
 
