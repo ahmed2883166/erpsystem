@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase
 from django.core.exceptions import ValidationError
@@ -1035,6 +1036,20 @@ class EmployeeBusinessTripWorkflowTests(TestCase):
             CompanyMembership.objects.create(
                 user=user, company=self.company, role=role, all_branches=True,
             )
+        self.fiscal_year = FiscalYear.objects.create(
+            company=self.company, name="2026",
+            start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+        )
+        cash_ledger = ChartOfAccount.objects.create(
+            company=self.company, code="1100", name_ar="الخزينة", nature="asset",
+        )
+        self.treasury_account = TreasuryAccount.objects.create(
+            company=self.company, branch=self.branch, account=cash_ledger,
+            kind=TreasuryAccount.Kind.CASH, code="CASH-TRIP", name_ar="خزينة المأموريات",
+        )
+        self.receivable_account = ChartOfAccount.objects.create(
+            company=self.company, code="1190", name_ar="عهد وسلف المأموريات", nature="asset",
+        )
         self.client = APIClient()
 
     def _create_trip(self):
@@ -1066,6 +1081,31 @@ class EmployeeBusinessTripWorkflowTests(TestCase):
         )
         self.assertEqual(approved.status_code, 200, approved.data)
         self.assertEqual(approved.data["status"], EmployeeBusinessTrip.Status.APPROVED)
+
+        prepared = self.client.post(
+            f"/api/hr/business-trips/{trip_id}/prepare-advance/",
+            {
+                "treasury_account_id": self.treasury_account.pk,
+                "receivable_account_id": self.receivable_account.pk,
+                "transaction_date": "2026-12-09",
+            },
+            format="json",
+        )
+        self.assertEqual(prepared.status_code, 201, prepared.data)
+        self.assertEqual(prepared.data["advance_transaction_status"], TreasuryTransaction.Status.DRAFT)
+
+        def mark_advance_posted(document_id, actor):
+            document = TreasuryTransaction.objects.get(pk=document_id)
+            document.status = TreasuryTransaction.Status.POSTED
+            document.save(update_fields=("status",))
+            return document
+
+        with patch("hr.api.post_treasury_transaction", side_effect=mark_advance_posted):
+            posted = self.client.post(
+                f"/api/hr/business-trips/{trip_id}/post-advance/", {}, format="json",
+            )
+        self.assertEqual(posted.status_code, 200, posted.data)
+        self.assertEqual(posted.data["advance_transaction_status"], TreasuryTransaction.Status.POSTED)
 
         self.client.force_authenticate(user=self.accountant)
         settled = self.client.post(
