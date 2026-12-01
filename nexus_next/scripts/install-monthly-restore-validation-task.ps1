@@ -33,7 +33,7 @@ if ($TargetDatabase -eq $Values["POSTGRES_DB"]) {
 $CurrentIdentity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $PowerShell = (Get-Command powershell.exe -ErrorAction Stop).Source
 $TaskName = "AdmRail Monthly Backup Restore Validation"
-$Arguments = "-NoProfile -ExecutionPolicy Bypass -File \`"$ValidationScript\`" -TargetDatabaseName \`"$TargetDatabase\`""
+$Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $ValidationScript + '" -TargetDatabaseName "' + $TargetDatabase + '"'
 $Action = New-ScheduledTaskAction -Execute $PowerShell -Argument $Arguments
 $Trigger = New-ScheduledTaskTrigger -Monthly -DaysOfMonth 1 -At "11:00PM"
 # The PostgreSQL administrator credential is protected with user-scoped DPAPI.
