@@ -153,13 +153,18 @@ class JournalEntrySerializer(serializers.ModelSerializer):
     branch_code = serializers.CharField(source="branch.code", read_only=True)
     fiscal_year_name = serializers.CharField(source="fiscal_year.name", read_only=True)
     created_by_name = serializers.CharField(source="created_by.display_name", read_only=True, default="")
+    posted_by_name = serializers.CharField(source="posted_by.display_name", read_only=True, allow_null=True)
+    reversed_by_name = serializers.CharField(source="reversed_by.display_name", read_only=True, allow_null=True)
 
     class Meta:
         model = JournalEntry
         fields = ("id", "company", "branch", "branch_code", "fiscal_year", "fiscal_year_name",
                   "entry_number", "entry_date", "description", "source_type", "status",
-                  "reversal_of", "created_by", "created_by_name", "created_at", "posted_at", "lines")
-        read_only_fields = ("status", "created_by", "created_at", "posted_at")
+                  "reversal_of", "created_by", "created_by_name", "created_at",
+                  "posted_by", "posted_by_name", "posted_at",
+                  "reversed_by", "reversed_by_name", "reversed_at", "lines")
+        read_only_fields = ("status", "created_by", "created_at", "posted_by", "posted_at",
+                            "reversed_by", "reversed_at")
 
     def validate(self, attrs):
         """التحقق من صحة المدخلات واتساق العلاقات قبل قبول بيانات المستند."""
