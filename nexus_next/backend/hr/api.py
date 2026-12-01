@@ -1883,6 +1883,18 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
             settlement.save(update_fields=("status", "updated_at"))
         return response.Response(self.get_serializer(settlement).data)
 
+    @decorators.action(detail=True, methods=("post",))
+    @transaction.atomic
+    def approve(self, request, pk=None):
+        """اعتماد تسوية نهاية الخدمة بعد التحقق من فصل الصلاحيات."""
+        return self._decide(request, True)
+
+    @decorators.action(detail=True, methods=("post",))
+    @transaction.atomic
+    def reject(self, request, pk=None):
+        """رفض تسوية نهاية الخدمة مع الاحتفاظ بأثر القرار."""
+        return self._decide(request, False)
+
     @decorators.action(detail=True, methods=("post",), url_path="pay")
     @transaction.atomic
     def pay(self, request, pk=None):
