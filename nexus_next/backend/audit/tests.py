@@ -56,6 +56,24 @@ class AuditTrailMiddlewareTests(TestCase):
         self.assertNotIn("private", str(event.metadata))
         self.assertNotIn("secret", str(event.metadata))
 
+    def test_document_audit_captures_before_and_after_values(self):
+        def update_branch(_request):
+            Branch.objects.filter(pk=self.branch.pk).update(code="02")
+            return JsonResponse({"id": self.branch.pk}, status=200)
+
+        middleware = AuditTrailMiddleware(update_branch)
+        request = self.factory.patch(
+            f"/api/setup/branches/{self.branch.pk}/",
+            data=json.dumps({"company": self.company.pk}),
+            content_type="application/json",
+        )
+        request.user = self.user
+        middleware(request)
+        event = AuditEvent.objects.get()
+        self.assertEqual(event.metadata["before"]["code"], "01")
+        self.assertEqual(event.metadata["after"]["code"], "02")
+        self.assertEqual(event.actor_username_snapshot, "audit-user")
+
     def test_failed_write_attempt_is_recorded_as_failed(self):
         middleware = AuditTrailMiddleware(lambda _request: JsonResponse({"detail": "denied"}, status=403))
         request = self.factory.patch(
