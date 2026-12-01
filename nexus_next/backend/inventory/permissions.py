@@ -19,11 +19,28 @@ class InventoryAccessPermission(CompanyRolePermission):
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated:
             return False
-        if is_company_module_action_denied(request.user, request, view):
-            return False
 
         view_name = view.__class__.__name__
         action = getattr(view, "action", None)
+
+        # Draft stock movements are a narrowly scoped warehouse-clerk action.
+        # Resolve this explicit role path before applying the generic module
+        # guard, while still honoring per-membership module denials.
+        if view_name == "StockMovementViewSet" and action == "create":
+            company_id = request.data.get("company")
+            if company_id in (None, ""):
+                return True
+            try:
+                company_id = int(company_id)
+            except (TypeError, ValueError):
+                return False
+            allowed = has_company_role(
+                request.user, company_id, ("admin", "accountant", "warehouse_manager", "warehouse_clerk")
+            )
+            return allowed and not is_company_module_action_denied(request.user, request, view, company_id)
+
+        if is_company_module_action_denied(request.user, request, view):
+            return False
 
         if request.method in SAFE_METHODS:
             if view_name in self.restricted_read_viewsets or action in self.restricted_read_actions:
@@ -37,18 +54,6 @@ class InventoryAccessPermission(CompanyRolePermission):
                     if not company_id and has_company_role_anywhere(request.user, restricted_roles):
                         return False
             return super().has_permission(request, view)
-
-        if view_name == "StockMovementViewSet" and action == "create":
-            company_id = request.data.get("company")
-            if company_id in (None, ""):
-                return True
-            try:
-                company_id = int(company_id)
-            except (TypeError, ValueError):
-                return False
-            return has_company_role(
-                request.user, company_id, ("admin", "accountant", "warehouse_manager", "warehouse_clerk")
-            )
 
         return super().has_permission(request, view)
 
