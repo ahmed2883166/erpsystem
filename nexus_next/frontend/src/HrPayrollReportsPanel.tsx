@@ -9,11 +9,12 @@ const reportLabels: Record<ReportType,string> = {
   insurance:"كشف التأمينات الاجتماعية",
   loans:"كشف السلف والأقساط المخصومة",
   cost:"تكلفة العاملين على الشركة",
+  reconciliation:"مطابقة قيود المرتبات مع اليومية",
 };
 const cycleLabels: Record<string,string> = {
   posted:"مرحّلة", payment_pending:"بانتظار اعتماد الصرف", paid:"تم الصرف",
 };
-const money = (value:string|number|undefined|null) => formatMoney(Number(value||0));
+const money = (value:string|number|undefined|null) => formatMoney(value ?? "0");
 const csvCell = (value:unknown) => {
   const text = String(value ?? "");
   const safe = /^\s*[=+\-@]/.test(text) ? "'" + text : text;
@@ -43,8 +44,10 @@ export default function HrPayrollReportsPanel({companyId,country}:{companyId:num
       ? ["كود الموظف","الموظف","الفرع","القسم","العملة","الفترة","الأساسي","الاستحقاقات","استقطاعات الموظف","حصة الشركة","الصافي","تكلفة الشركة","الحالة"]
       : reportType==="cost"
       ? ["كود الموظف","الموظف","الفرع","القسم","العملة","الفترة","تكلفة الشركة","الصافي","حصة الشركة","الحالة"]
-      : ["كود الموظف","الموظف","الفرع","القسم","العملة","الفترة","البند","النوع","الوعاء / الأساس","القيمة","تاريخ الاستحقاق","الحالة"];
-    const rows = report.rows.map(row => reportType==="payroll"
+      : reportType==="reconciliation" ? ["الفرع","الفترة","نوع القيد","رقم القيد","التاريخ","العملة","مدين","دائن","الفرق","الحالة"] : ["كود الموظف","الموظف","الفرع","القسم","العملة","الفترة","البند","النوع","الوعاء / الأساس","القيمة","تاريخ الاستحقاق","الحالة"];
+    const rows = report.rows.map(row => reportType==="reconciliation"
+      ? [row.branch,row.period_start+" - "+row.period_end,row.journal_type,row.entry_number,row.entry_date,row.currency,row.debit,row.credit,row.difference,row.balanced?"متزن":"يحتاج مراجعة"]
+      : reportType==="payroll"
       ? [row.employee_code,row.employee_name,row.branch,row.department,row.currency,`${row.period_start} - ${row.period_end}`,row.basic_salary,row.earnings,row.employee_deductions,row.employer_share,row.net_pay,row.company_cost,cycleLabels[row.cycle_status]||row.cycle_status]
       : reportType==="cost"
       ? [row.employee_code,row.employee_name,row.branch,row.department,row.currency,`${row.period_start} - ${row.period_end}`,row.company_cost,row.net_pay,row.employer_share,cycleLabels[row.cycle_status]||row.cycle_status]
@@ -66,7 +69,7 @@ export default function HrPayrollReportsPanel({companyId,country}:{companyId:num
         <option value="tax">كشف ضريبة المرتبات</option>
         <option value="insurance">كشف التأمينات الاجتماعية</option>
         <option value="loans">كشف السلف والأقساط</option>
-        <option value="cost">تكلفة العاملين على الشركة</option>
+        <option value="cost">تكلفة العاملين على الشركة</option><option value="reconciliation">مطابقة قيود المرتبات</option>
       </select></label>
       <label>من تاريخ<input type="date" value={dateFrom} onChange={e=>setDateFrom(e.target.value)}/></label>
       <label>إلى تاريخ<input type="date" value={dateTo} onChange={e=>setDateTo(e.target.value)}/></label>
@@ -82,25 +85,30 @@ export default function HrPayrollReportsPanel({companyId,country}:{companyId:num
       <div className="metrics-grid report-metrics">
         {Object.entries(report.totals_by_currency).map(([currency,total])=><article className="metric-card" key={currency}>
           <div className="metric-top">إجمالي {currency}</div>
-          <strong className="metric-value">{money(total.amount)}</strong>
-          {reportType==="tax"&&<small>الوعاء الضريبي المسجل: {money(total.taxable_base)}</small>}
+          <strong className="metric-value">{reportType==="reconciliation"?money(total.debit):money(total.amount)}</strong>
+          {reportType==="reconciliation"&&<small>الدائن: {money(total.credit)} · الفرق: {money(total.difference)}</small>}\n          {reportType==="tax"&&<small>الوعاء الضريبي المسجل: {money(total.taxable_base)}</small>}
           {reportType==="insurance"&&<small>وعاء التأمينات: {money(total.insurance_base)} · الموظف: {money(total.employee_share)} · الشركة: {money(total.employer_share)}</small>}
           {(reportType==="payroll"||reportType==="cost")&&<small>استقطاعات الموظفين: {money(total.employee_share)} · حصة الشركة: {money(total.employer_share)}</small>}
         </article>)}
       </div>
       <div className="data-table-wrap"><table>
-        <thead><tr><th>كود الموظف</th><th>الموظف</th><th>الفرع</th><th>القسم</th><th>الفترة</th>
-          {reportType==="payroll"&&<><th>الأساسي</th><th>الاستحقاقات</th><th>الاستقطاعات</th><th>حصة الشركة</th><th>الصافي</th><th>تكلفة الشركة</th></>}
-          {reportType==="cost"&&<><th>الصافي</th><th>حصة الشركة</th><th>تكلفة الشركة</th></>}
-          {(reportType==="tax"||reportType==="insurance"||reportType==="loans")&&<><th>البند</th><th>{reportType==="tax"?"الوعاء الضريبي":reportType==="insurance"?"وعاء التأمينات":"رقم القسط"}</th><th>النوع</th><th>القيمة</th><th>تاريخ الاستحقاق</th></>}
-          <th>حالة الدورة</th></tr></thead>
-        <tbody>{report.rows.map((row,index)=><tr key={`${row.cycle_id}-${row.employee_id}-${row.installment_id||row.code||index}`}>
-          <td>{row.employee_code}</td><td>{row.employee_name}</td><td>{row.branch}</td><td>{row.department||"—"}</td><td>{row.period_start} — {row.period_end}</td>
-          {reportType==="payroll"&&<><td>{money(row.basic_salary)}</td><td>{money(row.earnings)}</td><td>{money(row.employee_deductions)}</td><td>{money(row.employer_share)}</td><td><strong>{money(row.net_pay)}</strong></td><td>{money(row.company_cost)}</td></>}
-          {reportType==="cost"&&<><td>{money(row.net_pay)}</td><td>{money(row.employer_share)}</td><td><strong>{money(row.company_cost)}</strong></td></>}
-          {(reportType==="tax"||reportType==="insurance"||reportType==="loans")&&<><td>{row.name||row.code||"—"}</td><td>{money(row.base_amount)}</td><td>{row.share_type==="employer"?"حصة الشركة":row.share_type==="employee"?"حصة الموظف":row.kind==="deduction"?"استقطاع":"—"}</td><td><strong>{money(row.amount)}</strong></td><td>{row.due_date||"—"}</td></>}
-          <td>{cycleLabels[row.cycle_status]||row.cycle_status}</td>
-        </tr>)}</tbody>
+        {reportType==="reconciliation" ? <>
+          <thead><tr><th>الفرع</th><th>الفترة</th><th>نوع القيد</th><th>رقم القيد</th><th>التاريخ</th><th>العملة</th><th>مدين</th><th>دائن</th><th>الفرق</th><th>الحالة</th></tr></thead>
+          <tbody>{report.rows.map((row,index)=><tr key={row.entry_id||index}><td>{row.branch}</td><td>{row.period_start} — {row.period_end}</td><td>{row.journal_type}</td><td>{row.entry_number}</td><td>{row.entry_date}</td><td>{row.currency}</td><td>{money(row.debit)}</td><td>{money(row.credit)}</td><td>{money(row.difference)}</td><td>{row.balanced?"متزن ومرحّل":"يحتاج مراجعة"}</td></tr>)}</tbody>
+        </> : <>
+          <thead><tr><th>كود الموظف</th><th>الموظف</th><th>الفرع</th><th>القسم</th><th>الفترة</th>
+            {reportType==="payroll"&&<><th>الأساسي</th><th>الاستحقاقات</th><th>الاستقطاعات</th><th>حصة الشركة</th><th>الصافي</th><th>تكلفة الشركة</th></>}
+            {reportType==="cost"&&<><th>الصافي</th><th>حصة الشركة</th><th>تكلفة الشركة</th></>}
+            {(reportType==="tax"||reportType==="insurance"||reportType==="loans")&&<><th>البند</th><th>{reportType==="tax"?"الوعاء الضريبي":reportType==="insurance"?"وعاء التأمينات":"رقم القسط"}</th><th>النوع</th><th>القيمة</th><th>تاريخ الاستحقاق</th></>}
+            <th>حالة الدورة</th></tr></thead>
+          <tbody>{report.rows.map((row,index)=><tr key={`${row.cycle_id}-${row.employee_id}-${row.installment_id||row.code||index}`}>
+            <td>{row.employee_code}</td><td>{row.employee_name}</td><td>{row.branch}</td><td>{row.department||"—"}</td><td>{row.period_start} — {row.period_end}</td>
+            {reportType==="payroll"&&<><td>{money(row.basic_salary)}</td><td>{money(row.earnings)}</td><td>{money(row.employee_deductions)}</td><td>{money(row.employer_share)}</td><td><strong>{money(row.net_pay)}</strong></td><td>{money(row.company_cost)}</td></>}
+            {reportType==="cost"&&<><td>{money(row.net_pay)}</td><td>{money(row.employer_share)}</td><td><strong>{money(row.company_cost)}</strong></td></>}
+            {(reportType==="tax"||reportType==="insurance"||reportType==="loans")&&<><td>{row.name||row.code||"—"}</td><td>{money(row.base_amount)}</td><td>{row.share_type==="employer"?"حصة الشركة":row.share_type==="employee"?"حصة الموظف":row.kind==="deduction"?"استقطاع":"—"}</td><td><strong>{money(row.amount)}</strong></td><td>{row.due_date||"—"}</td></>}
+            <td>{cycleLabels[row.cycle_status]||row.cycle_status}</td>
+          </tr>)}</tbody>
+        </>}
       </table>{!report.rows.length&&<div className="table-empty">لا توجد بيانات ضمن الفترة المحددة. تأكد من ترحيل دورة المرتبات واحتساب البنود القانونية.</div>}</div>
     </>}
   </section>;
