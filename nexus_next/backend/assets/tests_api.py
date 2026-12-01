@@ -45,6 +45,25 @@ class FixedAssetWorkflowTests(APITestCase):
             "disposal_gain_loss_account": self.gain_loss_gl.pk, "disposal_loss_account": self.expense_gl.pk, "fiscal_year": self.year.pk,
         }
 
+    def test_fixed_asset_audit_names_show_creator_and_last_editor(self):
+        payload = self._payload()
+        payload["acquisition_mode"] = "supplier_invoice"
+        created = self.client.post("/api/assets/fixed-assets/", payload, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["created_by_name"], self.user.get_username())
+        self.assertIsNone(created.data["updated_by_name"])
+        self.assertIsNotNone(created.data["created_at"])
+        self.assertIsNotNone(created.data["updated_at"])
+
+        updated = self.client.patch(
+            f"/api/assets/fixed-assets/{created.data['id']}/",
+            {"description": "تحديث بيانات بطاقة الأصل"},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, 200, updated.data)
+        self.assertEqual(updated.data["updated_by_name"], self.user.get_username())
+        self.assertEqual(updated.data["description"], "تحديث بيانات بطاقة الأصل")
+
     def test_branch_limited_user_cannot_move_unposted_asset_to_another_branch(self):
         payload = self._payload()
         payload["acquisition_mode"] = "supplier_invoice"
