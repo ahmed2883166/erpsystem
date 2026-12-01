@@ -201,6 +201,16 @@ class InventoryApiTests(APITestCase):
         )
         self.assertEqual(accounting_data.status_code, 403, accounting_data.data)
 
+        purchasing_data = self.client.get(
+            f"/api/purchasing/orders/?company={self.company.pk}"
+        )
+        self.assertEqual(purchasing_data.status_code, 403, purchasing_data.data)
+
+        sales_data = self.client.get(
+            f"/api/sales-documents/invoices/?company={self.company.pk}"
+        )
+        self.assertEqual(sales_data.status_code, 403, sales_data.data)
+
     def _warehouse(self, code):
         return Warehouse.objects.create(company=self.company, branch=self.branch, code=code, name_ar=code)
 
