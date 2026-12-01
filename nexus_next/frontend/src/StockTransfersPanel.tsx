@@ -1,3 +1,4 @@
+import AdmIcon from "./AdmIcon";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   stockApi,
@@ -158,9 +159,9 @@ export default function StockTransfersPanel({
           </div>
           <div className="inventory-actions">
             <button type="button" className="primary-button" onClick={() => setShowCreate((value) => !value)}>
-              {showCreate ? "إغلاق" : "＋ تحويل جديد"}
+              <><AdmIcon name={showCreate ? "close" : "add"} size={16} /> {showCreate ? "إغلاق" : "تحويل جديد"}</>
             </button>
-            <button type="button" className="subtle-button" disabled={busy} onClick={() => void refresh()}>↻ تحديث</button>
+            <button type="button" className="subtle-button" disabled={busy} onClick={() => void refresh()}><AdmIcon name="refresh" size={16} /> تحديث</button>
           </div>
         </div>
         {error && <div className="error-banner">{error}</div>}
@@ -172,7 +173,7 @@ export default function StockTransfersPanel({
             <label>مخزن المصدر<select required value={form.source_warehouse} onChange={(event) => setForm({ ...form, source_warehouse: event.target.value })}><option value="">اختر مخزن المصدر</option>{activeWarehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} - {warehouse.name_ar}</option>)}</select></label>
             <label>مخزن الوجهة<select required value={form.destination_warehouse} onChange={(event) => setForm({ ...form, destination_warehouse: event.target.value })}><option value="">اختر مخزن الوجهة</option>{activeWarehouses.filter((warehouse) => String(warehouse.id) !== form.source_warehouse).map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} - {warehouse.name_ar}</option>)}</select></label>
             <div className="inventory-wide inventory-line-editor">
-              <div className="inventory-line-heading"><strong>أصناف التحويل</strong><button type="button" className="add-line-button" onClick={() => setLines((current) => [...current, { product: "", quantity: "1", expiry_date: "" }])}>＋ إضافة صنف</button></div>
+              <div className="inventory-line-heading"><strong>أصناف التحويل</strong><button type="button" className="add-line-button" onClick={() => setLines((current) => [...current, { product: "", quantity: "1", expiry_date: "" }])}><AdmIcon name="add" size={16} /> إضافة صنف</button></div>
               <div className="data-table-wrap"><table><thead><tr><th>#</th><th>الصنف</th><th>الكمية المشحونة</th><th>الصلاحية</th><th>إجراء</th></tr></thead><tbody>
                 {lines.map((line, index) => {
                   const product = activeProducts.find((item) => String(item.id) === line.product);
@@ -181,13 +182,13 @@ export default function StockTransfersPanel({
                     <td><select required value={line.product} onChange={(event) => updateLine(index, { product: event.target.value, expiry_date: "" })}><option value="">اختر الصنف</option>{activeProducts.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name_ar}</option>)}</select></td>
                     <td><input required type="number" min="0.0001" step="0.0001" value={line.quantity} onChange={(event) => updateLine(index, { quantity: event.target.value })} /></td>
                     <td>{product?.track_expiry ? <input required type="date" value={line.expiry_date} onChange={(event) => updateLine(index, { expiry_date: event.target.value })} /> : "—"}</td>
-                    <td><button type="button" className="remove-line-button" disabled={lines.length === 1} onClick={() => setLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>×</button></td>
+                    <td><button type="button" className="remove-line-button" disabled={lines.length === 1} onClick={() => setLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}><AdmIcon name="close" size={16} /></button></td>
                   </tr>;
                 })}
               </tbody></table></div>
             </div>
             <label className="inventory-wide">ملاحظات<textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></label>
-            <div className="inventory-actions"><button className="primary-button" type="submit" disabled={busy}>{busy ? "جارٍ الحفظ…" : "حفظ المسودة"}</button><button className="subtle-button" type="button" onClick={() => setShowCreate(false)}>إلغاء</button></div>
+            <div className="inventory-actions"><button className="primary-button" type="submit" disabled={busy}>{busy ? "جارٍ الحفظ…" : <><AdmIcon name="save" size={16} /> حفظ المسودة</>}</button><button className="subtle-button" type="button" onClick={() => setShowCreate(false)}>إلغاء</button></div>
           </form>
         )}
       </section>
@@ -201,7 +202,7 @@ export default function StockTransfersPanel({
             <td>{transfer.source_warehouse_name}</td><td>{transfer.destination_warehouse_name}</td>
             <td>{transfer.lines.length}</td><td>{transfer.receipts_count}</td>
             <td><span className={transfer.status === "received" ? "status-pill posted" : transfer.status === "partially_received" ? "status-pill draft" : "status-pill"}>{statusLabel(transfer.status)}</span></td>
-            <td>{transfer.status === "draft" ? <button type="button" className="primary-button" disabled={busyTransfer === transfer.id} onClick={() => void dispatch(transfer)}>{busyTransfer === transfer.id ? "جارٍ الشحن…" : "شحن التحويل"}</button> : "—"}</td>
+            <td>{transfer.status === "draft" ? <button type="button" className="primary-button" disabled={busyTransfer === transfer.id} onClick={() => void dispatch(transfer)}>{busyTransfer === transfer.id ? "جارٍ الشحن…" : <><AdmIcon name="check" size={16} /> شحن التحويل</>}</button> : "—"}</td>
           </tr>)}
           {!transfers.length && <tr><td colSpan={8}>{busy ? "جارٍ تحميل التحويلات…" : "لا توجد تحويلات مسجلة بعد."}</td></tr>}</tbody>
         </table></div>
@@ -221,7 +222,7 @@ export default function StockTransfersPanel({
               <td><input aria-label={`كمية استلام ${line.product_code}`} type="number" min="0" max={line.remaining_quantity} step="0.0001" placeholder="0" value={receiveQuantities[line.transfer_line] || ""} onChange={(event) => setReceiveQuantities((current) => ({ ...current, [line.transfer_line]: event.target.value }))} /></td>
             </tr>)}
           </tbody></table></div>
-          <div className="inventory-actions"><button type="button" className="primary-button" disabled={busyTransfer === transfer.id} onClick={() => void receive(transfer)}>{busyTransfer === transfer.id ? "جارٍ تسجيل الاستلام…" : "تسجيل الاستلام"}</button></div>
+          <div className="inventory-actions"><button type="button" className="primary-button" disabled={busyTransfer === transfer.id} onClick={() => void receive(transfer)}>{busyTransfer === transfer.id ? "جارٍ تسجيل الاستلام…" : <><AdmIcon name="check" size={16} /> تسجيل الاستلام</>}</button></div>
         </article>)}
         {!inTransit.length && <div className="table-empty">لا توجد كميات في عهدة البضاعة بالطريق حاليًا.</div>}
       </section>
