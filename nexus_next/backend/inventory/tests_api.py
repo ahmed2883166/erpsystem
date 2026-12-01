@@ -190,7 +190,11 @@ class InventoryApiTests(APITestCase):
         self.assertNotIn("sale_price", product_response.data)
 
         balances = self.client.get(f"/api/inventory/balances/?warehouse={warehouse.pk}")
-        self.assertEqual(balances.status_code, 403, balances.data)
+        self.assertEqual(balances.status_code, 200, balances.data)
+        balance_rows = balances.data if isinstance(balances.data, list) else balances.data.get("results", [])
+        self.assertTrue(balance_rows)
+        self.assertNotIn("average_cost", balance_rows[0])
+        self.assertNotIn("inventory_value", balance_rows[0])
 
         accounting_data = self.client.get(
             f"/api/accounting/journal-entries/?company={self.company.pk}"
