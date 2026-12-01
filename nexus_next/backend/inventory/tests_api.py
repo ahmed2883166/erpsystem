@@ -192,6 +192,11 @@ class InventoryApiTests(APITestCase):
         balances = self.client.get(f"/api/inventory/balances/?warehouse={warehouse.pk}")
         self.assertEqual(balances.status_code, 403, balances.data)
 
+        accounting_data = self.client.get(
+            f"/api/accounting/journal-entries/?company={self.company.pk}"
+        )
+        self.assertEqual(accounting_data.status_code, 403, accounting_data.data)
+
     def _warehouse(self, code):
         return Warehouse.objects.create(company=self.company, branch=self.branch, code=code, name_ar=code)
 
