@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 
 from companies.models import Branch, Company, Currency
 from hr.models import Employee, EmployeeEmploymentEvent, EmployeeFamilyMember
-from hr.serializers import EmployeeContractSerializer, EmployeeFamilyMemberSerializer
+from hr.serializers import EmployeeContractSerializer, EmployeeFamilyMemberSerializer, EmployeeSerializer
 
 
 @override_settings(
@@ -98,6 +98,41 @@ class EmployeeProfileHistoryTests(TestCase):
         contract = serializer.save()
         self.assertEqual(contract.employee_id, self.employee.pk)
         self.assertEqual(contract.basic_salary_snapshot, Decimal("12000"))
+
+    def test_employee_status_change_creates_immutable_employment_event(self):
+        serializer = EmployeeSerializer(
+            self.employee,
+            data={
+                "employment_status": "resigned",
+                "termination_date": "2026-12-01",
+                "change_reason": "استقالة بناءً على طلب الموظف",
+                "effective_date": "2026-12-01",
+            },
+            partial=True,
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        updated = serializer.save()
+        self.assertEqual(updated.status, Employee.Status.RESIGNED)
+        event = EmployeeEmploymentEvent.objects.get(employee=updated)
+        self.assertEqual(event.event_type, EmployeeEmploymentEvent.EventType.STATUS_CHANGE)
+        self.assertEqual(event.previous_status, Employee.Status.ACTIVE)
+        self.assertEqual(event.new_status, Employee.Status.RESIGNED)
+        self.assertEqual(event.effective_date, date(2026, 12, 1))
+
+    def test_employee_material_change_requires_reason(self):
+        from rest_framework.exceptions import ValidationError as ApiValidationError
+
+        serializer = EmployeeSerializer(
+            self.employee,
+            data={"employment_status": "resigned", "termination_date": "2026-12-01"},
+            partial=True,
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        with self.assertRaises(ApiValidationError):
+            serializer.save()
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.status, Employee.Status.ACTIVE)
+        self.assertFalse(EmployeeEmploymentEvent.objects.filter(employee=self.employee).exists())
 
     def test_employment_event_cannot_be_edited_or_deleted(self):
         event = EmployeeEmploymentEvent.objects.create(
