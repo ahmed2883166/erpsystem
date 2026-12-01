@@ -1,7 +1,7 @@
 from rest_framework.routers import DefaultRouter
 
 from .api import (
-    AttendanceViewSet, EmployeeDisciplinaryActionViewSet, DepartmentViewSet, JobGradeViewSet, EmployeeComponentViewSet, EmployeeFamilyMemberViewSet, EmployeeContractViewSet, EmployeeEmploymentEventViewSet,
+    AttendanceViewSet, EndOfServiceRuleSetViewSet, EndOfServiceSettlementViewSet, EmployeeDisciplinaryActionViewSet, DepartmentViewSet, JobGradeViewSet, EmployeeComponentViewSet, EmployeeFamilyMemberViewSet, EmployeeContractViewSet, EmployeeEmploymentEventViewSet,
     EmployeeBusinessTripViewSet, EmployeeLoanViewSet, EmployeeViewSet, JobPositionViewSet, LoanInstallmentViewSet,
     LeaveRequestViewSet, EmployeeLeaveBalanceViewSet, EmployeeSalaryHistoryViewSet, PayrollComponentViewSet, PayrollCycleViewSet,
     PayrollRuleSetViewSet, RecruitmentRequestViewSet, RecruitmentCandidateViewSet,
@@ -17,6 +17,8 @@ router.register("recruitment-candidates", RecruitmentCandidateViewSet, basename=
 router.register("recruitment-interviews", RecruitmentInterviewViewSet, basename="hr-recruitment-interview")
 router.register("recruitment-offers", RecruitmentOfferViewSet, basename="hr-recruitment-offer")
 router.register("employees", EmployeeViewSet, basename="hr-employee")
+router.register("end-of-service-rules", EndOfServiceRuleSetViewSet, basename="hr-end-of-service-rule")
+router.register("end-of-service-settlements", EndOfServiceSettlementViewSet, basename="hr-end-of-service-settlement")
 router.register("employee-family", EmployeeFamilyMemberViewSet, basename="hr-employee-family")
 router.register("employee-contracts", EmployeeContractViewSet, basename="hr-employee-contract")
 router.register("employment-events", EmployeeEmploymentEventViewSet, basename="hr-employment-event")
