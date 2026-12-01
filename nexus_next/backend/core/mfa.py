@@ -15,8 +15,6 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
 
-from companies.models import CompanyMembership, PlatformOwner
-
 _SESSION_USER = "mfa_pending_user_id"
 _SESSION_BACKEND = "mfa_pending_backend"
 _SESSION_STARTED = "mfa_pending_started"
