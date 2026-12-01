@@ -3,10 +3,10 @@
  * تعرض الرصيد الافتتاحي والحركات المدينة والدائنة والرصيد المتحرك من واجهات التقارير الحالية.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatMoney } from "./formatters";
+import { formatMoney, sumDecimalToFixed } from "./formatters";
 import {
   api, salesApi, purchasingApi,
-  type Customer, type Supplier, type CustomerStatement, type SupplierStatement,
+  type Customer, type Supplier, type Branch, type CustomerStatement, type SupplierStatement, type SubledgerReconciliation,
 } from "./api";
 
 type Props = { companyId: number | null; currency: string };
@@ -41,6 +41,9 @@ export default function PartyStatementsPanel({ companyId, currency }: Props) {
   const [dateTo, setDateTo] = useState(today);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [branchId, setBranchId] = useState("");
+  const [reconciliation, setReconciliation] = useState<SubledgerReconciliation | null>(null);
   const [statement, setStatement] = useState<Statement | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -57,15 +60,19 @@ export default function PartyStatementsPanel({ companyId, currency }: Props) {
     let active = true;
     setCustomers([]);
     setSuppliers([]);
+    setBranches([]);
+    setBranchId("");
     setPartyId("");
     setStatement(null);
+    setReconciliation(null);
     setError("");
     if (!companyId) return () => { active = false; };
-    Promise.all([api.customers(companyId), api.suppliers(companyId)])
-      .then(([customerRows, supplierRows]) => {
+    Promise.all([api.customers(companyId), api.suppliers(companyId), api.branches(companyId)])
+      .then(([customerRows, supplierRows, branchRows]) => {
         if (!active) return;
         setCustomers(customerRows.filter((item) => item.is_active));
         setSuppliers(supplierRows.filter((item) => item.is_active));
+        setBranches(branchRows.filter((item) => item.is_active));
       })
       .catch((reason: Error) => { if (active) setError(reason.message || "تعذر تحميل قائمة العملاء والموردين."); });
     return () => { active = false; };
@@ -74,6 +81,7 @@ export default function PartyStatementsPanel({ companyId, currency }: Props) {
   useEffect(() => {
     setPartyId("");
     setStatement(null);
+    setReconciliation(null);
     setError("");
   }, [partyType]);
 
@@ -86,10 +94,19 @@ export default function PartyStatementsPanel({ companyId, currency }: Props) {
     setBusy(true);
     setError("");
     try {
+      const selectedBranch = branchId ? Number(branchId) : undefined;
       const result = partyType === "customer"
-        ? await salesApi.customerStatement(companyId, Number(partyId), dateFrom, dateTo)
-        : await purchasingApi.supplierStatement(companyId, Number(partyId), dateFrom, dateTo);
-      if (requestId === requestSequence.current) setStatement(result);
+        ? await salesApi.customerStatement(companyId, Number(partyId), dateFrom, dateTo, selectedBranch)
+        : await purchasingApi.supplierStatement(companyId, Number(partyId), dateFrom, dateTo, selectedBranch);
+      if (requestId === requestSequence.current) {
+        setStatement(result);
+        try {
+          const controlReport = await api.subledgerReconciliation(companyId, dateTo, selectedBranch);
+          if (requestId === requestSequence.current) setReconciliation(controlReport);
+        } catch {
+          if (requestId === requestSequence.current) setReconciliation(null);
+        }
+      }
     } catch (reason) {
       if (requestId === requestSequence.current) {
         setStatement(null);
@@ -101,10 +118,17 @@ export default function PartyStatementsPanel({ companyId, currency }: Props) {
   };
 
   const rows: StatementRow[] = statement?.rows || [];
+  const debitTotal = useMemo(() => sumDecimalToFixed(rows.map((row) => row.debit)), [rows]);
+  const creditTotal = useMemo(() => sumDecimalToFixed(rows.map((row) => row.credit)), [rows]);
+  const controlRow = reconciliation?.rows.find((row) => row.key === (partyType === "customer" ? "customers" : "suppliers"));
   const visibleRows = useMemo(() => rows.filter(row => `${row.date} ${documentLabel(row.document_type)} ${row.document_number} ${row.description}`.toLocaleLowerCase("ar").includes(movementSearch.trim().toLocaleLowerCase("ar"))), [rows, movementSearch]);
   const downloadCsv = () => {
     if (!statement) return;
     const values = [
+      ["رصيد أول المدة", statement.opening_balance],
+      ["إجمالي مدين الفترة", debitTotal],
+      ["إجمالي دائن الفترة", creditTotal],
+      ["رصيد آخر المدة", statement.closing_balance],
       ["التاريخ", "نوع المستند", "رقم المستند", "البيان", "مدين", "دائن", "الرصيد"],
       ...rows.map((row) => [row.date, documentLabel(row.document_type), row.document_number, row.description, row.debit, row.credit, row.balance]),
     ];
@@ -112,16 +136,17 @@ export default function PartyStatementsPanel({ companyId, currency }: Props) {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${partyType}-statement-${partyId}-${dateFrom}-${dateTo}.csv`;
+    link.download = `${partyType}-subledger-${partyId}-${dateFrom}-${dateTo}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
 
   return <section className="work-panel party-statements-panel print-active">
-    <div className="work-panel-head"><div><h2>كشوف حساب العملاء والموردين</h2><p>الرصيد الافتتاحي والحركات المرحلة والرصيد المتحرك خلال الفترة</p></div><div className="report-actions"><span className="coming-soon">{busy ? "جارٍ التحميل…" : statement ? "كشف محدث" : "كشف تفصيلي"}</span>{statement && <><button type="button" className="subtle-button" onClick={downloadCsv}>تصدير CSV</button><button type="button" className="subtle-button" onClick={() => window.print()}>طباعة / PDF</button></>}</div></div>
+    <div className="work-panel-head"><div><h2>دفتر الأستاذ المساعد — العملاء والموردون</h2><p>كشف تفصيلي لكل طرف، مع الرصيد الافتتاحي وحركة المدين والدائن والرصيد الختامي ومطابقة الحساب الرقابي</p></div><div className="report-actions"><span className="coming-soon">{busy ? "جارٍ التحميل…" : statement ? "كشف محدث" : "كشف تفصيلي"}</span>{statement && <><button type="button" className="subtle-button" onClick={downloadCsv}>تصدير CSV</button><button type="button" className="subtle-button" onClick={() => window.print()}>طباعة / PDF</button></>}</div></div>
     <div className="asset-report-filters">
       <label>نوع الحساب<select value={partyType} onChange={(event) => setPartyType(event.target.value as "customer" | "supplier")}><option value="customer">عميل</option><option value="supplier">مورد</option></select></label>
       <label>{partyType === "customer" ? "العميل" : "المورد"}<select value={partyId} onChange={(event) => { setPartyId(event.target.value); setStatement(null); }}><option value="">اختر {partyType === "customer" ? "العميل" : "المورد"}</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.code} — {party.name_ar}</option>)}</select></label>
+      <label>الفرع<select value={branchId} onChange={(event) => { setBranchId(event.target.value); setStatement(null); setReconciliation(null); }}><option value="">كل الفروع المسموح بها</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name_ar} ({branch.code})</option>)}</select></label>
       <label>من تاريخ<input type="date" value={dateFrom} max={dateTo} onChange={(event) => setDateFrom(event.target.value)} /></label>
       <label>إلى تاريخ<input type="date" value={dateTo} min={dateFrom} max={today} onChange={(event) => setDateTo(event.target.value)} /></label>
       <button type="button" className="primary-button" disabled={busy || !companyId || !partyId || dateFrom > dateTo} onClick={() => void load()}>{busy ? "جارٍ التحميل…" : "عرض الكشف"}</button>
@@ -131,14 +156,26 @@ export default function PartyStatementsPanel({ companyId, currency }: Props) {
       <div className="metrics-grid report-metrics">
         <article className="metric-card"><div className="metric-top">الطرف</div><strong className="metric-value">{partyName}</strong></article>
         <article className="metric-card"><div className="metric-top">رصيد أول المدة</div><strong className="metric-value">{money(statement.opening_balance, currency)}</strong></article>
+        <article className="metric-card"><div className="metric-top">مدين الفترة</div><strong className="metric-value">{money(debitTotal, currency)}</strong></article>
+        <article className="metric-card"><div className="metric-top">دائن الفترة</div><strong className="metric-value">{money(creditTotal, currency)}</strong></article>
         <article className="metric-card"><div className="metric-top">رصيد آخر المدة</div><strong className="metric-value">{money(statement.closing_balance, currency)}</strong></article>
       </div>
+      {controlRow && <section className="activity-panel subledger-control-panel">
+        <div className="activity-title"><div><h3>مطابقة إجمالي الأستاذ المساعد مع الحساب الرقابي</h3><p>مطابقة إجمالي أرصدة جميع {partyType === "customer" ? "العملاء" : "الموردين"} في النطاق المحدد، وليست مطابقة قيد لكل طرف على حدة.</p></div><span className={controlRow.status === "matched" ? "status-pill posted" : "status-pill draft"}>{controlRow.status === "matched" ? "متطابق" : controlRow.status === "difference" ? "يوجد فرق" : "يحتاج مراجعة"}</span></div>
+        <div className="metrics-grid report-metrics">
+          <article className="metric-card"><div className="metric-top">إجمالي الأستاذ المساعد</div><strong className="metric-value">{money(controlRow.subledger_balance || "0", currency)}</strong></article>
+          <article className="metric-card"><div className="metric-top">رصيد الحساب الرقابي بالأستاذ العام</div><strong className="metric-value">{money(controlRow.gl_balance || "0", currency)}</strong></article>
+          <article className="metric-card"><div className="metric-top">فرق المطابقة</div><strong className="metric-value">{money(controlRow.difference || "0", currency)}</strong></article>
+        </div>
+        <p className="asset-report-note">{controlRow.detail}</p>
+      </section>}
+
       <div className="work-panel-head"><div><h3>حركة الحساب</h3><p>{statement.date_from || dateFrom} إلى {statement.date_to || dateTo}</p></div></div>
       <div className="table-toolbar"><input aria-label="البحث في حركة كشف الحساب" placeholder="ابحث برقم المستند أو البيان أو التاريخ…" value={movementSearch} onChange={event=>setMovementSearch(event.target.value)}/><span className="module-count">{visibleRows.length} من {rows.length} حركة</span></div>
       <div className="data-table-wrap"><table><thead><tr><th>التاريخ</th><th>النوع</th><th>رقم المستند</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد المتحرك</th></tr></thead><tbody>
         {visibleRows.map((row, index) => <tr key={`${row.document_type}-${row.document_number}-${index}`}><td>{row.date}</td><td>{documentLabel(row.document_type)}</td><td className="code-cell">{row.document_number}</td><td>{row.description}</td><td>{money(row.debit, currency)}</td><td>{money(row.credit, currency)}</td><td>{money(row.balance, currency)}</td></tr>)}
       </tbody></table>{!rows.length && <div className="table-empty">لا توجد حركات للطرف خلال الفترة المحددة.</div>}{rows.length>0&&!visibleRows.length&&<div className="table-empty">لا توجد حركات مطابقة للبحث.</div>}</div>
     </>}
-    {!statement && !busy && !error && <div className="table-empty">اختر عميلًا أو موردًا لعرض كشف حسابه.</div>}
+    {!statement && !busy && !error && <div className="table-empty">اختر عميلًا أو موردًا لفتح دفتره المساعد وعرض حركاته.</div>}
   </section>;
 }
