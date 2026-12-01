@@ -614,7 +614,7 @@ class StockMovementViewSet(viewsets.ModelViewSet):
             })
 
         closing_quantity, closing_value = totals(base)
-        return Response({
+        data = {
             "product": product.pk,
             "product_code": product.code,
             "product_name": product.name_ar,
@@ -632,7 +632,16 @@ class StockMovementViewSet(viewsets.ModelViewSet):
                 "total_pages": total_pages, "has_next": page < total_pages,
                 "has_previous": page > 1,
             },
-        })
+        }
+        if has_company_role(request.user, company_id, ("warehouse_clerk",)) and not has_company_role(request.user, company_id, ("admin", "accountant")):
+            data.pop("opening_value", None)
+            data.pop("closing_value", None)
+            for row in data["rows"]:
+                row.pop("unit_cost", None)
+                row.pop("value_in", None)
+                row.pop("value_out", None)
+                row.pop("balance_value", None)
+        return Response(data)
 
     @action(detail=True, methods=("post",))
     def post(self, request, pk=None):

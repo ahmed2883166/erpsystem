@@ -386,6 +386,14 @@ class StockBalanceSerializer(serializers.ModelSerializer):
         model = StockBalance
         fields = ("id", "product", "product_code", "product_name", "warehouse", "warehouse_name", "location", "location_name", "expiry_date", "quantity", "average_cost", "inventory_value", "updated_at")
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        if request and has_company_role(request.user, instance.warehouse.company_id, ("warehouse_clerk",)) and not has_company_role(request.user, instance.warehouse.company_id, ("admin", "accountant")):
+            data["average_cost"] = "0.0000"
+            data["inventory_value"] = "0.0000"
+        return data
+
 
 
 class InventoryCountLineSerializer(serializers.ModelSerializer):

@@ -10,11 +10,11 @@ class InventoryAccessPermission(CompanyRolePermission):
     message = "ليس لديك الصلاحية المطلوبة لتنفيذ هذه العملية."
 
     restricted_read_viewsets = {
-        "StockBalanceViewSet",
         "InventoryCountViewSet",
         "InventoryCountLineViewSet",
         "InventoryValuationAssessmentViewSet",
     }
+    restricted_read_actions = {"stock_aging", "valuation_integrity", "cost_aging", "reconciliation"}
 
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated:
@@ -24,7 +24,7 @@ class InventoryAccessPermission(CompanyRolePermission):
         action = getattr(view, "action", None)
 
         if request.method in SAFE_METHODS:
-            if view_name in self.restricted_read_viewsets or action == "stock_card":
+            if view_name in self.restricted_read_viewsets or action in self.restricted_read_actions:
                 company_id = _requested_company_id(request)
                 if company_id and has_company_role(request.user, company_id, ("warehouse_clerk",)):
                     return False
