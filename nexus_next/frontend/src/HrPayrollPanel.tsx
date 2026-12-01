@@ -31,6 +31,7 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "discipline" | "businessTrips" | "leaves" | "loans" | "rules" | "payroll" | "endOfService" | "insuranceBenefits" | "payrollReports">("employees");
   const [membershipRole, setMembershipRole] = useState<CompanyMembership["role"] | null>(null);
   const [employees, setEmployees] = useState<HrEmployee[]>([]);
+  const [employeeAccounts, setEmployeeAccounts] = useState<CompanyMembership[]>([]);
   const [cycles, setCycles] = useState<HrPayrollCycle[]>([]);
   const [ruleSets, setRuleSets] = useState<HrPayrollRuleSet[]>([]);
   const [components, setComponents] = useState<HrPayrollComponent[]>([]);
@@ -62,7 +63,7 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [employeeSearch,setEmployeeSearch]=useState("");
-  const [employeeDraft, setEmployeeDraft] = useState({code:"",full_name_ar:"",birth_date:"",national_id:"",insurance_number:"",is_insured:false,insurance_wage:"0",employment_status:"permanent" as HrEmployee["employment_status"],pension_date:"",termination_date:"",branch:"",currency:"",hire_date:new Date().toISOString().slice(0,10),basic_salary:"0"});
+  const [employeeDraft, setEmployeeDraft] = useState({code:"",full_name_ar:"",user:"",birth_date:"",national_id:"",insurance_number:"",is_insured:false,insurance_wage:"0",employment_status:"permanent" as HrEmployee["employment_status"],pension_date:"",termination_date:"",branch:"",currency:"",hire_date:new Date().toISOString().slice(0,10),basic_salary:"0"});
   const [componentDraft, setComponentDraft] = useState({code:"",name_ar:"",kind:"earning" as HrPayrollComponent["kind"],method:"fixed" as HrPayrollComponent["method"],default_value:"0",expense_account:"",payable_account:"",affects_taxable_base:false,affects_insurance_base:false,pay_during_unpaid_leave:false,requires_approval:false});
   const [attendanceDraft, setAttendanceDraft] = useState({employee:"",work_date:new Date().toISOString().slice(0,10),status:"present" as HrAttendance["status"],worked_hours:"8",overtime_hours:"0",friday_worked:false,late_minutes:"0"});
   const [attendanceMonth, setAttendanceMonth] = useState(() => {
@@ -123,7 +124,8 @@ const load = async () => {
       const canReadAudit = role === "hr_auditor";
       const canReadEmployee = ["admin", "accountant", "hr_manager", "hr_officer", "payroll_officer", "attendance_officer", "hr_auditor", "employee"].includes(role);
       const canReadFinance = role === "admin" || role === "accountant";
-      const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, leaveBalanceRows, loanRows, ruleRows, accountRows, treasuryRows, disciplineRows, businessTripRows] = await Promise.all([
+      const canLinkEmployeeAccounts = ["admin", "accountant", "hr_manager"].includes(role);
+      const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, leaveBalanceRows, loanRows, ruleRows, accountRows, treasuryRows, disciplineRows, businessTripRows, membershipRows] = await Promise.all([
         canReadEmployee ? hrApi.employees(companyId) : Promise.resolve([]),
         canManagePayroll || canReadAudit ? hrApi.payrollCycles(companyId) : Promise.resolve([]),
         canManageHr || canManagePayroll || canManageAttendance || canReadAudit ? api.branches(companyId) : Promise.resolve([]),
@@ -139,8 +141,9 @@ const load = async () => {
         canReadFinance ? treasuryApi.accounts(companyId) : Promise.resolve([]),
         canManageHr || canReadAudit ? hrApi.disciplinaryActions(companyId) : Promise.resolve([]),
         canManageHr || canManagePayroll || canReadAudit ? hrApi.businessTrips(companyId) : Promise.resolve([]),
+        canLinkEmployeeAccounts ? api.memberships(companyId) : Promise.resolve([]),
       ]);
-      setEmployees(employeeRows); setCycles(cycleRows); setComponents(componentRows); setAttendance(attendanceRows); setRuleSets(ruleRows);
+      setEmployees(employeeRows); setEmployeeAccounts(membershipRows.filter(x=>x.role==="employee"&&x.is_active)); setCycles(cycleRows); setComponents(componentRows); setAttendance(attendanceRows); setRuleSets(ruleRows);
       setEmployeeComponents(assignmentRows); setLeaveRequests(leaveRows); setLeaveBalances(leaveBalanceRows); setLoans(loanRows); setDisciplinaryActions(disciplineRows); setBusinessTrips(businessTripRows); setAccounts(accountRows); setTreasuryAccounts(treasuryRows.filter(x=>x.is_active));
       setLoanDisbursementAccount(String(treasuryRows.find(x=>x.is_active)?.id || "")); setTripTreasuryAccountId(old=>old||String(treasuryRows.find(x=>x.is_active)?.id||"")); setTripReceivableAccountId(old=>old||String(accountRows.find(x=>x.is_active&&!x.is_group&&x.allow_posting&&x.nature==="asset")?.id||"")); setTripExpenseAccountId(old=>old||String(accountRows.find(x=>x.is_active&&!x.is_group&&x.allow_posting&&x.nature==="expense")?.id||"")); setTripPayableAccountId(old=>old||String(accountRows.find(x=>x.is_active&&!x.is_group&&x.allow_posting&&x.nature==="liability")?.id||""));
       setBranches(branchRows.filter(x=>x.is_active && x.company===companyId));
@@ -179,8 +182,8 @@ const submitEmployee = async (event:FormEvent) => {
     event.preventDefault(); if(!companyId) return;
     setBusy(true);setError("");setNotice("");
     try {
-      await hrApi.createEmployee({...employeeDraft,birth_date:employeeDraft.birth_date||null,pension_date:employeeDraft.pension_date||null,termination_date:employeeDraft.termination_date||null,company:companyId,branch:Number(employeeDraft.branch),currency:Number(baseCurrencyId||employeeDraft.currency)});
-      setEmployeeDraft(old=>({...old,code:"",full_name_ar:"",birth_date:"",national_id:"",insurance_number:"",is_insured:false,insurance_wage:"0",employment_status:"permanent",pension_date:"",termination_date:"",basic_salary:"0"}));
+      await hrApi.createEmployee({...employeeDraft,user:employeeDraft.user?Number(employeeDraft.user):null,birth_date:employeeDraft.birth_date||null,pension_date:employeeDraft.pension_date||null,termination_date:employeeDraft.termination_date||null,company:companyId,branch:Number(employeeDraft.branch),currency:Number(baseCurrencyId||employeeDraft.currency)});
+      setEmployeeDraft(old=>({...old,code:"",full_name_ar:"",user:"",birth_date:"",national_id:"",insurance_number:"",is_insured:false,insurance_wage:"0",employment_status:"permanent",pension_date:"",termination_date:"",basic_salary:"0"}));
       setNotice("تم حفظ ملف الموظف."); await load();
     } catch(reason) { setError(reason instanceof Error?reason.message:"تعذر حفظ الموظف."); }
     finally { setBusy(false); }
@@ -452,6 +455,7 @@ const exportEmployeePayReport = () => {
       <form className="journal-form" onSubmit={submitEmployee}>
         <label>كود الموظف<input required maxLength={30} value={employeeDraft.code} onChange={e=>setEmployeeDraft({...employeeDraft,code:e.target.value})}/></label>
         <label>اسم الموظف<input required value={employeeDraft.full_name_ar} onChange={e=>setEmployeeDraft({...employeeDraft,full_name_ar:e.target.value})}/></label>
+        {["admin", "accountant", "hr_manager"].includes(membershipRole || "") && <label>حساب الدخول المرتبط<select value={employeeDraft.user} onChange={e=>setEmployeeDraft({...employeeDraft,user:e.target.value})}><option value="">بدون حساب موظف</option>{employeeAccounts.map(x=><option key={x.user} value={x.user}>{x.display_name || x.username} · @{x.username}</option>)}</select></label>}
         <label>{country==="EG"?"الرقم القومي (14 رقمًا)":"رقم الهوية"}<input inputMode="numeric" maxLength={country==="EG"?14:32} pattern={country==="EG"?"[0-9]{14}":undefined} value={employeeDraft.national_id} onChange={e=>setEmployeeDraft({...employeeDraft,national_id:e.target.value.replace(/\D/g,"")})}/></label>
         <label>الرقم التأميني<input inputMode="numeric" value={employeeDraft.insurance_number} onChange={e=>setEmployeeDraft({...employeeDraft,insurance_number:e.target.value})}/></label>
         {canViewCompensation && <label>الموقف من التأمينات<select value={employeeDraft.is_insured ? "insured" : "not_insured"} onChange={e=>setEmployeeDraft({...employeeDraft,is_insured:e.target.value==="insured",insurance_wage:employeeDraft.insurance_wage})}><option value="insured">خاضع للتأمينات</option><option value="not_insured">غير خاضع للتأمينات</option></select></label>}
