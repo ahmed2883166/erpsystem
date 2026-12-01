@@ -60,9 +60,12 @@ class ProductSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         request = self.context.get("request")
-        if request and has_company_role(request.user, instance.company_id, ("warehouse_clerk",)) and not has_company_role(request.user, instance.company_id, ("admin", "accountant")):
+        if request and has_company_role(request.user, instance.company_id, ("warehouse_clerk",)) and not has_company_role(request.user, instance.company_id, ("admin", "accountant", "warehouse_manager")):
             data.pop("purchase_price", None)
             data.pop("sale_price", None)
+        if request and has_company_role(request.user, instance.company_id, ("sales_manager", "sales_officer")):
+            data.pop("purchase_price", None)
+            data.pop("costing_method", None)
         return data
 
     def validate(self, attrs):
@@ -389,7 +392,7 @@ class StockBalanceSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         request = self.context.get("request")
-        if request and has_company_role(request.user, instance.warehouse.company_id, ("warehouse_clerk",)) and not has_company_role(request.user, instance.warehouse.company_id, ("admin", "accountant")):
+        if request and (has_company_role(request.user, instance.warehouse.company_id, ("sales_manager", "sales_officer")) or (has_company_role(request.user, instance.warehouse.company_id, ("warehouse_clerk",)) and not has_company_role(request.user, instance.warehouse.company_id, ("admin", "accountant", "warehouse_manager")))):
             data.pop("average_cost", None)
             data.pop("inventory_value", None)
         return data
