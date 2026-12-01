@@ -2452,3 +2452,28 @@ body { color:var(--ui-text); font-family:"Segoe UI",Tahoma,Arial,sans-serif; lin
   width:16px;
   height:16px;
 }
+
+
+/* AdmRail V2: modern operational dashboard surfaces for inventory and access. */
+.inventory-overview-grid,.access-overview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
+.inventory-overview-card,.access-overview-card{position:relative;display:flex;align-items:center;gap:12px;min-width:0;padding:15px 16px;border:1px solid #e7edf5;border-radius:12px;background:linear-gradient(145deg,#fff 0%,#f8fbff 100%);box-shadow:0 3px 12px #1d355708}
+.inventory-overview-icon,.access-overview-icon{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;border-radius:11px;background:#eaf2ff;color:#3268ad}
+.inventory-overview-copy,.access-overview-copy{display:flex;flex-direction:column;gap:4px;min-width:0}
+.inventory-overview-copy span,.access-overview-copy span{font-size:10px;color:#78869a;font-weight:600}
+.inventory-overview-copy strong,.access-overview-copy strong{font-size:21px;line-height:1.2;color:#24364e;font-weight:800;font-variant-numeric:tabular-nums}
+.inventory-panel .work-panel-head,.company-access-panel .work-panel-head{align-items:flex-start;gap:16px}
+.inventory-panel .work-panel-head p,.company-access-panel .work-panel-head p{max-width:760px;line-height:1.8}
+.inventory-panel .inventory-tabs{gap:8px;padding:16px 0 8px}
+.inventory-panel .inventory-tab{border-radius:10px;padding:10px 13px;font-size:11px;transition:background .16s,border-color .16s,color .16s}
+.inventory-panel .inventory-tab:hover{border-color:#b9cce4;background:#f7faff;color:#315f99}
+.inventory-panel .inventory-tab.active{box-shadow:inset 0 -2px 0 #3974bd}
+.company-access-panel .customer-toolbar{background:#f7faff;border-color:#e5edf7}
+.company-access-panel .data-table-wrap{border-radius:12px}
+.company-access-panel .data-table-wrap th{background:#f2f6fb;color:#60728a;padding:14px}
+.company-access-panel .data-table-wrap td{padding:14px}
+.company-access-panel .data-table-wrap tbody tr{transition:background .15s}
+.company-access-panel .data-table-wrap tbody tr:hover{background:#f7faff}
+.company-access-panel .inventory-form{border-radius:12px;background:#f8fbff;border-color:#e5edf7}
+.company-access-panel .work-panel-head .coming-soon{white-space:nowrap}
+@media(max-width:900px){.inventory-overview-grid,.access-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.inventory-overview-grid,.access-overview-grid{grid-template-columns:1fr;gap:9px}.inventory-overview-card,.access-overview-card{padding:12px}.inventory-panel .work-panel-head,.company-access-panel .work-panel-head{flex-direction:column}}
