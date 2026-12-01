@@ -220,6 +220,53 @@ class PayrollTaxPipelineTests(TestCase):
         self.assertTrue(result.lines.filter(code_snapshot__startswith="LOAN-").exists())
 
 
+    def test_payroll_includes_only_approved_disciplinary_deductions_effective_in_period(self):
+        currency = Currency.objects.get_or_create(code="EGP", defaults={"name_ar": "جنيه مصري"})[0]
+        company = Company.objects.create(
+            code="HR-DISC-PAY", name_ar="شركة اختبار خصم الجزاءات",
+            country="EG", activity="commercial", base_currency=currency,
+        )
+        branch = Branch.objects.create(
+            company=company, code="MAIN", name_ar="الرئيسي", is_head_office=True,
+        )
+        employee = Employee.objects.create(
+            company=company, code="EMP-DISC", full_name_ar="موظف جزاءات",
+            branch=branch, hire_date=date(2026, 1, 1),
+            basic_salary=Decimal("10000"), currency=currency,
+        )
+        cycle = PayrollCycle.objects.create(
+            company=company, period_start=date(2026, 1, 1),
+            period_end=date(2026, 1, 31), payment_date=date(2026, 2, 1),
+        )
+        approved = EmployeeDisciplinaryAction.objects.create(
+            employee=employee, kind=EmployeeDisciplinaryAction.Kind.DEDUCTION,
+            incident_date=date(2026, 1, 8), effective_from=date(2026, 1, 12),
+            deduction_amount=Decimal("500"), reason="جزاء معتمد",
+            status=EmployeeDisciplinaryAction.Status.APPROVED,
+        )
+        EmployeeDisciplinaryAction.objects.create(
+            employee=employee, kind=EmployeeDisciplinaryAction.Kind.DEDUCTION,
+            incident_date=date(2026, 1, 9), effective_from=date(2026, 1, 15),
+            deduction_amount=Decimal("250"), reason="جزاء لم يعتمد",
+            status=EmployeeDisciplinaryAction.Status.PENDING,
+        )
+        EmployeeDisciplinaryAction.objects.create(
+            employee=employee, kind=EmployeeDisciplinaryAction.Kind.DEDUCTION,
+            incident_date=date(2026, 2, 2), effective_from=date(2026, 2, 2),
+            deduction_amount=Decimal("300"), reason="جزاء لفترة لاحقة",
+            status=EmployeeDisciplinaryAction.Status.APPROVED,
+        )
+
+        calculate_payroll_cycle(cycle.pk)
+
+        result = cycle.results.get(employee=employee)
+        self.assertEqual(result.employee_deductions_total, Decimal("500.00"))
+        self.assertEqual(result.net_pay, Decimal("9500.00"))
+        line = result.lines.get(code_snapshot="DISCIPLINE-" + str(approved.pk))
+        self.assertEqual(line.amount, Decimal("500.00"))
+        self.assertEqual(line.calculation_snapshot["disciplinary_action_id"], approved.pk)
+
+
 
 class PayrollCalculationTests(SimpleTestCase):
     def test_monthly_daily_divisor_rounds_money(self):
