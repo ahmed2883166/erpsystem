@@ -99,8 +99,8 @@ class AuditTrailMiddlewareTests(TestCase):
         )
         snapshot = _safe_model_snapshot(invoice)
         self.assertEqual(snapshot["status"], "draft")
-        self.assertEqual(snapshot["line_items"][0]["unit_price"], Decimal("125.00"))
-        self.assertEqual(snapshot["line_items"][0]["discount_percent"], Decimal("7.5"))
+        self.assertEqual(snapshot["line_items"][0]["unit_price"], "125.00")
+        self.assertEqual(snapshot["line_items"][0]["discount_percent"], "7.5")
         self.assertEqual(snapshot["line_items"][0]["product_id"], 17)
 
     def test_failed_write_attempt_is_recorded_as_failed(self):
