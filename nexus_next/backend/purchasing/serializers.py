@@ -45,16 +45,19 @@ class PurchaseReceiptSerializer(serializers.ModelSerializer):
     journal_number = serializers.CharField(source="journal_entry.entry_number", read_only=True, allow_null=True)
     supplier_name = serializers.CharField(source="supplier.name_ar", read_only=True)
     warehouse_name = serializers.CharField(source="warehouse.name_ar", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
+    received_by_name = serializers.CharField(source="stock_movement.posted_by.username", read_only=True, allow_null=True)
+    received_at = serializers.DateTimeField(source="stock_movement.posted_at", read_only=True, allow_null=True)
     line_items = serializers.SerializerMethodField()
 
     class Meta:
         model = PurchaseReceipt
         fields = (
             "id", "company", "supplier", "supplier_name", "warehouse", "warehouse_name", "purchase_order",
-            "receipt_number", "receipt_date", "supplier_delivery_ref", "notes",
+            "receipt_number", "receipt_date", "supplier_delivery_ref", "notes", "created_by_name", "received_by_name", "received_at",
             "movement_status", "movement_number", "journal_number", "line_items", "lines", "created_at",
         )
-        read_only_fields = ("created_at", "movement_status", "movement_number", "journal_number", "line_items")
+        read_only_fields = ("created_at", "created_by_name", "received_by_name", "received_at", "movement_status", "movement_number", "journal_number", "line_items")
 
     def get_line_items(self, obj):
         """تجهيز تفاصيل الأصناف المرتبطة بالمستند بصيغة مناسبة للواجهة."""
