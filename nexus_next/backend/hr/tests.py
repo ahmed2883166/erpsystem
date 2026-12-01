@@ -629,6 +629,7 @@ class EmployeePayrollReportApiTests(TestCase):
         self.assertEqual(row["credit"], Decimal("10500"))
         self.assertEqual(row["difference"], Decimal("0"))
         self.assertTrue(row["balanced"])
+
     def test_employee_component_assignment_rejects_overlapping_effective_dates(self):
         component = PayrollComponent.objects.create(
             company=self.company, code="BONUS-OVERLAP", name_ar="بدل ثابت",
