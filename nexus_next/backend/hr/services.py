@@ -369,7 +369,9 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         totals["net"] += earnings - deductions
         totals["company_cost"] += earnings + employer_share
     cycle.status = PayrollCycle.Status.CALCULATED
-    cycle.save(update_fields=("status", "updated_at"))
+    cycle.calculated_by = actor
+    cycle.calculated_at = timezone.now()
+    cycle.save(update_fields=("status", "calculated_by", "calculated_at", "updated_at"))
     return {"cycle_id": cycle.pk, "employee_count": len(employees), **{key: str(money(value)) for key, value in totals.items()}}
 
 @transaction.atomic
@@ -563,7 +565,9 @@ def prepare_payroll_payment(cycle_id, treasury_account_id, actor=None):
             "approval_required": bool(approval),
         })
     cycle.status = PayrollCycle.Status.PAYMENT_PENDING
-    cycle.save(update_fields=("status", "updated_at"))
+    cycle.payment_prepared_by = actor
+    cycle.payment_prepared_at = timezone.now()
+    cycle.save(update_fields=("status", "payment_prepared_by", "payment_prepared_at", "updated_at"))
     return {"cycle_id": cycle.pk, "status": cycle.status, "payments": prepared}
 
 
@@ -627,7 +631,9 @@ def complete_payroll_payment(cycle_id, actor=None):
             "journal_entry_id": document.journal_entry_id,
         })
     cycle.status = PayrollCycle.Status.PAID
-    cycle.save(update_fields=("status", "updated_at"))
+    cycle.paid_by = actor
+    cycle.paid_at = timezone.now()
+    cycle.save(update_fields=("status", "paid_by", "paid_at", "updated_at"))
     return {"cycle_id": cycle.pk, "status": cycle.status, "payments": completed}
 
 
@@ -674,7 +680,9 @@ def cancel_payroll_payment_preparation(cycle_id, actor=None):
         cancelled.append({"branch_id": posting.branch_id, "treasury_transaction_id": document.pk})
 
     cycle.status = PayrollCycle.Status.POSTED
-    cycle.save(update_fields=("status", "updated_at"))
+    cycle.posted_by = actor
+    cycle.posted_at = timezone.now()
+    cycle.save(update_fields=("status", "posted_by", "posted_at", "updated_at"))
     return {"cycle_id": cycle.pk, "status": cycle.status, "cancelled_documents": cancelled}
 
 def models_q_end(start_date):
