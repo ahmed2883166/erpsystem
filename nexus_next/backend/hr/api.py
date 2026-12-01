@@ -401,7 +401,7 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
         self.check_recruitment_write(candidate.request.company_id, candidate.request.branch_id, admin_only=True)
         if candidate.stage != RecruitmentCandidate.Stage.INTERVIEW:
             raise ValidationError("يجب أن يكون المرشح في مرحلة المقابلة قبل إصدار العرض.")
-        offer = serializer.save()
+        serializer.save()
         candidate.stage = RecruitmentCandidate.Stage.OFFER
         candidate.save(update_fields=("stage", "updated_at"))
 
