@@ -5,6 +5,8 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from accounting.models import ChartOfAccount
+from assets.models import FixedAsset
 from companies.models import Branch, Company, CompanyMembership, Currency
 from hr.models import Employee, EndOfServiceRuleSet, EndOfServiceSettlement
 
@@ -53,6 +55,55 @@ class EndOfServiceCustodyClearanceTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.settlement.refresh_from_db()
         self.assertEqual(self.settlement.status, EndOfServiceSettlement.Status.DRAFT)
+
+    def test_custody_clearance_is_blocked_while_active_fixed_assets_remain_assigned(self):
+        asset_account = ChartOfAccount.objects.create(
+            company=self.company, code="1500", name_ar="الأصول الثابتة", nature="asset",
+        )
+        accumulated_account = ChartOfAccount.objects.create(
+            company=self.company, code="1590", name_ar="مجمع الإهلاك", nature="asset",
+        )
+        depreciation_account = ChartOfAccount.objects.create(
+            company=self.company, code="6100", name_ar="مصروف الإهلاك", nature="expense",
+        )
+        cash_account = ChartOfAccount.objects.create(
+            company=self.company, code="1100", name_ar="البنك", nature="asset",
+        )
+        disposal_account = ChartOfAccount.objects.create(
+            company=self.company, code="7100", name_ar="أرباح استبعاد الأصول", nature="revenue",
+        )
+        asset = FixedAsset.objects.create(
+            company=self.company, branch=self.branch, code="FA-HR-CLEAR-01",
+            name_ar="حاسب محمول بعهدة الموظف", custodian_employee=self.employee,
+            custodian=self.employee.full_name_ar,
+            acquisition_date=date(2025, 1, 1), depreciation_start_date=date(2025, 1, 1),
+            original_cost=Decimal("30000"), useful_life_months=36,
+            asset_account=asset_account,
+            accumulated_depreciation_account=accumulated_account,
+            depreciation_expense_account=depreciation_account,
+            acquisition_counter_account=cash_account,
+            disposal_gain_loss_account=disposal_account,
+        )
+        url = f"/api/hr/end-of-service-settlements/{self.settlement.pk}/clear-custody/"
+        blocked = self.client.post(
+            url, {"notes": "تمت مراجعة الأوراق"}, format="json",
+        )
+        self.assertEqual(blocked.status_code, 400, blocked.data)
+        self.assertIn("assets", blocked.data)
+        self.settlement.refresh_from_db()
+        self.assertFalse(self.settlement.custody_cleared)
+
+        # The asset workflow clears the employee assignment only after an
+        # approved handover movement; model the resulting persisted state here.
+        asset.custodian_employee = None
+        asset.custodian = "مخزن الشركة"
+        asset.save(update_fields=("custodian_employee", "custodian"))
+        cleared = self.client.post(
+            url, {"notes": "تم تسليم الأصل للمخزن واعتماد حركة العهدة."}, format="json",
+        )
+        self.assertEqual(cleared.status_code, 200, cleared.data)
+        self.settlement.refresh_from_db()
+        self.assertTrue(self.settlement.custody_cleared)
 
     def test_custody_clearance_requires_notes_and_is_audited_before_submission(self):
         url = f"/api/hr/end-of-service-settlements/{self.settlement.pk}/clear-custody/"
