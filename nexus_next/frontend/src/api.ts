@@ -1387,7 +1387,7 @@ export type FixedAsset = {
   status: "active" | "disposed"; disposed_at: string | null; disposal_proceeds: string | null; disposal_journal: number | null; disposal_treasury_transaction: number | null;
   vendor_invoice_id: number | null; vendor_invoice_status: "draft" | "posted" | null;
   vendor_payments: {id:number;payment_number:string;payment_date:string;amount:string;status:"draft"|"posted"|"reversed";journal_entry:number|null}[];
-  accumulated_depreciation: string; accumulated_impairment?:string; net_book_value: string; created_at: string;
+  accumulated_depreciation: string; accumulated_impairment?:string; net_book_value: string; created_by:number|null; created_by_name:string|null; updated_by:number|null; updated_by_name:string|null; created_at: string; updated_at:string;
 };
 export type AssetComponent = {
   id:number;asset:number;code:string;name_ar:string;original_cost:string;salvage_value:string;
