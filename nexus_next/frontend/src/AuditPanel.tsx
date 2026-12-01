@@ -29,6 +29,10 @@ export default function AuditPanel({ companyId }: { companyId: number | null }) 
   const pageCount = Math.max(1, Math.ceil(count / pageSize));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [historyFor, setHistoryFor] = useState<{ objectId: string; documentType: string; resource: string } | null>(null);
+  const [historyItems, setHistoryItems] = useState<AuditEvent[]>([]);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyError, setHistoryError] = useState("");
 
   // إعادة الصفحة الأولى عند الانتقال إلى شركة أخرى.
   useEffect(() => { setPage(1); }, [companyId]);
@@ -61,6 +65,24 @@ useEffect(() => {
       .finally(() => { if (!cancelled) setBusy(false); });
     return () => { cancelled = true; };
   }, [companyId, from, to, action, actor, objectId, resource, document, department, page]);
+
+  // فتح سجل مستند محدد باستخدام نوع النموذج ومعرّفه معًا لمنع خلط سجلات متشابهة الأرقام.
+  const openDocumentHistory = async (item: AuditEvent) => {
+    const documentType = item.metadata?.document_type;
+    if (!companyId || typeof documentType !== "string" || !item.object_id) return;
+    setHistoryFor({ objectId: item.object_id, documentType, resource: item.resource });
+    setHistoryItems([]);
+    setHistoryError("");
+    setHistoryBusy(true);
+    try {
+      const result = await api.documentAuditHistory(companyId, item.object_id, documentType);
+      setHistoryItems(result.results);
+    } catch (reason) {
+      setHistoryError(reason instanceof Error ? reason.message : "تعذر تحميل سجل المستند.");
+    } finally {
+      setHistoryBusy(false);
+    }
+  };
 
   // تنسيق وقت الحدث للعرض بالتنسيق المحلي العربي.
 const dateTime = (value: string) => new Date(value).toLocaleString("ar-EG", {
@@ -106,7 +128,7 @@ const resourceLabel = (resource: string) => {
       {error && <div className="error-banner">{error}</div>}
       <div className="data-table-wrap">
         <table>
-          <thead><tr><th>التاريخ والوقت</th><th>المستخدم</th><th>العملية</th><th>المسار</th><th>رقم السجل</th><th>الفرع</th><th>النتيجة</th><th>تفاصيل التغيير</th><th>عنوان الشبكة</th></tr></thead>
+          <thead><tr><th>التاريخ والوقت</th><th>المستخدم</th><th>العملية</th><th>المسار</th><th>رقم السجل</th><th>الفرع</th><th>النتيجة</th><th>تفاصيل التغيير</th><th>سجل المستند</th><th>عنوان الشبكة</th></tr></thead>
           <tbody>
             {items.map(item => <tr key={item.id}>
               <td className="audit-time">{dateTime(item.created_at)}</td><td>{item.actor}</td>
@@ -114,12 +136,32 @@ const resourceLabel = (resource: string) => {
               <td title={item.resource}>{resourceLabel(item.resource)}</td><td>{item.object_id || "—"}</td>
               <td>{item.branch || "كل الشركة"}</td>
               <td><span className={item.succeeded ? "status-pill posted" : "status-pill reversed"}>{item.succeeded ? "نجاح " + item.status_code : "مرفوض " + item.status_code}</span></td>
-              <td><details><summary>عرض التفاصيل</summary><pre dir="ltr">{JSON.stringify({ before: item.metadata?.before ?? {}, after: item.metadata?.after ?? {} }, null, 2)}</pre></details></td><td className="code-cell" dir="ltr">{item.ip_address || "—"}</td>
+              <td><details><summary>عرض التفاصيل</summary><pre dir="ltr">{JSON.stringify({ before: item.metadata?.before ?? {}, after: item.metadata?.after ?? {} }, null, 2)}</pre></details></td>
+              <td>{typeof item.metadata?.document_type === "string" && item.object_id ? <button type="button" className="subtle-button" onClick={() => void openDocumentHistory(item)}>سجل المستند</button> : "—"}</td>
+              <td className="code-cell" dir="ltr">{item.ip_address || "—"}</td>
             </tr>)}
-            {!busy && !items.length && !error && <tr><td colSpan={9}>لا توجد عمليات مسجلة في الفترة المحددة أو لا تتوفر صلاحية عرض السجل.</td></tr>}
+            {!busy && !items.length && !error && <tr><td colSpan={10}>لا توجد عمليات مسجلة في الفترة المحددة أو لا تتوفر صلاحية عرض السجل.</td></tr>}
           </tbody>
         </table>
       </div>
+      {historyFor && <section className="work-panel" aria-label="سجل إجراءات المستند">
+        <div className="work-panel-head">
+          <div><h3>سجل إجراءات المستند رقم {historyFor.objectId}</h3><p>{historyFor.documentType} · {historyFor.resource}</p></div>
+          <button type="button" className="subtle-button" onClick={() => { setHistoryFor(null); setHistoryItems([]); }}>إغلاق السجل</button>
+        </div>
+        {historyBusy && <p>جارٍ تحميل سجل المستند…</p>}
+        {historyError && <div className="error-banner">{historyError}</div>}
+        {!historyBusy && !historyError && <div className="data-table-wrap"><table>
+          <thead><tr><th>التاريخ والوقت</th><th>الموظف</th><th>الإجراء</th><th>المسار</th><th>النتيجة</th><th>قبل التغيير وبعده</th></tr></thead>
+          <tbody>{historyItems.map(event => <tr key={event.id}>
+            <td className="audit-time">{dateTime(event.created_at)}</td><td>{event.actor}</td>
+            <td>{actionNames[event.action] || event.action}</td><td>{resourceLabel(event.resource)}</td>
+            <td><span className={event.succeeded ? "status-pill posted" : "status-pill reversed"}>{event.succeeded ? "نجاح" : "مرفوض"} · {event.status_code}</span></td>
+            <td><details><summary>عرض</summary><pre dir="ltr">{JSON.stringify({ before: event.metadata?.before ?? {}, after: event.metadata?.after ?? {} }, null, 2)}</pre></details></td>
+          </tr>)}
+          {!historyItems.length && <tr><td colSpan={6}>لا توجد أحداث مرتبطة بهذا المستند في السجل.</td></tr>}</tbody>
+        </table></div>}
+      </section>}
       <div className="table-pagination" aria-label="التنقل بين صفحات سجل التدقيق">
         <span>عرض {(count ? (page - 1) * pageSize + 1 : 0).toLocaleString("ar-EG")}–{Math.min(page * pageSize, count).toLocaleString("ar-EG")} من {count.toLocaleString("ar-EG")}</span>
         <div className="table-pagination-actions">
