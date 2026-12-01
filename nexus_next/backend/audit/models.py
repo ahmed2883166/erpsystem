@@ -45,6 +45,8 @@ class AuditEvent(models.Model):
     succeeded = models.BooleanField(default=False, db_index=True)
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     user_agent = models.CharField(max_length=300, blank=True)
+    actor_username_snapshot = models.CharField(max_length=150, blank=True, editable=False)
+    actor_name_snapshot = models.CharField(max_length=180, blank=True, editable=False)
     metadata = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(default=timezone.now, editable=False, db_index=True)
 
