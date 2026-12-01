@@ -1081,6 +1081,8 @@ class EmployeeDisciplinaryActionSerializer(serializers.ModelSerializer):
 
 
 class EmployeeContractSerializer(serializers.ModelSerializer):
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         request = self.context.get("request")
@@ -1120,7 +1122,7 @@ class EmployeeContractSerializer(serializers.ModelSerializer):
     class Meta:
         model = EmployeeContract
         fields = "__all__"
-        read_only_fields = ("created_by", "created_at")
+        read_only_fields = ("created_by", "created_by_name", "created_at")
 
     def validate(self, attrs):
         employee = attrs.get("employee", getattr(self.instance, "employee", None))
@@ -1143,10 +1145,12 @@ class EmployeeContractSerializer(serializers.ModelSerializer):
 
 
 class EmployeeEmploymentEventSerializer(serializers.ModelSerializer):
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+
     class Meta:
         model = EmployeeEmploymentEvent
         fields = "__all__"
-        read_only_fields = ("created_by", "created_at")
+        read_only_fields = ("created_by", "created_by_name", "created_at")
 
     def validate(self, attrs):
         employee = attrs.get("employee", getattr(self.instance, "employee", None))
