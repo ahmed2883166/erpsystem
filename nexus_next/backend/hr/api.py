@@ -458,6 +458,16 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
         return response.Response(self.get_serializer(offer).data)
 
     @decorators.action(detail=True, methods=("post",))
+    def reopen(self, request, pk=None):
+        offer = self.get_object()
+        self.check_recruitment_write(offer.candidate.request.company_id, offer.candidate.request.branch_id, admin_only=True)
+        if offer.status != RecruitmentOffer.Status.EXPIRED:
+            raise ValidationError("يمكن إعادة فتح العرض المنتهي فقط.")
+        offer.status = RecruitmentOffer.Status.DRAFT
+        offer.save(update_fields=("status",))
+        return response.Response(self.get_serializer(offer).data)
+
+    @decorators.action(detail=True, methods=("post",))
     def hire(self, request, pk=None):
         offer = self.get_object()
         candidate = offer.candidate
