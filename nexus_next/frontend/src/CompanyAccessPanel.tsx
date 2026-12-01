@@ -99,9 +99,15 @@ const saveEdit = async (row: CompanyMembership) => {
 const toggle = (items: number[], id: number, setter: (value: number[]) => void) =>
     setter(items.includes(id) ? items.filter(x => x !== id) : [...items, id]);
 
-  if (!companyId) return <section className="work-panel"><div className="table-empty">اختر الشركة لإدارة المستخدمين والصلاحيات.</div></section>;
+  if (!companyId) return <section className="work-panel company-access-panel"><div className="table-empty">اختر الشركة لإدارة المستخدمين والصلاحيات.</div></section>;
   return <section className="work-panel">
     <div className="work-panel-head"><div><h2>إدارة المستخدمين والصلاحيات</h2><p>تحديد دور كل مستخدم ونطاق الفروع المسموح له بالوصول إليها.</p></div><span className="coming-soon">{canManage ? "مدير الشركة" : "عرض فقط"}</span></div>
+    <div className="access-overview-grid" aria-label="ملخص عضويات الشركة">
+      <div className="access-overview-card"><span className="access-overview-icon"><AdmIcon name="users" size={19} /></span><div className="access-overview-copy"><span>إجمالي المستخدمين</span><strong>{rows.length.toLocaleString("ar-EG")}</strong></div></div>
+      <div className="access-overview-card"><span className="access-overview-icon"><AdmIcon name="approvals" size={19} /></span><div className="access-overview-copy"><span>العضويات النشطة</span><strong>{rows.filter(row => row.is_active).length.toLocaleString("ar-EG")}</strong></div></div>
+      <div className="access-overview-card"><span className="access-overview-icon"><AdmIcon name="settings" size={19} /></span><div className="access-overview-copy"><span>مديرو الشركة</span><strong>{rows.filter(row => row.role === "admin").length.toLocaleString("ar-EG")}</strong></div></div>
+      <div className="access-overview-card"><span className="access-overview-icon"><AdmIcon name="monitor" size={19} /></span><div className="access-overview-copy"><span>مستخدمون بنطاق فروع محدد</span><strong>{rows.filter(row => !row.all_branches).length.toLocaleString("ar-EG")}</strong></div></div>
+    </div>
     {error && <div className="error-banner">{error}</div>}
     {notice && <div className="success-banner">{notice}</div>}
     {canManage && <>
