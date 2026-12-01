@@ -99,7 +99,7 @@ def _target_before_request(request):
     company_id = getattr(instance, "company_id", None)
     branch_id = getattr(instance, "branch_id", None)
     if company_id is None:
-        for relation_name in ("order", "invoice", "movement", "transfer", "employee", "cycle", "receipt", "rfq", "quotation", "count", "warehouse", "policy"):
+        for relation_name in ("order", "invoice", "purchase_order", "sales_order", "sales_invoice", "movement", "transfer", "employee", "cycle", "receipt", "rfq", "quotation", "count", "warehouse", "policy"):
             related = getattr(instance, relation_name, None)
             if related is None:
                 continue
