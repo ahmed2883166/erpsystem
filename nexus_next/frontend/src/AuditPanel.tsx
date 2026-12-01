@@ -102,7 +102,7 @@ const resourceLabel = (resource: string) => {
       {error && <div className="error-banner">{error}</div>}
       <div className="data-table-wrap">
         <table>
-          <thead><tr><th>التاريخ والوقت</th><th>المستخدم</th><th>العملية</th><th>المسار</th><th>رقم السجل</th><th>الفرع</th><th>النتيجة</th><th>عنوان الشبكة</th></tr></thead>
+          <thead><tr><th>التاريخ والوقت</th><th>المستخدم</th><th>العملية</th><th>المسار</th><th>رقم السجل</th><th>الفرع</th><th>النتيجة</th><th>تفاصيل التغيير</th><th>عنوان الشبكة</th></tr></thead>
           <tbody>
             {items.map(item => <tr key={item.id}>
               <td className="audit-time">{dateTime(item.created_at)}</td><td>{item.actor}</td>
@@ -110,9 +110,9 @@ const resourceLabel = (resource: string) => {
               <td title={item.resource}>{resourceLabel(item.resource)}</td><td>{item.object_id || "—"}</td>
               <td>{item.branch || "كل الشركة"}</td>
               <td><span className={item.succeeded ? "status-pill posted" : "status-pill reversed"}>{item.succeeded ? "نجاح " + item.status_code : "مرفوض " + item.status_code}</span></td>
-              <td className="code-cell" dir="ltr">{item.ip_address || "—"}</td>
+              <td><details><summary>عرض التفاصيل</summary><pre dir="ltr">{JSON.stringify({ before: item.metadata?.before ?? {}, after: item.metadata?.after ?? {} }, null, 2)}</pre></details></td><td className="code-cell" dir="ltr">{item.ip_address || "—"}</td>
             </tr>)}
-            {!busy && !items.length && !error && <tr><td colSpan={8}>لا توجد عمليات مسجلة في الفترة المحددة أو لا تتوفر صلاحية عرض السجل.</td></tr>}
+            {!busy && !items.length && !error && <tr><td colSpan={9}>لا توجد عمليات مسجلة في الفترة المحددة أو لا تتوفر صلاحية عرض السجل.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -124,7 +124,7 @@ const resourceLabel = (resource: string) => {
           <button type="button" className="subtle-button" disabled={busy || page >= pageCount} onClick={() => setPage(value => Math.min(pageCount, value + 1))}>التالي <AdmIcon name="reports" size={16} /></button>
         </div>
       </div>
-      <p className="asset-report-note">لا يسجل النظام محتوى الطلبات أو كلمات المرور أو بيانات الفواتير داخل سجل التدقيق. السجلات للعرض فقط ولا يمكن تعديلها أو حذفها من واجهة النظام.</p>
+      <p className="asset-report-note">يعرض سجل التدقيق هوية المنفذ وبيانات المستند التشغيلية المسموح بها قبل التغيير وبعده. لا تُحفظ كلمات المرور أو محتويات الموارد البشرية الحساسة، والسجل للقراءة فقط.</p>
     </>}
   </section>;
 }
