@@ -75,7 +75,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="endofserviceruleset",
-            constraint=models.CheckConstraint(condition=models.Q(("monthly_multiplier__gt", 0), ("max_service_months__gt", 0)), name="ck_hr_eos_rule_values"),
+            constraint=models.CheckConstraint(condition=models.Q(("monthly_multiplier__gt", 0), ("max_service_months__gt", 0), ("max_service_months__lte", 20)), name="ck_hr_eos_rule_values"),
         ),
         migrations.AddConstraint(
             model_name="endofservicesettlement",
