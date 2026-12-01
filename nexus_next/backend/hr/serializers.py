@@ -1087,6 +1087,11 @@ class EmployeeContractSerializer(serializers.ModelSerializer):
         start = attrs.get("start_date", getattr(self.instance, "start_date", None))
         end = attrs.get("end_date", getattr(self.instance, "end_date", None))
         salary = attrs.get("basic_salary_snapshot", getattr(self.instance, "basic_salary_snapshot", None))
+        if employee and not self._can_view_contract_salary and self.instance is None and "basic_salary_snapshot" not in attrs:
+            if employee.basic_salary <= 0:
+                raise serializers.ValidationError({"employee": "يجب تحديد الراتب من مدير الموارد البشرية أو مسؤول الرواتب قبل إنشاء العقد."})
+            attrs["basic_salary_snapshot"] = employee.basic_salary
+            salary = employee.basic_salary
         if employee and currency and currency.pk != employee.currency_id:
             raise serializers.ValidationError({"currency": "عملة العقد يجب أن تطابق عملة الموظف."})
         if start and end and end < start:
