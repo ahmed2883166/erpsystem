@@ -117,3 +117,18 @@
 - اجتاز Owner Toolkit Windows validation بعد إصلاح فحص CI الذي كان يبحث عن نص في موضع غير صحيح رغم أن مسار الإصلاح موجود فعليًا.
 - اجتاز frontend build على commit سابق لهذه التعديلات؛ يجب الاعتماد على نتيجة أحدث commit قبل إعلان نجاح النسخة الحالية.
 - لا تزال اختبارات Backend HR وWindows portable package build والاختبارات الكاملة قيد التحقق.
+
+
+## 7. نتيجة التحقق على commit 1d9cd4824e7dc3934c77860c8ac2092b8df5acc4 — 2026-12-01
+
+- اكتمل workflow ‏Admrail ERP v2 CI بنتيجة success على نفس commit.
+- اجتاز backend: فحص Django، فحص migrations، تطبيق migrations على PostgreSQL 16 الاختباري، بيانات العملات المرجعية، اختبارات HR الصريحة، واختبارات الباك إند الكاملة.
+- اجتاز frontend: تثبيت الاعتماديات، npm audit، typecheck، الاختبارات، وproduction build.
+- اجتاز Windows scripts: فحص حماية DPAPI، بناء الواجهة، تحليل سكربتات PowerShell، ACL لملفات الأسرار، تنظيف النسخ المؤقتة، وبناء حزمتَي Trial وPortable.
+- اجتاز PostgreSQL backup/restore round-trip في قاعدة اختبار منفصلة.
+- اجتاز CodeQL وBalance Sheet Focused Regression وWindows PowerShell validation على نفس commit.
+- حُزمتا Windows نُشرتا كـ artifacts: Admrail-ERP-v2-Portable-Windows وAdmrail-ERP-v2-Trial-Windows. هذه حزم CI وليست إثبات تشغيل على جهاز العميل.
+- اختبارات 500K inventory و500K accounting ظهرت skipped عمدًا في CI العادي؛ لأنها opt-in ولا تعمل إلا عند تشغيل workflow يدويًا مع run_heavy_benchmarks=true. لا تُحسب نجاحًا ولا فشلًا، ولم يتم تنفيذها في هذا التشغيل.
+- لم يُختبر بعد تسجيل الدخول الفعلي على جهاز Windows الخاص بالعميل، ولا اختبار دورة ERP متكاملة بعينة تشغيل فعلية من مستند حتى القوائم المالية.
+- لم تتغير قاعدة البيانات أو كلمات المرور أو مفاتيح التشفير، ولم يُجر أي تعديل على main.
+
