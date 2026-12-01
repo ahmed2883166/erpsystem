@@ -1596,6 +1596,7 @@ export const hrApi = {
   leaveBalances: (companyId:number) => request<HrLeaveBalance[]>(`/api/hr/leave-balances/?company=${companyId}&ordering=-year,employee__code`),
   // إنشاء أو تحديث رصيد إجازة سنوي.
   createLeaveBalance: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrLeaveBalance>("/api/hr/leave-balances/", {method:"POST",body:JSON.stringify(payload)}); },
+  updateLeaveBalance: async (id:number,payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrLeaveBalance>(`/api/hr/leave-balances/${id}/`, {method:"PATCH",body:JSON.stringify(payload)}); },
   // جلب طلبات إجازات الموظفين.
   leaveRequests: (companyId:number) => request<HrLeaveRequest[]>(`/api/hr/leave-requests/?company=${companyId}&ordering=-start_date`),
   // تسجيل طلب إجازة جديد.
