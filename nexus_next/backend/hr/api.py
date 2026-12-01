@@ -349,7 +349,7 @@ class RecruitmentInterviewViewSet(RecruitmentScopedViewSet):
     scope_via_candidate = True
     queryset = RecruitmentInterview.objects.select_related("candidate", "candidate__request", "candidate__request__company", "interviewer").all()
     serializer_class = RecruitmentInterviewSerializer
-    filterset_fields = ("candidate", "result")
+    filterset_fields = ("candidate", "candidate__request__company", "result")
     ordering_fields = ("scheduled_at", "created_at")
 
     def perform_create(self, serializer):
