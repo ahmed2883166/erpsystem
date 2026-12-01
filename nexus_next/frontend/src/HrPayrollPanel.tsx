@@ -31,7 +31,8 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [components, setComponents] = useState<HrPayrollComponent[]>([]);
   const [attendance, setAttendance] = useState<HrAttendance[]>([]);
   const [employeeComponents, setEmployeeComponents] = useState<HrEmployeeComponent[]>([]);
-  const [leaveRequests, setLeaveRequests] = useState<HrLeaveRequest[]>([]);\n  const [leaveBalances, setLeaveBalances] = useState<HrLeaveBalance[]>([]);
+  const [leaveRequests, setLeaveRequests] = useState<HrLeaveRequest[]>([]);
+  const [leaveBalances, setLeaveBalances] = useState<HrLeaveBalance[]>([]);
   const [disciplinaryActions, setDisciplinaryActions] = useState<HrDisciplinaryAction[]>([]);
   const [loans, setLoans] = useState<HrEmployeeLoan[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -68,7 +69,8 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
     });
   }, [attendanceMonth]);
   const [assignmentDraft, setAssignmentDraft] = useState({employee:"",component:"",value:"",effective_from:new Date().toISOString().slice(0,10),effective_to:""});
-  const [leaveDraft, setLeaveDraft] = useState({employee:"",kind:"annual" as HrLeaveRequest["kind"],start_date:new Date().toISOString().slice(0,10),end_date:new Date().toISOString().slice(0,10),days:"1",reason:""});\n  const [leaveBalanceDraft, setLeaveBalanceDraft] = useState({employee:"",kind:"annual" as HrLeaveBalance["kind"],year:String(new Date().getFullYear()),opening_days:"0",accrued_days:"0",carryover_days:"0",adjustment_days:"0",notes:""});
+  const [leaveDraft, setLeaveDraft] = useState({employee:"",kind:"annual" as HrLeaveRequest["kind"],start_date:new Date().toISOString().slice(0,10),end_date:new Date().toISOString().slice(0,10),days:"1",reason:""});
+  const [leaveBalanceDraft, setLeaveBalanceDraft] = useState({employee:"",kind:"annual" as HrLeaveBalance["kind"],year:String(new Date().getFullYear()),opening_days:"0",accrued_days:"0",carryover_days:"0",adjustment_days:"0",notes:""});
   const [disciplineDraft, setDisciplineDraft] = useState({employee:"",kind:"written_warning" as HrDisciplinaryAction["kind"],incident_date:new Date().toISOString().slice(0,10),effective_from:"",effective_to:"",deduction_amount:"0",reason:"",employee_response:"",reference:""});
   const [loanDraft, setLoanDraft] = useState({employee:"",reference:"",issue_date:new Date().toISOString().slice(0,10),first_due_date:new Date().toISOString().slice(0,10),receivable_account:"",principal:"0",installment_count:"1",installment_amount:"0",notes:""});
   const [salaryDraft, setSalaryDraft] = useState({employee:"",effective_date:new Date().toISOString().slice(0,10),raise_mode:"percentage" as "percentage"|"amount",raise_value:"0",change_type:"annual_raise",reason:""});
