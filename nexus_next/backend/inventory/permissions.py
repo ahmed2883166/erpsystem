@@ -29,10 +29,13 @@ class InventoryAccessPermission(CompanyRolePermission):
             if view_name in self.restricted_read_viewsets or action in self.restricted_read_actions:
                 company_id = _requested_company_id(request)
                 restricted_roles = ("warehouse_clerk", "sales_manager", "sales_officer")
-                if company_id and has_company_role(request.user, company_id, restricted_roles):
-                    return False
-                if not company_id and has_company_role_anywhere(request.user, restricted_roles):
-                    return False
+                # A global superuser may inspect operational reports; ordinary
+                # warehouse clerks and sales roles remain restricted.
+                if not request.user.is_superuser or is_platform_owner(request.user):
+                    if company_id and has_company_role(request.user, company_id, restricted_roles):
+                        return False
+                    if not company_id and has_company_role_anywhere(request.user, restricted_roles):
+                        return False
             return super().has_permission(request, view)
 
         if view_name == "StockMovementViewSet" and action == "create":
