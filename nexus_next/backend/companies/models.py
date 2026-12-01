@@ -241,6 +241,7 @@ class CompanyMembership(models.Model):
         PAYROLL_OFFICER = "payroll_officer", "مسؤول الرواتب"
         ATTENDANCE_OFFICER = "attendance_officer", "مسؤول الحضور والانصراف"
         HR_AUDITOR = "hr_auditor", "مراجع الموارد البشرية"
+        INTERNAL_AUDITOR = "internal_auditor", "مراجع داخلي"
         EMPLOYEE = "employee", "موظف"
 
     user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="company_memberships")
