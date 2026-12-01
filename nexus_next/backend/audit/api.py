@@ -138,6 +138,7 @@ class AuditEventListView(APIView):
             qs = qs.filter(
                 Q(actor_username_snapshot__icontains=actor)
                 | Q(actor_name_snapshot__icontains=actor)
+                | Q(actor__username__icontains=actor)
             )
 
         action = request.query_params.get("action")
@@ -176,8 +177,8 @@ class AuditEventListView(APIView):
                 "request_id": str(event.request_id),
                 "created_at": event.created_at,
                 "actor_id": event.actor_id,
-                "actor_username": event.actor_username_snapshot or (event.actor.username if event.actor else None),
-                "actor": event.actor_name_snapshot or (event.actor.get_full_name() or event.actor.username if event.actor else "مستخدم غير مسجل"),
+                "actor_username": event.actor_username_snapshot or None,
+                "actor": event.actor_name_snapshot or ("الاسم التاريخي غير محفوظ" if event.actor_id else "مستخدم غير مسجل"),
                 "company_id": event.company_id,
                 "company": event.company.name_ar if event.company else None,
                 "branch_id": event.branch_id,
