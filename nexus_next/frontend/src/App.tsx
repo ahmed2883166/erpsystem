@@ -716,6 +716,15 @@ export default function App() {
     if (membershipRole === "internal_auditor") {
       return navigation.filter((item) => !["hr", "setup", "backup", "approvals", "access"].includes(item.id));
     }
+    if (membershipRole === "purchasing_manager" || membershipRole === "purchasing_officer") {
+      return navigation.filter((item) => ["purchasing", "suppliers", "inventory", "about"].includes(item.id));
+    }
+    if (membershipRole === "sales_manager" || membershipRole === "sales_officer") {
+      return navigation.filter((item) => ["sales-workflow", "customers", "inventory", "about"].includes(item.id));
+    }
+    if (membershipRole === "warehouse_manager") {
+      return navigation.filter((item) => ["inventory", "about"].includes(item.id));
+    }
     if (isHrOnlyRole(membershipRole)) {
       const canReviewHrAudit = membershipRole === "hr_manager" || membershipRole === "hr_auditor";
       return navigation.filter((item) =>
@@ -774,7 +783,9 @@ export default function App() {
     api.currentMembership(companyId).then((membership) => {
       if (cancelled) return;
       setMembershipRole(membership.role);
-      if (membership.role === "warehouse_clerk") setActive("inventory");
+      if (membership.role === "warehouse_clerk" || membership.role === "warehouse_manager") setActive("inventory");
+      else if (membership.role === "purchasing_manager" || membership.role === "purchasing_officer") setActive("purchasing");
+      else if (membership.role === "sales_manager" || membership.role === "sales_officer") setActive("sales-workflow");
       else if (isHrOnlyRole(membership.role)) setActive("hr");
     }).catch((reason: Error) => {
       if (!cancelled) setError(reason.message || "تعذر تحميل صلاحيات المستخدم.");
