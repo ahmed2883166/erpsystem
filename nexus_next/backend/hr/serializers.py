@@ -217,7 +217,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
             user and user.is_authenticated and (
                 user.is_superuser or user.has_perm("hr.view_sensitive_employee_data")
                 or role in ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
-                or (self.instance is not None and self.instance.user_id == user.pk)
+                or getattr(self.instance, "user_id", None) == user.pk
             )
         )
         if not self._can_view_compensation:
