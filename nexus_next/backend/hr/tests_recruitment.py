@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from companies.models import Branch, Company, Currency
@@ -34,7 +35,7 @@ class RecruitmentWorkflowTests(TestCase):
             company=self.company, code="G3", name_ar="الدرجة الثالثة",
             min_salary=Decimal("15000"), max_salary=Decimal("10000"),
         )
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             grade.full_clean()
 
     def test_position_rejects_grade_from_another_company(self):
