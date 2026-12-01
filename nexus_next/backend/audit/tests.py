@@ -79,6 +79,31 @@ class AuditTrailMiddlewareTests(TestCase):
         self.assertEqual(event.object_id, str(self.branch.pk))
         self.assertEqual(event.actor_username_snapshot, "audit-user")
 
+    def test_document_create_records_resolved_type_and_created_object_id(self):
+        created = {}
+
+        def create_branch(_request):
+            created["branch"] = Branch.objects.create(
+                company=self.company, code="NEW", name_ar="فرع جديد",
+            )
+            return JsonResponse({"id": created["branch"].pk}, status=201)
+
+        middleware = AuditTrailMiddleware(create_branch)
+        request = self.factory.post(
+            "/api/setup/branches/",
+            data=json.dumps({"company": self.company.pk}),
+            content_type="application/json",
+        )
+        request.user = self.user
+        middleware(request)
+
+        event = AuditEvent.objects.get()
+        self.assertEqual(event.object_id, str(created["branch"].pk))
+        self.assertEqual(event.company, self.company)
+        self.assertEqual(event.action, AuditEvent.Action.CREATE)
+        self.assertEqual(event.metadata["document_type"], "companies.branch")
+        self.assertEqual(event.metadata["after"]["code"], "NEW")
+
     def test_document_snapshot_includes_sales_line_price_and_discount_values(self):
         class Rows(list):
             def all(self):
