@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import AdmIcon from "./AdmIcon";
 
 type Props = { onClose?: () => void };
 
@@ -50,7 +51,7 @@ export default function AboutPanel({ onClose }: Props) {
   return <section className="work-panel about-program-panel" aria-labelledby="about-program-title">
     <div className="work-panel-head">
       <div><p className="eyebrow">ADMRAIL ERP · معلومات المنتج</p><h2 id="about-program-title">عن البرنامج وحقوق الملكية</h2><p>معلومات الإصدار، ورؤية المنتج، والمبادئ التي يستند إليها تصميم النظام.</p></div>
-      {onClose && <button type="button" className="subtle-button" onClick={onClose}>إغلاق</button>}
+      {onClose && <button type="button" className="subtle-button" onClick={onClose}><AdmIcon name="close" size={16} /> إغلاق</button>}
     </div>
 
     <div className="metrics-grid about-info-grid">
