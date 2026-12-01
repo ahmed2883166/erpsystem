@@ -91,7 +91,7 @@ class EmployeeSensitiveDataTests(TestCase):
         ).data
         self.assertEqual(data["national_id"], "••••••••")
         self.assertEqual(data["insurance_number"], "••••••••")
-        self.assertEqual(data["bank_account"], "••••••••")
+        self.assertNotIn("bank_account", data)
 
     def test_masked_values_cannot_overwrite_identifiers_on_unauthorized_update(self):
         CompanyMembership.objects.create(
