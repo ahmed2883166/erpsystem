@@ -1818,6 +1818,9 @@ class PurchasingWorkflowTests(APITestCase):
         )
         self.assertEqual(reversed_response.status_code, 200, reversed_response.data)
         self.assertEqual(reversed_response.data["status"], "reversed")
+        self.assertEqual(reversed_response.data["reversed_by"], self.user.pk)
+        self.assertEqual(reversed_response.data["reversed_by_name"], self.user.username)
+        self.assertIsNotNone(reversed_response.data["reversed_at"])
         reversal_id = reversed_response.data["reversal_journal_entry"]
         original = JournalEntry.objects.get(pk=original_entry_id)
         reversal = JournalEntry.objects.get(pk=reversal_id)
