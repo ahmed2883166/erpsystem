@@ -237,6 +237,9 @@ class EmployeeSerializer(serializers.ModelSerializer):
         read_only_fields = ("created_at", "updated_at")
         extra_kwargs = {"currency": {"required": False}}
 
+    change_reason = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=2000)
+    effective_date = serializers.DateField(write_only=True, required=False)
+
     def validate(self, attrs):
         """التحقق من صحة البيانات والعلاقات المرتبطة قبل حفظ السجل."""
         company = attrs.get("company", getattr(self.instance, "company", None))
@@ -325,8 +328,57 @@ class EmployeeSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
     def update(self, instance, validated_data):
+        """Save employee changes and append an immutable event for material job changes."""
+        from django.db import transaction
+
+        change_reason = validated_data.pop("change_reason", "")
+        effective_date = validated_data.pop("effective_date", None)
+        tracked_fields = ("branch", "department", "position", "status", "employment_status")
+        previous = {
+            field: getattr(instance, f"{field}_id", None) if field in ("branch", "department", "position")
+            else getattr(instance, field)
+            for field in tracked_fields
+        }
         self._synchronize_employment_status(validated_data, instance)
-        return super().update(instance, validated_data)
+        with transaction.atomic():
+            updated = super().update(instance, validated_data)
+            changed = [
+                field for field in tracked_fields
+                if previous[field] != (
+                    getattr(updated, f"{field}_id", None) if field in ("branch", "department", "position")
+                    else getattr(updated, field)
+                )
+            ]
+            if changed:
+                if not change_reason.strip():
+                    raise serializers.ValidationError({
+                        "change_reason": "سبب التغيير مطلوب عند تعديل الحالة أو الفرع أو الإدارة أو المسمى الوظيفي."
+                    })
+                event_type = (
+                    EmployeeEmploymentEvent.EventType.STATUS_CHANGE
+                    if "status" in changed or "employment_status" in changed
+                    else EmployeeEmploymentEvent.EventType.TRANSFER
+                    if "branch" in changed or "department" in changed
+                    else EmployeeEmploymentEvent.EventType.PROMOTION
+                )
+                request = self.context.get("request")
+                actor = getattr(request, "user", None)
+                EmployeeEmploymentEvent.objects.create(
+                    employee=updated,
+                    event_type=event_type,
+                    effective_date=effective_date or timezone.localdate(),
+                    previous_branch_id=previous["branch"],
+                    new_branch=updated.branch,
+                    previous_department_id=previous["department"],
+                    new_department=updated.department,
+                    previous_position_id=previous["position"],
+                    new_position=updated.position,
+                    previous_status=previous["status"],
+                    new_status=updated.status,
+                    reason=change_reason.strip(),
+                    created_by=actor if getattr(actor, "is_authenticated", False) else None,
+                )
+            return updated
 
 
 class PayrollComponentSerializer(serializers.ModelSerializer):
