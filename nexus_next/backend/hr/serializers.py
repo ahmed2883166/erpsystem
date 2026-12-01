@@ -179,6 +179,10 @@ class RecruitmentOfferSerializer(serializers.ModelSerializer):
         candidate = attrs.get("candidate", getattr(self.instance, "candidate", None))
         currency = attrs.get("currency", getattr(self.instance, "currency", None))
         salary = attrs.get("salary", getattr(self.instance, "salary", 0))
+        start_date = attrs.get("proposed_start_date", getattr(self.instance, "proposed_start_date", None))
+        end_date = attrs.get("contract_end_date", getattr(self.instance, "contract_end_date", None))
+        if end_date and start_date and end_date < start_date:
+            raise serializers.ValidationError({"contract_end_date": "نهاية العقد تسبق تاريخ بدء العمل."})
         if candidate and candidate.request.status != RecruitmentRequest.Status.APPROVED:
             raise serializers.ValidationError({"candidate": "طلب التوظيف غير معتمد."})
         if candidate and currency and currency.pk != candidate.request.company.base_currency_id:
