@@ -94,6 +94,9 @@ const resourceLabel = (resource: string) => {
           <option value="create">إنشاء</option><option value="update">تعديل</option>
           <option value="delete">حذف</option><option value="action">إجراء / ترحيل / اعتماد</option>
         </select></label>
+        <label>الموظف<input value={actor} onChange={event => { setActor(event.target.value); setPage(1); }} placeholder="اسم المستخدم أو الموظف" /></label>
+        <label>رقم المستند<input value={objectId} onChange={event => { setObjectId(event.target.value); setPage(1); }} placeholder="رقم السجل" /></label>
+        <label>القسم / المسار<input value={resource} onChange={event => { setResource(event.target.value); setPage(1); }} placeholder="مثل purchasing أو sales" /></label>
         <div className="audit-count">{busy ? "جارٍ التحميل…" : count.toLocaleString("ar-EG") + " سجل إجمالي"}</div>
       </div>
       {error && <div className="error-banner">{error}</div>}
