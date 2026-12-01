@@ -979,7 +979,7 @@ class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
         trip = EmployeeBusinessTrip.objects.select_for_update(of=("self",)).select_related(
             "employee", "employee__company", "employee__branch", "advance_transaction",
         ).get(pk=self.get_object().pk)
-        self.check_employee_write(trip.employee, admin_only=True)
+        self.check_employee_write(trip.employee)
         if trip.status != EmployeeBusinessTrip.Status.APPROVED or not trip.advance_transaction_id:
             raise ValidationError("اعتمد المأمورية وجهّز مستند صرف السلفة أولًا.")
         document = TreasuryTransaction.objects.select_for_update(of=("self",)).get(pk=trip.advance_transaction_id)
@@ -1183,7 +1183,7 @@ class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
             "employee", "employee__company", "employee__branch",
             "settlement_cash_transaction",
         ).get(pk=self.get_object().pk)
-        self.check_employee_write(trip.employee, admin_only=True)
+        self.check_employee_write(trip.employee)
         if trip.status != EmployeeBusinessTrip.Status.SETTLED or not trip.settlement_cash_transaction_id:
             raise ValidationError("لا يوجد سند نقدي مرتبط بتسوية هذه المأمورية.")
         document = TreasuryTransaction.objects.select_for_update(of=("self",)).get(
