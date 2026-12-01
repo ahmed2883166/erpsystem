@@ -41,7 +41,7 @@ class InventoryAccessPermission(CompanyRolePermission):
             except (TypeError, ValueError):
                 return False
             return has_company_role(
-                request.user, company_id, ("admin", "accountant", "warehouse_clerk")
+                request.user, company_id, ("admin", "accountant", "warehouse_manager", "warehouse_clerk")
             )
 
         return super().has_permission(request, view)
