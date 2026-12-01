@@ -8,6 +8,7 @@ import DocumentAuditHistoryButton from "./DocumentAuditHistoryButton";
 import { formatMoney, sumDecimalToFixed } from "./formatters";
 import { inventoryBalancePresentation } from "./statusPresentation";
 import StockTransfersPanel from "./StockTransfersPanel";
+import DocumentAuditHistoryButton from "./DocumentAuditHistoryButton";
 import CustomExcelExportButton from "./CustomExcelExportButton";
 import InventoryNRVPanel from "./InventoryNRVPanel";
 import { accountRoleApi, api, inventoryApi, stockApi, type Account, type AccountRole, type Branch, type Company, type InventoryCategory, type InventoryLocation, type InventoryUnit, type Product, type InventoryReconciliation, type InventoryValuationIntegrity, type InventoryCostAging, type InventoryCount, type InventoryStockAging, type StockBalance, type StockCard, type StockMovement, type Warehouse, type WarehouseProductSetting, type InventoryReorderSuggestions } from "./api";
@@ -355,7 +356,7 @@ const submit = async (event: React.FormEvent) => {
             {counts.filter((item) => `${item.count_number} ${item.warehouse_name}`.toLowerCase().includes(search.toLowerCase())).map((item) => <tr key={item.id}>
               <td className="code-cell">{item.count_number}</td><td>{item.count_date}</td><td>{item.warehouse_name}</td><td>{item.lines_count}</td><td>{item.created_by_name || "غير مسجل في السجل القديم"}</td><td>{item.posted_by_name || (item.status === "posted" ? "غير مسجل في السجل القديم" : "لم يُرحّل بعد")}</td><td>{item.posted_at ? new Date(item.posted_at).toLocaleString("ar-EG") : "—"}</td>
               <td><span className={`status-pill ${item.status === "posted" ? "posted" : item.status === "cancelled" ? "reversed" : "draft"}`}>{item.status === "posted" ? "مرحّل" : item.status === "cancelled" ? "ملغي" : "قيد العد"}</span></td>
-              <td><button type="button" className="subtle-button" onClick={() => setSelectedCountId(item.id)}>عرض البنود</button></td>
+              <td><DocumentAuditHistoryButton companyId={companyId} documentId={item.id} documentType="inventory.inventorycount" /> <button type="button" className="subtle-button" onClick={() => setSelectedCountId(item.id)}>عرض البنود</button></td>
             </tr>)}
             {!counts.length && <tr><td colSpan={9}>لا توجد مستندات جرد. ابدأ جردًا جديدًا من زر إضافة جديد.</td></tr>}
           </tbody></table></div>
