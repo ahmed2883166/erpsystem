@@ -4,7 +4,7 @@ export type AdmIconName =
   | "dashboard" | "journal" | "accounts" | "cost-centers" | "calendar" | "refresh"
   | "customers" | "sales" | "suppliers" | "purchases" | "inventory" | "treasury"
   | "assets" | "hr" | "reports" | "tax" | "backup" | "settings" | "monitor"
-  | "approvals" | "users" | "about" | "add" | "save" | "disable";
+  | "approvals" | "users" | "about" | "add" | "save" | "disable" | "edit" | "export" | "close" | "check" | "print";
 
 const paths: Record<AdmIconName, ReactNode> = {
   dashboard: <><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></>,
@@ -32,6 +32,11 @@ const paths: Record<AdmIconName, ReactNode> = {
   add: <><path d="M12 5v14M5 12h14"/></>,
   save: <><path d="M5 3h12l4 4v14H3V3h2Z"/><path d="M7 3v6h10V3M7 21v-7h10v7"/></>,
   disable: <><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></>,
+  edit: <><path d="m15 5 4 4M4 20l4-.8L19 8a2.8 2.8 0 0 0-4-4L4 15v5Z"/></>,
+  export: <><path d="M12 3v12m-4-4 4 4 4-4"/><path d="M5 17v4h14v-4"/></>,
+  close: <><path d="m6 6 12 12M18 6 6 18"/></>,
+  check: <><path d="m5 12 4 4L19 6"/></>,
+  print: <><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7z"/></>,
 };
 
 export default function AdmIcon({ name, size = 20, strokeWidth = 1.8, ...props }: SVGProps<SVGSVGElement> & { name: AdmIconName; size?: number; strokeWidth?: number }) {
