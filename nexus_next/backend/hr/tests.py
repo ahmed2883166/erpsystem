@@ -1199,6 +1199,64 @@ class EmployeeBusinessTripWorkflowTests(TestCase):
 
 
 
+    def test_trip_expense_overrun_creates_employee_payable_and_payment_draft(self):
+        created = self._create_trip()
+        self.assertEqual(created.status_code, 201, created.data)
+        trip_id = created.data["id"]
+        self.client.force_authenticate(user=self.approver)
+        approved = self.client.post(
+            f"/api/hr/business-trips/{trip_id}/approve/", {}, format="json",
+        )
+        self.assertEqual(approved.status_code, 200, approved.data)
+        prepared = self.client.post(
+            f"/api/hr/business-trips/{trip_id}/prepare-advance/",
+            {
+                "treasury_account_id": self.treasury_account.pk,
+                "receivable_account_id": self.receivable_account.pk,
+                "transaction_date": "2026-12-09",
+            },
+            format="json",
+        )
+        self.assertEqual(prepared.status_code, 201, prepared.data)
+
+        def mark_advance_posted(document_id, actor):
+            document = TreasuryTransaction.objects.get(pk=document_id)
+            document.status = TreasuryTransaction.Status.POSTED
+            document.save(update_fields=("status",))
+            return document
+
+        with patch("hr.api.post_treasury_transaction", side_effect=mark_advance_posted):
+            posted = self.client.post(
+                f"/api/hr/business-trips/{trip_id}/post-advance/", {}, format="json",
+            )
+        self.assertEqual(posted.status_code, 200, posted.data)
+
+        self.client.force_authenticate(user=self.accountant)
+        with patch(
+            "accounting.services.post_journal",
+            side_effect=lambda entry_id, actor=None: JournalEntry.objects.get(pk=entry_id),
+        ):
+            settled = self.client.post(
+                f"/api/hr/business-trips/{trip_id}/settle/",
+                {
+                    "actual_expenses": "1200",
+                    "settlement_date": "2026-12-13",
+                    "expense_account_id": self.expense_account.pk,
+                    "payable_account_id": self.payable_account.pk,
+                    "settlement_treasury_account_id": self.treasury_account.pk,
+                },
+                format="json",
+            )
+        self.assertEqual(settled.status_code, 200, settled.data)
+        self.assertEqual(settled.data["settlement_cash_transaction_kind"], TreasuryTransaction.Kind.PAYMENT)
+        self.assertEqual(settled.data["settlement_cash_transaction_status"], TreasuryTransaction.Status.DRAFT)
+        payment = TreasuryTransaction.objects.get(pk=settled.data["settlement_cash_transaction_id"])
+        self.assertEqual(payment.amount, Decimal("200.0000"))
+        entry = JournalEntry.objects.get(pk=settled.data["settlement_journal_entry"])
+        payable_line = entry.lines.get(account=self.payable_account)
+        self.assertEqual(payable_line.credit, Decimal("200.0000"))
+
+
 class HRSensitiveRecordAccessTests(TestCase):
     def setUp(self):
         self.currency = Currency.objects.get_or_create(
