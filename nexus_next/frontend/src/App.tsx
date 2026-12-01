@@ -902,7 +902,7 @@ const postDraft = async (entry: Journal) => {
     return <LoginPanel onLogin={() => setAuthRefresh((value) => value + 1)} />;
   }
   if (isPlatformOwner) {
-    return <OwnerPortalPanel companies={companies} onCompaniesChanged={setCompanies} onLogout={logoutCurrentUser} />;
+    return <OwnerPortalPanel companies={companies} onCompaniesChanged={setCompanies} onLogout={logoutCurrentUser} themePreference={themePreference} onThemePreferenceChange={changeThemePreference} effectiveTheme={effectiveTheme} />;;
   }
 
   return (
