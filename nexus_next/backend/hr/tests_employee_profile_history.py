@@ -406,3 +406,49 @@ class EmployeeProfileHistoryTests(TestCase):
         self.assertEqual(retried.status_code, 200, retried.data)
         self.assertEqual(JournalEntry.objects.filter(company=self.company, entry_number=f"EOS-ACCR-{settlement_id}").count(), 1)
         self.assertEqual(TreasuryTransaction.objects.filter(company=self.company, reference=f"EOS:{settlement_id}").count(), 1)
+
+    def test_end_of_service_approval_action_exists_and_prevents_self_approval(self):
+        self.employee.status = Employee.Status.RESIGNED
+        self.employee.termination_date = date(2026, 12, 1)
+        self.employee.save(update_fields=("status", "termination_date"))
+        rule = EndOfServiceRuleSet.objects.create(
+            company=self.company, name="قاعدة اختبار اعتماد نهاية الخدمة",
+            effective_from=date(2026, 1, 1),
+        )
+        creator = User.objects.create_user(username="eos_creator", password="test-password")
+        approver = User.objects.create_user(username="eos_approver", password="test-password")
+        CompanyMembership.objects.create(
+            user=creator, company=self.company, role="admin", all_branches=True,
+        )
+        CompanyMembership.objects.create(
+            user=approver, company=self.company, role="admin", all_branches=True,
+        )
+        client = APIClient()
+        client.force_authenticate(user=creator)
+        created = client.post("/api/hr/end-of-service-settlements/", {
+            "employee": self.employee.pk, "rule_set": rule.pk,
+            "service_end_date": "2026-12-01", "reason": "استقالة",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        settlement_id = created.data["id"]
+        submitted = client.post(
+            f"/api/hr/end-of-service-settlements/{settlement_id}/submit/", {}, format="json",
+        )
+        self.assertEqual(submitted.status_code, 200, submitted.data)
+
+        self_approval = client.post(
+            f"/api/hr/end-of-service-settlements/{settlement_id}/approve/", {}, format="json",
+        )
+        self.assertEqual(self_approval.status_code, 403, self_approval.data)
+        settlement = EndOfServiceSettlement.objects.get(pk=settlement_id)
+        self.assertEqual(settlement.status, EndOfServiceSettlement.Status.PENDING)
+
+        client.force_authenticate(user=approver)
+        approved = client.post(
+            f"/api/hr/end-of-service-settlements/{settlement_id}/approve/", {}, format="json",
+        )
+        self.assertEqual(approved.status_code, 200, approved.data)
+        settlement.refresh_from_db()
+        self.assertEqual(settlement.status, EndOfServiceSettlement.Status.APPROVED)
+        self.assertEqual(settlement.approved_by_id, approver.pk)
+        self.assertIsNotNone(settlement.approved_at)
