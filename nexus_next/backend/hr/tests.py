@@ -8,7 +8,7 @@ from django.contrib.auth.models import Permission
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from companies.models import Branch, Company, CompanyMembership, Currency, FiscalYear
+from companies.models import Branch, Company, CompanyMembership, Currency, ExchangeRate, FiscalYear
 from accounting.models import AccountRole, ChartOfAccount, JournalEntry
 from treasury.models import TreasuryAccount, TreasuryTransaction
 from hr.services import post_payroll_cycle, complete_payroll_payment, cancel_payroll_payment_preparation, prepare_payroll_payment
@@ -1185,6 +1185,28 @@ class EmployeeBusinessTripWorkflowTests(TestCase):
         }
         result = self.client.post("/api/hr/business-trips/", payload, format="json")
         self.assertEqual(result.status_code, 400, result.data)
+
+    def test_foreign_currency_trip_requires_exact_approved_company_exchange_rate(self):
+        sar = Currency.objects.get_or_create(code="SAR", defaults={"name_ar": "ريال سعودي"})[0]
+        ExchangeRate.objects.create(
+            company=self.company, currency=sar,
+            rate_date=date(2026, 12, 1), rate=Decimal("13.5000000000"),
+        )
+        self.client.force_authenticate(user=self.creator)
+        payload = {
+            "employee": self.employee.pk, "destination": "الرياض",
+            "purpose": "اجتماع عمل", "start_date": "2026-12-10",
+            "end_date": "2026-12-12", "currency": sar.pk,
+            "exchange_rate": "13.5", "exchange_rate_date": "2026-12-01",
+            "per_diem_rate": "100", "per_diem_days": "2",
+            "expected_expenses": "300", "advance_amount": "0",
+        }
+        valid = self.client.post("/api/hr/business-trips/", payload, format="json")
+        self.assertEqual(valid.status_code, 201, valid.data)
+        payload["exchange_rate"] = "14"
+        invalid = self.client.post("/api/hr/business-trips/", payload, format="json")
+        self.assertEqual(invalid.status_code, 400, invalid.data)
+        self.assertIn("exchange_rate", invalid.data)
 
     def test_viewer_cannot_read_business_trips(self):
         viewer = User.objects.create_user(username="trip_viewer", password="test-password")
