@@ -245,6 +245,20 @@ class AuditEventApiTests(TestCase):
                 self.assertEqual(response.data["count"], 1)
                 self.assertEqual(response.data["results"][0]["resource"], "hr/employees/7")
 
+    def test_internal_auditor_can_read_company_audit_except_hr(self):
+        membership = CompanyMembership.objects.get(user=self.user, company=self.company)
+        membership.role = "internal_auditor"
+        membership.save()
+        AuditEvent.objects.create(
+            actor=self.user, company=self.company, branch=self.branch,
+            action="update", resource="inventory/products/9",
+            http_method="PATCH", status_code=200, succeeded=True,
+        )
+        response = self.client.get("/api/audit/events/?company=%s" % self.company.pk)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 2)
+        self.assertFalse(any(item["resource"].startswith("hr/") for item in response.data["results"]))
+
     def test_company_admin_can_read_all_company_audit_modules(self):
         membership = CompanyMembership.objects.get(user=self.user, company=self.company)
         membership.role = "admin"
