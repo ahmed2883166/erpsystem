@@ -1,58 +1,106 @@
-"""واجهات البحث والاستعراض في سجل التدقيق مع مراعاة صلاحيات المستخدم."""
+"""واجهات البحث والاستعراض في سجل التدقيق مع مراعاة صلاحيات المستخدم ونطاق القسم."""
 
 from django.db.models import Q
 from django.utils.dateparse import parse_date
-from accounting.permissions import WarehouseClerkExcludedPermission
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from companies.access import accessible_branches, is_platform_owner
 from companies.models import CompanyMembership
 from .models import AuditEvent
 
 
+AUDIT_READ_ROLES = (
+    CompanyMembership.Role.ADMIN,
+    CompanyMembership.Role.ACCOUNTANT,
+    CompanyMembership.Role.HR_MANAGER,
+    CompanyMembership.Role.HR_AUDITOR,
+)
+HR_RESOURCE_PREFIX = "hr/"
+
+
+def _scoped_audit_events(user):
+    """إرجاع أحداث التدقيق التي يسمح بها دور المستخدم داخل كل شركة."""
+    qs = AuditEvent.objects.select_related("actor", "company", "branch")
+    if is_platform_owner(user):
+        return qs.none()
+    if user.is_superuser:
+        return qs
+
+    memberships = CompanyMembership.objects.filter(
+        user=user,
+        is_active=True,
+        company__is_active=True,
+        role__in=AUDIT_READ_ROLES,
+    )
+    admin_company_ids = memberships.filter(
+        role=CompanyMembership.Role.ADMIN
+    ).values_list("company_id", flat=True)
+    accountant_company_ids = memberships.filter(
+        role=CompanyMembership.Role.ACCOUNTANT
+    ).values_list("company_id", flat=True)
+    hr_company_ids = memberships.filter(
+        role__in=(CompanyMembership.Role.HR_MANAGER, CompanyMembership.Role.HR_AUDITOR)
+    ).values_list("company_id", flat=True)
+    authentication_company_ids = memberships.filter(
+        role__in=(CompanyMembership.Role.ADMIN, CompanyMembership.Role.ACCOUNTANT)
+    ).values_list("company_id", flat=True)
+
+    scope = (
+        Q(company_id__in=admin_company_ids)
+        | (
+            Q(company_id__in=accountant_company_ids)
+            & ~Q(resource__startswith=HR_RESOURCE_PREFIX)
+        )
+        | (
+            Q(company_id__in=hr_company_ids)
+            & Q(resource__startswith=HR_RESOURCE_PREFIX)
+        )
+        | Q(
+            company__isnull=True,
+            actor__company_memberships__company_id__in=authentication_company_ids,
+            actor__company_memberships__is_active=True,
+            resource__in=("authentication.login", "authentication.logout"),
+        )
+    )
+    return qs.filter(scope).filter(
+        Q(branch__isnull=True) | Q(branch__in=accessible_branches(user))
+    ).distinct().order_by("-created_at", "-pk")
+
+
 class AuditEventListView(APIView):
-    permission_classes = (WarehouseClerkExcludedPermission,)
+    permission_classes = (IsAuthenticated,)
 
     def get(self, request):
-        qs = AuditEvent.objects.select_related("actor", "company", "branch")
-        if not request.user.is_superuser or is_platform_owner(request.user):
-            memberships = CompanyMembership.objects.filter(
-                user=request.user, is_active=True,
-                role__in=(CompanyMembership.Role.ADMIN, CompanyMembership.Role.ACCOUNTANT),
-                company__is_active=True,
-            )
-            company_ids = memberships.values_list("company_id", flat=True)
-            qs = qs.filter(
-                Q(company_id__in=company_ids)
-                | Q(
-                    company__isnull=True,
-                    actor__company_memberships__company_id__in=company_ids,
-                    actor__company_memberships__is_active=True,
-                    resource__in=("authentication.login", "authentication.logout"),
-                )
-            ).filter(
-                Q(branch__isnull=True) | Q(branch__in=accessible_branches(request.user))
-            ).distinct().order_by("-created_at", "-pk")
+        qs = _scoped_audit_events(request.user)
+        is_global_admin = request.user.is_superuser and not is_platform_owner(request.user)
 
         company_raw = request.query_params.get("company")
         if company_raw:
-            if not company_raw.isdigit():
+            if not company_raw.isdigit() or int(company_raw) <= 0:
                 raise ValidationError({"company": "معرّف الشركة غير صحيح."})
             company_id = int(company_raw)
-            if (not request.user.is_superuser or is_platform_owner(request.user)) and not CompanyMembership.objects.filter(
-                user=request.user, company_id=company_id, is_active=True,
-                role__in=(CompanyMembership.Role.ADMIN, CompanyMembership.Role.ACCOUNTANT),
+            if not is_global_admin and not CompanyMembership.objects.filter(
+                user=request.user,
+                company_id=company_id,
+                is_active=True,
+                company__is_active=True,
+                role__in=AUDIT_READ_ROLES,
             ).exists():
                 raise PermissionDenied("لا تملك صلاحية مراجعة سجل هذه الشركة.")
-            if not request.user.is_superuser or is_platform_owner(request.user):
+            if not is_global_admin:
                 qs = qs.filter(
                     Q(company_id=company_id)
                     | Q(
                         company__isnull=True,
                         actor__company_memberships__company_id=company_id,
                         actor__company_memberships__is_active=True,
+                        actor__company_memberships__role__in=(
+                            CompanyMembership.Role.ADMIN,
+                            CompanyMembership.Role.ACCOUNTANT,
+                        ),
                         resource__in=("authentication.login", "authentication.logout"),
                     )
                 )
@@ -61,11 +109,11 @@ class AuditEventListView(APIView):
 
         branch_raw = request.query_params.get("branch")
         if branch_raw:
-            if not branch_raw.isdigit():
+            if not branch_raw.isdigit() or int(branch_raw) <= 0:
                 raise ValidationError({"branch": "معرّف الفرع غير صحيح."})
             branch_id = int(branch_raw)
-            if (not request.user.is_superuser or is_platform_owner(request.user)) and not accessible_branches(
-                request.user
+            if not is_global_admin and not accessible_branches(
+                request.user, int(company_raw) if company_raw else None
             ).filter(pk=branch_id).exists():
                 raise PermissionDenied("لا تملك صلاحية مراجعة سجل هذا الفرع.")
             qs = qs.filter(branch_id=branch_id)
@@ -105,6 +153,8 @@ class AuditEventListView(APIView):
                 "id": event.pk,
                 "request_id": str(event.request_id),
                 "created_at": event.created_at,
+                "actor_id": event.actor_id,
+                "actor_username": event.actor.username if event.actor else None,
                 "actor": event.actor.get_full_name() or event.actor.username if event.actor else "مستخدم غير مسجل",
                 "company_id": event.company_id,
                 "company": event.company.name_ar if event.company else None,
