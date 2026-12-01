@@ -58,7 +58,7 @@ class RecruitmentRequestSerializer(serializers.ModelSerializer):
     class Meta:
         model = RecruitmentRequest
         fields = "__all__"
-        read_only_fields = ("requested_by", "approved_by", "approved_at", "created_at", "updated_at")
+        read_only_fields = ("status", "requested_by", "approved_by", "approved_at", "created_at", "updated_at")
 
     def validate(self, attrs):
         company = attrs.get("company", getattr(self.instance, "company", None))
