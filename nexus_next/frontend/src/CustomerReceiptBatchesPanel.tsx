@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import AdmIcon from "./AdmIcon";
+import DocumentAuditHistoryButton from "./DocumentAuditHistoryButton";
 import { api, salesApi, type Branch, type Customer, type CustomerReceiptBatch, type CustomerRefund, type SalesInvoice, type TreasuryAccount } from "./api";
 import { formatMoney } from "./formatters";
 
@@ -188,7 +189,7 @@ export default function CustomerReceiptBatchesPanel({
         <td>{batch.status==="reversed"?"معكوس":batch.status==="posted"?"مرحّل":"مسودة"}</td>
         <td>{batch.status==="reversed"?batch.reversal_journal_number||"—":batch.journal_number||"—"}</td>
         <td><div className="table-actions">
-          <button type="button" className="subtle-button" onClick={()=>onPrint(batch)}><AdmIcon name="print" size={16} /> معاينة / طباعة</button>
+          <button type="button" className="subtle-button" onClick={()=>onPrint(batch)}><AdmIcon name="print" size={16} /> معاينة / طباعة</button><DocumentAuditHistoryButton companyId={companyId} documentId={batch.id} documentType="sales.customerreceiptbatch" />
           {batch.status==="draft"&&<button type="button" className="primary-button" disabled={busy} onClick={()=>void postBatch(batch)}>ترحيل</button>}
           {batch.status==="posted"&&<><button type="button" className="subtle-button" disabled={busy||Number(batch.unallocated_amount)<=0} onClick={()=>setPendingAllocation({batchId:batch.id,invoice:"",amount:batch.unallocated_amount,allocation_date:today()})}>تخصيص دفعة</button><button type="button" className="subtle-button" disabled={busy||Number(batch.unallocated_amount)<=0} onClick={()=>setRefundForm({batchId:batch.id,refund_number:"",refund_date:today(),amount:batch.unallocated_amount,treasury_account:""})}>رد مبلغ</button><button type="button" className="subtle-button" disabled={busy} onClick={()=>void reverseBatch(batch)}>عكس</button></>}
         </div></td>
