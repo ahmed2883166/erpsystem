@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q, Sum
+from django.utils import timezone
 
 from accounting.models import JournalEntry, JournalLine
 from accounting.services import get_account_for_role, post_journal
