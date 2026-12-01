@@ -285,6 +285,8 @@ class PurchaseInvoiceSerializer(serializers.ModelSerializer):
     paid_total = serializers.SerializerMethodField()
     balance_due = serializers.SerializerMethodField()
     tax_allocations = serializers.SerializerMethodField()
+    created_by_name = serializers.CharField(source="created_by.get_full_name", read_only=True, allow_null=True)
+    posted_by_name = serializers.CharField(source="posted_by.get_full_name", read_only=True, allow_null=True)
 
     def get_tax_allocations(self, obj):
         return [{
@@ -302,11 +304,11 @@ class PurchaseInvoiceSerializer(serializers.ModelSerializer):
             "id", "company", "supplier", "supplier_name", "activity", "invoice_type", "service_acceptance", "service_acceptance_number", "branch", "branch_name", "receipt", "receipt_number",
             "invoice_number", "invoice_date", "transaction_currency", "exchange_rate", "exchange_rate_date", "transaction_net_total", "transaction_tax_total", "transaction_grand_total", "status", "net_total", "tax_total",
             "grand_total", "paid_total", "balance_due", "tax_allocations", "notes", "journal_entry", "journal_number", "invoice_lines",
-            "lines", "created_at", "posted_at",
+            "lines", "created_by_name", "posted_by_name", "created_at", "posted_at",
         )
         read_only_fields = (
             "status", "transaction_net_total", "transaction_tax_total", "transaction_grand_total", "net_total", "tax_total", "grand_total", "journal_entry",
-            "journal_number", "paid_total", "balance_due", "tax_allocations", "created_at", "posted_at", "invoice_lines",
+            "journal_number", "paid_total", "balance_due", "tax_allocations", "created_by_name", "posted_by_name", "created_at", "posted_at", "invoice_lines",
         )
 
     def get_paid_total(self, obj):
@@ -802,13 +804,15 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
     warehouse_name = serializers.CharField(source="warehouse.name_ar", read_only=True)
     grand_total = serializers.SerializerMethodField()
     approval_status = serializers.SerializerMethodField()
+    created_by_name = serializers.CharField(source="created_by.get_full_name", read_only=True, allow_null=True)
+    confirmed_by_name = serializers.CharField(source="confirmed_by.get_full_name", read_only=True, allow_null=True)
 
     class Meta:
         model = PurchaseOrder
         fields = ("id", "company", "supplier", "supplier_name", "warehouse", "warehouse_name",
                   "order_number", "order_date", "expected_date", "status", "notes", "lines",
-                  "line_items", "grand_total", "approval_status", "created_at", "confirmed_at")
-        read_only_fields = ("status", "line_items", "grand_total", "approval_status", "created_at", "confirmed_at")
+                  "line_items", "grand_total", "approval_status", "created_by_name", "confirmed_by_name", "created_at", "confirmed_at")
+        read_only_fields = ("status", "line_items", "grand_total", "approval_status", "created_by_name", "confirmed_by_name", "created_at", "confirmed_at")
 
     def get_grand_total(self, obj):
         return str(obj.grand_total)
@@ -1039,15 +1043,16 @@ class PurchaseRequisitionSerializer(serializers.ModelSerializer):
     line_items = serializers.SerializerMethodField()
     requested_by_name = serializers.CharField(source="requested_by.get_full_name", read_only=True)
     reviewed_by_name = serializers.CharField(source="reviewed_by.get_full_name", read_only=True, allow_null=True)
+    submitted_by_name = serializers.CharField(source="submitted_by.get_full_name", read_only=True, allow_null=True)
 
     class Meta:
         from .models import PurchaseRequisition
         model = PurchaseRequisition
         fields = ("id", "company", "request_number", "request_date", "required_date", "department",
                   "purpose", "notes", "status", "requested_by", "requested_by_name",
-                  "reviewed_by", "reviewed_by_name", "reviewed_at", "review_note",
+                  "reviewed_by", "reviewed_by_name", "reviewed_at", "review_note", "submitted_by", "submitted_by_name", "submitted_at",
                   "converted_order", "lines", "line_items", "created_at")
-        read_only_fields = ("status", "requested_by", "reviewed_by", "reviewed_at",
+        read_only_fields = ("status", "requested_by", "reviewed_by", "reviewed_at", "submitted_by", "submitted_at",
                             "converted_order", "line_items", "created_at")
 
     def get_branch(self, obj):
