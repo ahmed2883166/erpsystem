@@ -211,6 +211,7 @@ class RecruitmentOffer(models.Model):
     currency = models.ForeignKey("companies.Currency", on_delete=models.PROTECT)
     contract_type = models.CharField(max_length=16, choices=(("permanent", "دائم"), ("fixed", "محدد المدة"), ("temporary", "مؤقت"), ("part_time", "دوام جزئي")))
     proposed_start_date = models.DateField()
+    contract_end_date = models.DateField(null=True, blank=True)
     expires_on = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
     accepted_at = models.DateTimeField(null=True, blank=True)
@@ -221,6 +222,8 @@ class RecruitmentOffer(models.Model):
         super().clean()
         if self.salary < 0:
             raise ValidationError({"salary": "الراتب المعروض لا يمكن أن يكون سالبًا."})
+        if self.contract_end_date and self.contract_end_date < self.proposed_start_date:
+            raise ValidationError({"contract_end_date": "نهاية العقد تسبق تاريخ بدء العمل."})
         if self.candidate_id and self.currency_id and self.currency_id != self.candidate.request.company.base_currency_id:
             raise ValidationError({"currency": "عملة العرض يجب أن تطابق العملة الأساسية للشركة."})
 
