@@ -3,6 +3,7 @@
  * يستقبل بيانات الشركة والنشاط والحسابات، ويبلغ الشاشة الرئيسية عند تحديث الدليل.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import AdmIcon from "./AdmIcon";
 import { accountRoleApi, api, type Account, type AccountRole, type AccountTemplateInfo, type AccountImportPreview, type AccountImportResult, type Company } from "./api";
 
 type Props = {
@@ -288,7 +289,7 @@ const renderNode = (item: Account, depth = 0, ancestors: ReadonlySet<number> = n
         <small>الأصول والالتزامات والضرائب والتأمينات لها نطاقات مستقلة. ويمكن تخصيص الأرقام دون تغيير أدوار الحسابات أو القيود.</small>
       </div>
       <button type="button" className="primary-button template-apply-button" onClick={() => void applyTemplate()} disabled={!companyId || busy || !template}>
-        {busy ? "جارٍ التجهيز…" : accounts.length ? "استكمال الحسابات الناقصة" : "تجهيز دليل الحسابات"}
+        {busy ? "جارٍ التجهيز…" : <><AdmIcon name="check" size={16} /> {accounts.length ? "استكمال الحسابات الناقصة" : "تجهيز دليل الحسابات"}</>}
       </button>
     </div>
 
@@ -300,8 +301,8 @@ const renderNode = (item: Account, depth = 0, ancestors: ReadonlySet<number> = n
       <div className="account-import-controls">
         <a className="subtle-button" href="/api/accounting/account-import/" download>تحميل نموذج Excel</a>
         <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={event => { setImportFile(event.target.files?.[0] || null); setImportPreview(null); }} aria-label="اختيار ملف شجرة الحسابات Excel" />
-        <button type="button" className="subtle-button" disabled={!importFile || importBusy} onClick={() => void previewWorkbook()}>{importBusy ? "جارٍ الفحص…" : "معاينة وفحص الملف"}</button>
-        {importPreview && <button type="button" className="primary-button" disabled={importBusy || importPreview.errors.length > 0 || importPreview.summary.blocked > 0} onClick={() => void commitWorkbook()}>{importBusy ? "جارٍ الاعتماد…" : "اعتماد الاستيراد"}</button>}
+        <button type="button" className="subtle-button" disabled={!importFile || importBusy} onClick={() => void previewWorkbook()}>{importBusy ? "جارٍ الفحص…" : <><AdmIcon name="check" size={16} /> معاينة وفحص الملف</>}</button>
+        {importPreview && <button type="button" className="primary-button" disabled={importBusy || importPreview.errors.length > 0 || importPreview.summary.blocked > 0} onClick={() => void commitWorkbook()}>{importBusy ? "جارٍ الاعتماد…" : <><AdmIcon name="save" size={16} /> اعتماد الاستيراد</>}</button>}
       </div>
       <small>الأعمدة المطلوبة: كود الحساب، اسم الحساب، طبيعة الحساب، التصنيف (مجموعة/تفصيلي). كود الأب اختياري للحسابات الرئيسية.</small>
       {importPreview && <div className="account-import-preview">
@@ -341,7 +342,7 @@ const renderNode = (item: Account, depth = 0, ancestors: ReadonlySet<number> = n
               {eligible.map(account => <option key={account.id} value={account.id}>{account.code} — {account.name_ar}</option>)}
             </select>
             <button type="button" className="subtle-button" disabled={!selected || !changed || savingRole !== null || !selectedAccount} onClick={() => void saveRoleMapping(role)}>
-              {savingRole === role ? "جارٍ الحفظ…" : current ? "تغيير الربط" : "ربط الحساب"}
+              {savingRole === role ? "جارٍ الحفظ…" : current ? <><AdmIcon name="edit" size={16} /> تغيير الربط</> : "ربط الحساب"}
             </button>
           </div>;
         })}
@@ -357,8 +358,8 @@ const renderNode = (item: Account, depth = 0, ancestors: ReadonlySet<number> = n
           {natureFilters.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
         </select>
         <label className="account-tree-inactive"><input type="checkbox" checked={showInactive} onChange={event => setShowInactive(event.target.checked)} /> إظهار الموقوف</label>
-        <button type="button" className="subtle-button" onClick={() => setExpanded(new Set(accounts.filter(item => item.is_group).map(item => item.id)))}>فتح الكل</button>
-        <button type="button" className="subtle-button" onClick={() => setExpanded(new Set())}>طي الكل</button>
+        <button type="button" className="subtle-button" onClick={() => setExpanded(new Set(accounts.filter(item => item.is_group).map(item => item.id)))}><AdmIcon name="add" size={16} /> فتح الكل</button>
+        <button type="button" className="subtle-button" onClick={() => setExpanded(new Set())}><AdmIcon name="close" size={16} /> طي الكل</button>
       </div>
     </div>
 
