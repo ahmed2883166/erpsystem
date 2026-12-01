@@ -40,6 +40,10 @@ class Migration(migrations.Migration):
                 ("monthly_multiplier_snapshot", models.DecimalField(decimal_places=4, max_digits=8)),
                 ("max_service_months_snapshot", models.PositiveSmallIntegerField()),
                 ("base_entitlement", models.DecimalField(decimal_places=4, max_digits=18)),
+                ("leave_balance_days_snapshot", models.DecimalField(decimal_places=2, default=0, max_digits=8)),
+                ("leave_daily_divisor_snapshot", models.DecimalField(decimal_places=4, default=30, max_digits=8)),
+                ("leave_cash_snapshot", models.DecimalField(decimal_places=4, default=0, max_digits=18)),
+                ("outstanding_loans_snapshot", models.DecimalField(decimal_places=4, default=0, max_digits=18)),
                 ("additional_entitlements", models.DecimalField(decimal_places=4, default=0, max_digits=18)),
                 ("deductions", models.DecimalField(decimal_places=4, default=0, max_digits=18)),
                 ("net_amount", models.DecimalField(decimal_places=4, max_digits=18)),
@@ -83,7 +87,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="endofservicesettlement",
-            constraint=models.CheckConstraint(condition=models.Q(("basic_salary_snapshot__gte", 0), ("monthly_multiplier_snapshot__gt", 0), ("base_entitlement__gte", 0), ("additional_entitlements__gte", 0), ("deductions__gte", 0), ("net_amount__gt", 0)), name="ck_hr_eos_amounts_nonnegative"),
+            constraint=models.CheckConstraint(condition=models.Q(("basic_salary_snapshot__gte", 0), ("monthly_multiplier_snapshot__gt", 0), ("base_entitlement__gte", 0), ("leave_balance_days_snapshot__gte", 0), ("leave_daily_divisor_snapshot__gt", 0), ("leave_cash_snapshot__gte", 0), ("outstanding_loans_snapshot__gte", 0), ("additional_entitlements__gte", 0), ("deductions__gte", 0), ("net_amount__gt", 0)), name="ck_hr_eos_amounts_nonnegative"),
         ),
         migrations.AddIndex(
             model_name="endofservicesettlement",
