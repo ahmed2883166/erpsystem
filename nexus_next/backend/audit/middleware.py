@@ -284,7 +284,9 @@ class AuditTrailMiddleware:
             content_type = response.get("Content-Type", "")
             if "json" in content_type.lower() and not getattr(response, "streaming", False):
                 response_data = _json_object(response.content)
-            object_id = _numeric_id(response_data.get("id")) or prior_object_id
+            # A detail/action request belongs to the existing target even when its
+            # response contains the ID of a newly created related journal or record.
+            object_id = prior_object_id if prior_object_id is not None else _numeric_id(response_data.get("id"))
             path_parts = [part for part in request.path.rstrip("/").split("/") if part]
             if object_id is None and path_parts:
                 object_id = _numeric_id(path_parts[-1])
