@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.db import transaction
 from rest_framework import serializers
+from companies.identity import EmployeeActorNameField
 
 from .models import (
     Product, StockTransfer, StockTransferLine, StockTransferReceipt,
@@ -31,8 +32,8 @@ class StockTransferSerializer(serializers.ModelSerializer):
     lines = StockTransferLineSerializer(many=True)
     source_warehouse_name = serializers.CharField(source="source_warehouse.name_ar", read_only=True)
     destination_warehouse_name = serializers.CharField(source="destination_warehouse.name_ar", read_only=True)
-    created_by_name = serializers.CharField(source="created_by.get_full_name", read_only=True, allow_null=True)
-    dispatched_by_name = serializers.CharField(source="dispatched_by.get_full_name", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    dispatched_by_name = EmployeeActorNameField(source="dispatched_by", read_only=True, allow_null=True)
     receipts_count = serializers.IntegerField(source="receipts.count", read_only=True)
 
     class Meta:
