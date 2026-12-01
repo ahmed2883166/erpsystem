@@ -1,6 +1,6 @@
 from rest_framework.permissions import SAFE_METHODS
 
-from accounting.permissions import CompanyRolePermission
+from accounting.permissions import CompanyRolePermission, is_company_module_action_denied
 from companies.access import has_company_role
 
 
@@ -18,6 +18,8 @@ class InventoryAccessPermission(CompanyRolePermission):
 
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated:
+            return False
+        if is_company_module_action_denied(request.user, request, view):
             return False
 
         view_name = view.__class__.__name__
