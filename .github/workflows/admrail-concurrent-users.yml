@@ -31,7 +31,7 @@ on:
     - cron: "0 2 * * 1"
   pull_request:
     branches:
-      - main
+      - admrail-v2
     paths:
       - "nexus_next/backend/scripts/benchmark_concurrent_users.py"
       - "nexus_next/backend/scripts/benchmark_posting_concurrency.py"
