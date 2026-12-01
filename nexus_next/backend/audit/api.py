@@ -215,3 +215,61 @@ class AuditEventListView(APIView):
                 "metadata": event.metadata,
             } for event in events],
         })
+
+
+class DocumentAuditHistoryView(APIView):
+    """Return the immutable event timeline for one exact document identity."""
+
+    permission_classes = (IsAuthenticated,)
+
+    def get(self, request):
+        company_raw = request.query_params.get("company", "")
+        object_id = request.query_params.get("object_id", "").strip()
+        document_type = request.query_params.get("document_type", "").strip().lower()
+        if not company_raw.isdigit() or int(company_raw) <= 0:
+            raise ValidationError({"company": "معرّف الشركة غير صحيح."})
+        if not object_id or len(object_id) > 80:
+            raise ValidationError({"object_id": "معرّف المستند غير صحيح."})
+        if not document_type or len(document_type) > 100 or "." not in document_type:
+            raise ValidationError({"document_type": "نوع المستند غير صحيح."})
+
+        company_id = int(company_raw)
+        is_global_admin = request.user.is_superuser and not is_platform_owner(request.user)
+        if not is_global_admin and not CompanyMembership.objects.filter(
+            user=request.user,
+            company_id=company_id,
+            is_active=True,
+            company__is_active=True,
+            role__in=AUDIT_READ_ROLES,
+        ).exists():
+            raise PermissionDenied("لا تملك صلاحية مراجعة سجل هذه الشركة.")
+
+        events = _scoped_audit_events(request.user).filter(
+            company_id=company_id,
+            object_id=object_id,
+            metadata__document_type=document_type,
+        ).order_by("created_at", "pk")
+        return Response({
+            "count": events.count(),
+            "results": [{
+                "id": event.pk,
+                "request_id": str(event.request_id),
+                "created_at": event.created_at,
+                "actor_id": event.actor_id,
+                "actor_username": event.actor_username_snapshot or None,
+                "actor": event.actor_name_snapshot or ("الاسم التاريخي غير محفوظ" if event.actor_id else "مستخدم غير مسجل"),
+                "company_id": event.company_id,
+                "company": event.company.name_ar if event.company else None,
+                "branch_id": event.branch_id,
+                "branch": event.branch.name_ar if event.branch else None,
+                "action": event.action,
+                "resource": event.resource,
+                "object_id": event.object_id,
+                "http_method": event.http_method,
+                "status_code": event.status_code,
+                "succeeded": event.succeeded,
+                "ip_address": event.ip_address,
+                "user_agent": event.user_agent,
+                "metadata": event.metadata,
+            } for event in events[:500]],
+        })
