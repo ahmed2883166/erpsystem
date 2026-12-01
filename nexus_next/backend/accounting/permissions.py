@@ -128,10 +128,12 @@ class CompanyRolePermission(BasePermission):
             is_inventory = module.startswith('inventory.')
             is_purchasing = module.startswith('purchasing.')
             is_sales = module.startswith('sales.')
+            is_suppliers = module.startswith('suppliers.')
+            is_customers = module.startswith('customers.')
             allowed = False
-            if is_purchasing and company_roles.intersection({'purchasing_manager', 'purchasing_officer'}):
+            if (is_purchasing or is_suppliers) and company_roles.intersection({'purchasing_manager', 'purchasing_officer'}):
                 allowed = True
-            if is_sales and company_roles.intersection({'sales_manager', 'sales_officer'}):
+            if (is_sales or is_customers) and company_roles.intersection({'sales_manager', 'sales_officer'}):
                 allowed = True
             if is_inventory and request.method in SAFE_METHODS:
                 allowed = bool(company_roles.intersection({'purchasing_manager', 'purchasing_officer', 'sales_manager', 'sales_officer', 'warehouse_manager', 'warehouse_clerk'}))
