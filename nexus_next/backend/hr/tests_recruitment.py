@@ -197,7 +197,7 @@ class RecruitmentWorkflowTests(TestCase):
         offer_response = client.post("/api/hr/recruitment-offers/", {
             "candidate": candidate_id, "salary": "15000",
             "currency": self.currency.pk, "contract_type": "fixed",
-            "proposed_start_date": "2027-01-01",
+            "proposed_start_date": "2027-01-01", "contract_end_date": "2027-12-31",
         }, format="json")
         self.assertEqual(offer_response.status_code, 201, offer_response.data)
         offer_id = offer_response.data["id"]
@@ -209,7 +209,8 @@ class RecruitmentWorkflowTests(TestCase):
         employee = Employee.objects.get(pk=hired.data["employee_id"])
         self.assertEqual(employee.full_name_ar, "مرشح مقبول")
         self.assertEqual(employee.basic_salary, Decimal("15000"))
-        self.assertTrue(employee.contracts.filter(reference=f"REC-OFFER-{offer_id}", status="active").exists())
+        self.assertEqual(employee.contract_end_date, date(2027, 12, 31))
+        self.assertTrue(employee.contracts.filter(reference=f"REC-OFFER-{offer_id}", status="active", end_date=date(2027, 12, 31)).exists())
         self.assertTrue(employee.salary_history.filter(new_salary=Decimal("15000")).exists())
         self.assertTrue(employee.employment_events.filter(event_type="hired").exists())
         self.assertEqual(RecruitmentCandidate.objects.get(pk=candidate_id).employee_id, employee.pk)
