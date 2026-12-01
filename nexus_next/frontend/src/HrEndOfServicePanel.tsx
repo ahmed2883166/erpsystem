@@ -29,12 +29,14 @@ export default function HrEndOfServicePanel({
   const [draft, setDraft] = useState({employee:"",rule_set:"",service_end_date:"",reason:"",additional_entitlements:"0",deductions:"0",notes:""});
   const [treasuryAccount, setTreasuryAccount] = useState("");
   const [expenseAccount, setExpenseAccount] = useState("");
+  const [payableAccount, setPayableAccount] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const exitedEmployees = employees.filter(e => e.status === "resigned" || e.status === "retired");
   const expenseAccounts = accounts.filter(x => x.nature === "expense" && x.is_active && !x.is_group && x.allow_posting);
+  const payableAccounts = accounts.filter(x => x.nature === "liability" && x.is_active && !x.is_group && x.allow_posting);
 
   async function load() {
     if (!companyId) { setRules([]); setSettlements([]); return; }
@@ -76,6 +78,7 @@ export default function HrEndOfServicePanel({
     try {
       const result = await hrApi.payEndOfServiceSettlement(id, {
         treasury_account: Number(treasuryAccount), expense_account: Number(expenseAccount),
+        payable_account: Number(payableAccount),
       });
       await load();
       setNotice(result.approval_pending
@@ -136,13 +139,14 @@ export default function HrEndOfServicePanel({
       {settlements.map(s=><tr key={s.id}><td>{s.employee_name}</td><td>{s.service_months} شهر</td><td>{s.eligible_months}</td><td>{formatMoney(s.basic_salary_snapshot)}</td><td>{formatMoney(s.base_entitlement)}</td><td>{s.leave_balance_days_snapshot}</td><td>{formatMoney(s.leave_cash_snapshot)}</td><td>{formatMoney(s.outstanding_loans_snapshot)}</td><td>{formatMoney(s.additional_entitlements)}</td><td>{formatMoney(s.deductions)}</td><td><strong>{formatMoney(s.net_amount)} {s.currency_code}</strong></td><td>{statusLabels[s.status]}</td><td><div className="form-actions">
         {s.status==="draft"&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"submit"),"تم إرسال التسوية للاعتماد.")}>إرسال للاعتماد</button>}
         {s.status==="pending"&&<><button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"approve"),"تم اعتماد التسوية.")}>اعتماد</button><button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"reject"),"تم رفض التسوية.")}>رفض</button></>}
-        {s.status==="approved"&&<button type="button" className="primary-button" disabled={busy || !treasuryAccount || !expenseAccount} onClick={()=>void paySettlement(s.id)}>صرف</button>}
+        {s.status==="approved"&&<button type="button" className="primary-button" disabled={busy || !treasuryAccount || !expenseAccount || !payableAccount} onClick={()=>void paySettlement(s.id)}>إثبات الاستحقاق وسداد التسوية</button>}
         {s.status==="paid"&&"تم الصرف"}
       </div></td></tr>)}
     </tbody></table>{!settlements.length&&<div className="table-empty">لا توجد تسويات حتى الآن.</div>}</div>
     <div className="journal-form" style={{marginTop:16}}>
       <label>الخزينة / البنك للصرف<select value={treasuryAccount} onChange={e=>setTreasuryAccount(e.target.value)}><option value="">اختر حساب خزينة</option>{treasuryAccounts.filter(x=>x.is_active).map(x=><option key={x.id} value={x.id}>{x.code} — {x.name_ar} ({x.currency_code})</option>)}</select></label>
       <label>حساب مصروف نهاية الخدمة<select value={expenseAccount} onChange={e=>setExpenseAccount(e.target.value)}><option value="">اختر حساب المصروف</option>{expenseAccounts.map(x=><option key={x.id} value={x.id}>{x.code} — {x.name_ar}</option>)}</select></label>
+      <label>حساب التزام مستحقات نهاية الخدمة<select value={payableAccount} onChange={e=>setPayableAccount(e.target.value)}><option value="">اختر حساب الالتزام</option>{payableAccounts.map(x=><option key={x.id} value={x.id}>{x.code} — {x.name_ar}</option>)}</select></label>
     </div>
   </section>;
 }
