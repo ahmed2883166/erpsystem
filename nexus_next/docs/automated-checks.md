@@ -58,4 +58,12 @@ PayrollRuleSet stores country-specific rates and tax brackets in its company-own
 
 ## Encryption-key rotation
 
-For field encryption, put the new Fernet key first in FIELD_ENCRYPTION_KEYS and retain previous keys after it so old ciphertext remains readable. New writes use the first key. Do not remove an old key until all data encrypted with it has been re-encrypted and verified. FIELD_HASH_KEY is separate and must remain unchanged because changing it breaks searches against existing hashed national identifiers.
+For field encryption, put the new Fernet key first in FIELD_ENCRYPTION_KEYS and retain previous keys after it so old ciphertext remains readable. Configure MFA_ENCRYPTION_KEYS the same way for TOTP secrets. New writes use the first key.
+
+1. Take and verify an encrypted database backup.
+2. Add the new key first and retain all previous keys after it.
+3. Run `python manage.py rotate_encryption_keys --dry-run` to inspect the number of values that would be rotated.
+4. Run `python manage.py rotate_encryption_keys` during a maintenance window. The command rotates employee-sensitive fields and MFA secrets in batches (default 500; configurable up to 5000).
+5. Verify that affected employee records and MFA users can still be read and that MFA login works before removing any old key.
+
+Do not remove an old key until rotation and readback verification are complete. The command does not rotate the separate backup-encryption key. FIELD_HASH_KEY is separate and must remain unchanged because changing it breaks searches against existing hashed national identifiers.

@@ -14,6 +14,7 @@ from decimal import Decimal
 from uuid import uuid4
 import os
 
+from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import DatabaseError, connection, transaction
@@ -1176,10 +1177,26 @@ def _invalidate_journal_summary(company_id):
     cache.set(f"journal-summary-version:{company_id}", uuid4().hex, timeout=86400)
 
 
+def _aggregate_journal_summary(queryset):
+    return queryset.order_by().aggregate(
+        total=Count("id"),
+        drafts=Count("id", filter=Q(status=JournalEntry.Status.DRAFT)),
+        posted=Count("id", filter=Q(status=JournalEntry.Status.POSTED)),
+    )
+
+
 def _get_or_compute_journal_summary(cache_key, queryset):
-    """Use a short distributed lock to prevent same-scope summary cache stampedes."""
+    """Use Redis atomic locks when configured; keep DatabaseCache free of lock races."""
     cached = cache.get(cache_key)
     if cached is not None:
+        return cached
+
+    # Django's DatabaseCache is a safe shared fallback for ordinary get/set,
+    # but its concurrent add() path can race on the cache table's unique key.
+    # Only Redis provides the atomic lock operation used for stampede protection.
+    if not getattr(settings, "REDIS_URL", ""):
+        cached = _aggregate_journal_summary(queryset)
+        cache.set(cache_key, cached, timeout=5)
         return cached
 
     lock_key = f"{cache_key}:building"
@@ -1187,11 +1204,7 @@ def _get_or_compute_journal_summary(cache_key, queryset):
         try:
             cached = cache.get(cache_key)
             if cached is None:
-                cached = queryset.order_by().aggregate(
-                    total=Count("id"),
-                    drafts=Count("id", filter=Q(status=JournalEntry.Status.DRAFT)),
-                    posted=Count("id", filter=Q(status=JournalEntry.Status.POSTED)),
-                )
+                cached = _aggregate_journal_summary(queryset)
                 cache.set(cache_key, cached, timeout=5)
             return cached
         finally:
@@ -1206,11 +1219,7 @@ def _get_or_compute_journal_summary(cache_key, queryset):
             return cached
 
     # Fail open for availability if the builder disappeared or exceeded the wait.
-    return queryset.order_by().aggregate(
-        total=Count("id"),
-        drafts=Count("id", filter=Q(status=JournalEntry.Status.DRAFT)),
-        posted=Count("id", filter=Q(status=JournalEntry.Status.POSTED)),
-    )
+    return _aggregate_journal_summary(queryset)
 
 
 class JournalEntryViewSet(AccountingViewSet):

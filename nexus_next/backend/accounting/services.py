@@ -1,5 +1,8 @@
 """خدمات التحقق من أدوار الحسابات وترحيل قيود اليومية مع حماية الفترة المالية والتوازن."""
 
+# Dynamic identifiers are model-owned: PostgreSQL uses psycopg.sql.Identifier; SQLite uses Django-quoted metadata and bound values.
+# ruff: noqa: S608
+
 from collections import defaultdict
 from decimal import Decimal, ROUND_HALF_UP
 from django.core.exceptions import ValidationError
@@ -66,7 +69,7 @@ def _accumulate_journal_period_balances(entry: JournalEntry) -> None:
         # SQLite fallback: the only interpolated identifier is model metadata,
         # quoted by the active Django backend; all data values stay parameterized.
         table = connection.ops.quote_name(AccountPeriodBalance._meta.db_table)
-        statement = (  # noqa: S608 - only the model-owned, backend-quoted table identifier is interpolated.
+        statement = (
             f"""
             INSERT INTO {table}
                 (company_id, branch_id, account_id, period_start, source_type,

@@ -1,4 +1,7 @@
 """Concurrent authenticated HTTP benchmark against an isolated million-entry database."""
+
+# Requests are restricted to a validated loopback HTTP(S) origin before opening a URL.
+# ruff: noqa: S310
 import atexit
 import concurrent.futures
 import http.cookiejar
@@ -98,7 +101,7 @@ def call_once(opener, url, method="GET", payload=None, headers=None):
     req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
     started = time.perf_counter()
     try:
-        with opener.open(req, timeout=30) as response:  # noqa: S310 - call_once restricts requests to the validated loopback origin.
+        with opener.open(req, timeout=30) as response:
             return response.status, time.perf_counter() - started, response.read(), None
     except urllib.error.HTTPError as exc:
         return exc.code, time.perf_counter() - started, exc.read(), None
