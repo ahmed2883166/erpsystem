@@ -1086,6 +1086,7 @@ class EndOfServiceSettlementSerializer(serializers.ModelSerializer):
             "net_amount", "currency", "status", "created_by", "submitted_at", "approved_by",
             "approved_at", "paid_by", "paid_at", "treasury_transaction", "settlement_expense_account",
             "settlement_payable_account", "settlement_journal_entry",
+            "custody_cleared", "custody_clearance_notes", "custody_cleared_by", "custody_cleared_at",
             "created_at", "updated_at",
         )
 
