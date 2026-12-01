@@ -1475,3 +1475,27 @@ body { color: var(--ui-text); }
 [data-theme="dark"] :where(.workspace, .period-select, .topbar, .table-toolbar, .filter-bar) {
   border-color: var(--ui-border);
 }
+
+
+/* Date controls: keep the browser's day/month/year segments in left-to-right order inside RTL forms. */
+.app-shell input[type="date"]{direction:ltr!important;unicode-bidi:isolate;text-align:left;font-variant-numeric:tabular-nums}
+.dashboard-date-label{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dashboard-date-label small{color:#9aa9a5;font-size:8px;font-weight:650;direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+
+/* Modern finance chart: clearer value hierarchy, soft tracks and animated-free gradients. */
+.dashboard-chart{gap:19px;margin-top:25px}
+.dashboard-chart-row{gap:9px}
+.dashboard-chart-label{display:grid;grid-template-columns:minmax(70px,1fr) auto auto;align-items:center;gap:10px}
+.dashboard-chart-label>span:first-child{font-weight:750;color:#536b67}
+.dashboard-chart-label strong{font-size:11px;font-weight:850;white-space:nowrap}
+.dashboard-chart-percent{min-width:39px;padding:4px 7px;border-radius:7px;background:#f1f6f3;color:#68827b;text-align:center;font-size:9px;font-weight:800;font-variant-numeric:tabular-nums}
+.dashboard-chart-track{height:13px;border:1px solid #e8efeb;background:linear-gradient(90deg,#f4f7f5,#edf3f0);box-shadow:inset 0 1px 2px rgba(28,64,54,.05)}
+.dashboard-chart-track i{min-width:3px;border-radius:99px;background:linear-gradient(90deg,#236e64,#56ad91);box-shadow:0 2px 7px rgba(35,110,100,.2);transition:width .45s cubic-bezier(.2,.7,.2,1)}
+.dashboard-chart-track i.expenses{background:linear-gradient(90deg,#b77b39,#e2b86f);box-shadow:0 2px 7px rgba(183,123,57,.16)}
+.dashboard-chart-track i.gross{background:linear-gradient(90deg,#547da5,#8eafd0);box-shadow:0 2px 7px rgba(84,125,165,.16)}
+.dashboard-chart-track i.net{background:linear-gradient(90deg,#80658e,#b79ac0);box-shadow:0 2px 7px rgba(128,101,142,.16)}
+.dashboard-chart-footnote{padding-top:12px;border-top:1px solid #edf2ef;line-height:1.8}
+[data-theme="dark"] .dashboard-chart-percent{background:#29434a;color:#c0d8d0}
+[data-theme="dark"] .dashboard-chart-track{background:linear-gradient(90deg,#20363d,#263f45);border-color:#3a555a}
+[data-theme="dark"] .dashboard-chart-footnote{border-color:#344b50}
+@media(max-width:480px){.dashboard-chart-label{grid-template-columns:minmax(60px,1fr) auto auto;gap:6px}.dashboard-chart-label strong{font-size:9px}.dashboard-chart-percent{min-width:34px;padding:3px 5px}}
