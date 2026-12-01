@@ -111,8 +111,11 @@ class SalesQuotation(models.Model):
     created_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="created_sales_quotations")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    sent_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="sent_sales_quotations")
     sent_at = models.DateTimeField(null=True, blank=True)
+    accepted_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="accepted_sales_quotations")
     accepted_at = models.DateTimeField(null=True, blank=True)
+    rejected_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="rejected_sales_quotations")
     converted_at = models.DateTimeField(null=True, blank=True)
     print_template_snapshot = models.JSONField(default=dict, blank=True, editable=False)
 
@@ -223,6 +226,7 @@ class SalesInvoice(models.Model):
     journal_entry = models.OneToOneField("accounting.JournalEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="sales_invoice")
     created_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="created_sales_invoices")
     created_at = models.DateTimeField(auto_now_add=True)
+    posted_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="posted_sales_invoices")
     posted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -605,6 +609,8 @@ class SalesOrder(models.Model):
     grand_total = models.DecimalField(max_digits=20, decimal_places=4, default=0)
     notes = models.TextField(blank=True)
     created_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="created_sales_orders")
+    confirmed_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="confirmed_sales_orders")
+    confirmed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
