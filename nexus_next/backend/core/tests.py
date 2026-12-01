@@ -194,6 +194,8 @@ class TotpLoginSecurityTests(TestCase):
         from core.mfa import requires_mfa
 
         membership = CompanyMembership.objects.get(user=self.user)
+        membership.all_branches = True
+        membership.save(update_fields=("all_branches",))
         for role in (
             CompanyMembership.Role.ADMIN,
             CompanyMembership.Role.ACCOUNTANT,
