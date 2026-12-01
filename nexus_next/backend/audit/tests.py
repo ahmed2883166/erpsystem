@@ -13,7 +13,10 @@ from django.http import HttpResponse, JsonResponse
 from rest_framework.test import APIClient
 
 from companies.models import Branch, Company, CompanyMembership, Currency
-from .middleware import AuditTrailMiddleware
+from types import SimpleNamespace
+from decimal import Decimal
+
+from .middleware import AuditTrailMiddleware, _safe_model_snapshot
 from .models import AuditEvent
 
 
@@ -73,6 +76,32 @@ class AuditTrailMiddlewareTests(TestCase):
         self.assertEqual(event.metadata["before"]["code"], "01")
         self.assertEqual(event.metadata["after"]["code"], "02")
         self.assertEqual(event.actor_username_snapshot, "audit-user")
+
+    def test_document_snapshot_includes_sales_line_price_and_discount_values(self):
+        class Rows(list):
+            def all(self):
+                return self
+
+            def order_by(self, *_args):
+                return self
+
+        line = SimpleNamespace(
+            product_id=17, delivery_line_id=23, quantity=Decimal("2"),
+            unit_price=Decimal("125.00"), discount_percent=Decimal("7.5"),
+            discount_amount=Decimal("18.75"), net_amount=Decimal("231.25"),
+            tax_rate=Decimal("14"), tax_code_id=4, tax_amount=Decimal("32.375"),
+            total_amount=Decimal("263.625"), transaction_unit_price=None,
+            discount_rule_id=None,
+        )
+        invoice = SimpleNamespace(
+            _meta=SimpleNamespace(app_label="sales", model_name="salesinvoice", concrete_fields=[]),
+            status="draft", lines=Rows([line]),
+        )
+        snapshot = _safe_model_snapshot(invoice)
+        self.assertEqual(snapshot["status"], "draft")
+        self.assertEqual(snapshot["line_items"][0]["unit_price"], Decimal("125.00"))
+        self.assertEqual(snapshot["line_items"][0]["discount_percent"], Decimal("7.5"))
+        self.assertEqual(snapshot["line_items"][0]["product_id"], 17)
 
     def test_failed_write_attempt_is_recorded_as_failed(self):
         middleware = AuditTrailMiddleware(lambda _request: JsonResponse({"detail": "denied"}, status=403))
