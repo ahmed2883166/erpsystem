@@ -301,15 +301,8 @@ class DocumentAuditHistoryView(APIView):
             if membership is None:
                 raise PermissionDenied("لا تملك صلاحية عرض مستندات هذه الشركة.")
             document_area = document_type.split(".", 1)[0]
-            allowed_roles = DOCUMENT_AUDIT_ROLE_MAP.get(
-                document_area,
-                (
-                    CompanyMembership.Role.ADMIN,
-                    CompanyMembership.Role.ACCOUNTANT,
-                    CompanyMembership.Role.INTERNAL_AUDITOR,
-                ),
-            )
-            if membership.role not in allowed_roles:
+            allowed_roles = DOCUMENT_AUDIT_ROLE_MAP.get(document_area)
+            if allowed_roles is None or membership.role not in allowed_roles:
                 raise PermissionDenied("لا تملك صلاحية عرض سجل هذا النوع من المستندات.")
 
         events = AuditEvent.objects.select_related("actor", "company", "branch").filter(
@@ -326,8 +319,15 @@ class DocumentAuditHistoryView(APIView):
         elif membership and membership.role != CompanyMembership.Role.ADMIN:
             events = events.exclude(resource__startswith=HR_RESOURCE_PREFIX)
         events = events.order_by("created_at", "pk")
+        limit_raw = request.query_params.get("limit", "100")
+        offset_raw = request.query_params.get("offset", "0")
+        if not limit_raw.isdigit() or not offset_raw.isdigit():
+            raise ValidationError({"pagination": "قيم limit و offset يجب أن تكون أرقامًا غير سالبة."})
+        limit = min(max(int(limit_raw), 1), 200)
+        offset = int(offset_raw)
+        total_count = events.count()
         return Response({
-            "count": events.count(),
+            "count": total_count,
             "results": [{
                 "id": event.pk,
                 "request_id": str(event.request_id),
@@ -345,8 +345,6 @@ class DocumentAuditHistoryView(APIView):
                 "http_method": event.http_method,
                 "status_code": event.status_code,
                 "succeeded": event.succeeded,
-                "ip_address": event.ip_address,
-                "user_agent": event.user_agent,
                 "metadata": event.metadata,
-            } for event in events[:500]],
+            } for event in events[offset:offset + limit]],
         })
