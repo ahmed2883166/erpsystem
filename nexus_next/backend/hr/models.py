@@ -1109,15 +1109,15 @@ class EndOfServiceRuleSet(CompanyScopedModel):
                 name="ck_hr_eos_rule_dates",
             ),
             models.CheckConstraint(
-                condition=Q(monthly_multiplier__gt=0) & Q(max_service_months__gt=0),
+                condition=Q(monthly_multiplier__gt=0) & Q(max_service_months__gt=0) & Q(max_service_months__lte=20),
                 name="ck_hr_eos_rule_values",
             ),
         ]
 
     def clean(self):
         super().clean()
-        if self.monthly_multiplier <= 0 or self.max_service_months < 1:
-            raise ValidationError("معامل الاحتساب والحد الأقصى لأشهر الخدمة يجب أن يكونا أكبر من صفر.")
+        if self.monthly_multiplier <= 0 or self.max_service_months < 1 or self.max_service_months > 20:
+            raise ValidationError("معامل الاحتساب يجب أن يكون أكبر من صفر، والحد الأقصى لأشهر الخدمة بين 1 و20.")
         if self.effective_to and self.effective_to < self.effective_from:
             raise ValidationError({"effective_to": "تاريخ نهاية القاعدة يسبق تاريخ بدايتها."})
 
