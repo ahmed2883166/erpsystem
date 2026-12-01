@@ -175,14 +175,17 @@ class SalesDeliverySerializer(serializers.ModelSerializer):
     movement_status = serializers.CharField(source="stock_movement.status", read_only=True)
     customer_name = serializers.CharField(source="customer.name_ar", read_only=True)
     warehouse_name = serializers.CharField(source="warehouse.name_ar", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
+    delivered_by_name = serializers.CharField(source="stock_movement.posted_by.username", read_only=True, allow_null=True)
+    delivered_at = serializers.DateTimeField(source="stock_movement.posted_at", read_only=True, allow_null=True)
     line_items = serializers.SerializerMethodField()
 
     class Meta:
         model = SalesDelivery
         fields = ("id", "company", "customer", "customer_name", "warehouse", "warehouse_name",
                   "delivery_number", "delivery_date", "customer_reference", "notes", "order", "order_number",
-                  "movement_status", "line_items", "quotation_snapshot", "order_snapshot", "print_template_snapshot", "lines", "created_at")
-        read_only_fields = ("movement_status", "line_items", "quotation_snapshot", "order_snapshot", "print_template_snapshot", "created_at")
+                  "movement_status", "created_by_name", "delivered_by_name", "delivered_at", "line_items", "quotation_snapshot", "order_snapshot", "print_template_snapshot", "lines", "created_at")
+        read_only_fields = ("movement_status", "created_by_name", "delivered_by_name", "delivered_at", "line_items", "quotation_snapshot", "order_snapshot", "print_template_snapshot", "created_at")
 
     def get_line_items(self, obj):
         """تجهيز تفاصيل الأصناف المرتبطة بالمستند بصيغة مناسبة للواجهة."""
