@@ -192,9 +192,8 @@ class InventoryApiTests(APITestCase):
         balances = self.client.get(f"/api/inventory/balances/?warehouse={warehouse.pk}")
         self.assertEqual(balances.status_code, 200, balances.data)
         balance_rows = balances.data if isinstance(balances.data, list) else balances.data.get("results", [])
-        self.assertTrue(balance_rows)
-        self.assertNotIn("average_cost", balance_rows[0])
-        self.assertNotIn("inventory_value", balance_rows[0])
+        # A draft movement must not create or change stock balances before posting.
+        self.assertEqual(balance_rows, [])
 
         accounting_data = self.client.get(
             f"/api/accounting/journal-entries/?company={self.company.pk}"
