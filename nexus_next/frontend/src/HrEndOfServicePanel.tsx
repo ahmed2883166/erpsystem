@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { formatMoney } from "./formatters";
+import AdmIcon from "./AdmIcon";
 import {
   hrApi,
   type Account,
@@ -124,7 +125,7 @@ export default function HrEndOfServicePanel({
       <label>سارية حتى<input type="date" min={ruleDraft.effective_from} value={ruleDraft.effective_to} onChange={e=>setRuleDraft({...ruleDraft,effective_to:e.target.value})}/></label>
       <label>معامل الأجر الشهري<input required type="number" min="0.0001" step="0.0001" value={ruleDraft.monthly_multiplier} onChange={e=>setRuleDraft({...ruleDraft,monthly_multiplier:e.target.value})}/></label>
       <label>الحد الأقصى لأشهر الخدمة<input required type="number" min="1" max="20" step="1" value={ruleDraft.max_service_months} onChange={e=>setRuleDraft({...ruleDraft,max_service_months:e.target.value})}/></label>
-      <div className="form-actions form-wide"><button className="primary-button" disabled={busy}>حفظ إصدار القاعدة</button></div>
+      <div className="form-actions form-wide"><button className="primary-button" disabled={busy}><AdmIcon name="save" size={16} /> حفظ إصدار القاعدة</button></div>
     </form>
     <div className="data-table-wrap"><table><thead><tr><th>القاعدة</th><th>السريان</th><th>المعامل</th><th>الحد الأقصى</th><th>الحالة</th></tr></thead><tbody>
       {rules.map(r=><tr key={r.id}><td>{r.name}</td><td>{r.effective_from} — {r.effective_to || "مستمرة"}</td><td>{r.monthly_multiplier}</td><td>{r.max_service_months}</td><td>{r.is_active?"نشطة":"موقوفة"}</td></tr>)}
@@ -139,7 +140,7 @@ export default function HrEndOfServicePanel({
       <label>خصومات أخرى غير السلف<input type="number" min="0" step="0.0001" value={draft.deductions} onChange={e=>setDraft({...draft,deductions:e.target.value})}/></label>
       <label className="form-wide">سبب انتهاء الخدمة<input required value={draft.reason} onChange={e=>setDraft({...draft,reason:e.target.value})}/></label>
       <label className="form-wide">ملاحظات<input value={draft.notes} onChange={e=>setDraft({...draft,notes:e.target.value})}/></label>
-      <div className="form-actions form-wide"><button className="primary-button" disabled={busy || !rules.some(r=>r.is_active) || !exitedEmployees.length}>إنشاء مسودة التسوية</button></div>
+      <div className="form-actions form-wide"><button className="primary-button" disabled={busy || !rules.some(r=>r.is_active) || !exitedEmployees.length}><AdmIcon name="add" size={16} /> إنشاء مسودة التسوية</button></div>
     </form>
     <p className="asset-report-note">الاستحقاق الأساسي = الراتب الأساسي × أشهر الخدمة المحتسبة × المعامل. يُضاف مقابل رصيد الإجازة السنوية المتاح وفق مقسم اليوم في قواعد المرتبات، وتُخصم أرصدة السلف السارية تلقائيًا. عند بدء الإجراء المحاسبي يُرحّل قيد المصروف مقابل التزام مستحقات الموظف، وتُقاص السلف من حسابات الذمم الأصلية، ثم يسدد سند الخزينة صافي الالتزام. يجب اختيار حساب مصروف وحساب التزام وخزينة صحيحة؛ ولا يُسمح بتغييرها بعد إنشاء القيد.</p>
 
@@ -148,10 +149,10 @@ export default function HrEndOfServicePanel({
     <p className="asset-report-note">لا يمكن تأكيد إخلاء العهدة إذا ظل أي أصل ثابت نشط مسجلًا باسم الموظف. انقل العهدة أولًا من شاشة الأصول بمستند حركة معتمد، ثم وثّق مراجعة المستندات والعهد الأخرى هنا قبل إرسال التسوية للاعتماد.</p>
     <div className="data-table-wrap"><table><thead><tr><th>الموظف</th><th>مدة الخدمة</th><th>الأشهر المحتسبة</th><th>الأساسي</th><th>الاستحقاق الأساسي</th><th>أيام الإجازة المتبقية</th><th>مقابل الإجازة</th><th>رصيد السلف</th><th>إضافي يدوي</th><th>خصومات يدوية</th><th>الصافي</th><th>إخلاء العهدة</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>
       {settlements.map(s=><tr key={s.id}><td>{s.employee_name}</td><td>{s.service_months} شهر</td><td>{s.eligible_months}</td><td>{formatMoney(s.basic_salary_snapshot)}</td><td>{formatMoney(s.base_entitlement)}</td><td>{s.leave_balance_days_snapshot}</td><td>{formatMoney(s.leave_cash_snapshot)}</td><td>{formatMoney(s.outstanding_loans_snapshot)}</td><td>{formatMoney(s.additional_entitlements)}</td><td>{formatMoney(s.deductions)}</td><td><strong>{formatMoney(s.net_amount)} {s.currency_code}</strong></td><td>{s.custody_cleared?"تم الإخلاء":"لم يتم"}{s.custody_cleared&&s.custody_clearance_notes&&<div className="table-subtitle">{s.custody_clearance_notes}</div>}</td><td>{statusLabels[s.status]}</td><td><div className="form-actions">
-        {s.status==="draft"&&!s.custody_cleared&&<button type="button" className="subtle-button" disabled={busy||!custodyNotes.trim()} onClick={()=>void clearCustody(s.id)}>تأكيد إخلاء العهدة</button>}
-        {s.status==="draft"&&s.custody_cleared&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"submit"),"تم إرسال التسوية للاعتماد.")}>إرسال للاعتماد</button>}
-        {s.status==="pending"&&<><button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"approve"),"تم اعتماد التسوية.")}>اعتماد</button><button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"reject"),"تم رفض التسوية.")}>رفض</button></>}
-        {s.status==="approved"&&<button type="button" className="primary-button" disabled={busy || !treasuryAccount || !expenseAccount || !payableAccount} onClick={()=>void paySettlement(s.id)}>إثبات الاستحقاق وسداد التسوية</button>}
+        {s.status==="draft"&&!s.custody_cleared&&<button type="button" className="subtle-button" disabled={busy||!custodyNotes.trim()} onClick={()=>void clearCustody(s.id)}><AdmIcon name="check" size={16} /> تأكيد إخلاء العهدة</button>}
+        {s.status==="draft"&&s.custody_cleared&&<button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"submit"),"تم إرسال التسوية للاعتماد.")}><AdmIcon name="export" size={16} /> إرسال للاعتماد</button>}
+        {s.status==="pending"&&<><button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"approve"),"تم اعتماد التسوية.")}><AdmIcon name="check" size={16} /> اعتماد</button><button type="button" className="subtle-button" disabled={busy} onClick={()=>void run(()=>hrApi.endOfServiceAction(s.id,"reject"),"تم رفض التسوية.")}><AdmIcon name="close" size={16} /> رفض</button></>}
+        {s.status==="approved"&&<button type="button" className="primary-button" disabled={busy || !treasuryAccount || !expenseAccount || !payableAccount} onClick={()=>void paySettlement(s.id)}><AdmIcon name="treasury" size={16} /> إثبات الاستحقاق وسداد التسوية</button>}
         {s.status==="paid"&&"تم الصرف"}
       </div></td></tr>)}
     </tbody></table>{!settlements.length&&<div className="table-empty">لا توجد تسويات حتى الآن.</div>}</div>
