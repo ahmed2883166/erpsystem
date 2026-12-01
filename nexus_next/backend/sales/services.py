@@ -451,6 +451,7 @@ def post_customer_receipt(receipt_id, user):
     receipt.realized_fx_loss = realized_loss
     receipt.journal_entry = posted
     receipt.status = CustomerReceipt.Status.POSTED
+    receipt.posted_by = user
     receipt.posted_at = timezone.now()
-    receipt.save(update_fields=("carrying_base_amount", "historical_carrying_base_amount", "realized_fx_gain", "realized_fx_loss", "journal_entry", "status", "posted_at"))
+    receipt.save(update_fields=("carrying_base_amount", "historical_carrying_base_amount", "realized_fx_gain", "realized_fx_loss", "journal_entry", "status", "posted_by", "posted_at"))
     return receipt
