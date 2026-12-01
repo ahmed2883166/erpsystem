@@ -1102,7 +1102,7 @@ export type SalesDocumentTemplate = {
 export type SalesQuotation = {
   id:number; company:number; customer:number; customer_name:string; quotation_number:string;
   quotation_date:string; valid_until:string; status:"draft"|"sent"|"accepted"|"rejected"|"expired"|"converted";
-  net_total:string; discount_total:string; tax_total:string; grand_total:string; notes:string; print_template_snapshot?: {template_id:number|null;name:string;style:"classic"|"modern"|"compact";config:SalesDocumentTemplate["config"]};
+  net_total:string; discount_total:string; tax_total:string; grand_total:string; notes:string; created_by_name:string|null; print_template_snapshot?: {template_id:number|null;name:string;style:"classic"|"modern"|"compact";config:SalesDocumentTemplate["config"]};
   converted_delivery:number|null; converted_delivery_number:string|null; created_at:string; updated_at:string;
   sent_at:string|null; sent_by_name:string|null; accepted_at:string|null; accepted_by_name:string|null; rejected_by_name:string|null; converted_at:string|null;
   quotation_lines:{id:number;product:number;product_code:string;product_name:string;quantity:string;unit_price:string;
@@ -1171,7 +1171,7 @@ export type CustomerDiscountRule = {
   created_at: string; updated_at: string;
 };
 
-export type CustomerReceipt = { id: number; company: number; customer: number; customer_name: string; invoice: number; invoice_number: string; receipt_number: string; receipt_date: string; method: "cash" | "bank"; payment_account: number | null; payment_account_name: string | null; amount: string; transaction_currency: number | null; transaction_currency_code: string | null; transaction_amount: string | null; exchange_rate: string | null; exchange_rate_date: string | null; carrying_base_amount: string | null; realized_fx_gain: string; realized_fx_loss: string; reference: string; print_template_snapshot?: {template_id:number|null;name:string;style:"classic"|"modern"|"compact";config:SalesDocumentTemplate["config"]}; status: "draft" | "posted" | "reversed"; journal_entry: number | null; journal_number: string | null; reversal_journal_entry: number | null; created_at: string; posted_at: string | null };
+export type CustomerReceipt = { id: number; company: number; customer: number; customer_name: string; invoice: number; invoice_number: string; receipt_number: string; receipt_date: string; method: "cash" | "bank"; payment_account: number | null; payment_account_name: string | null; amount: string; transaction_currency: number | null; transaction_currency_code: string | null; transaction_amount: string | null; exchange_rate: string | null; exchange_rate_date: string | null; carrying_base_amount: string | null; realized_fx_gain: string; realized_fx_loss: string; reference: string; print_template_snapshot?: {template_id:number|null;name:string;style:"classic"|"modern"|"compact";config:SalesDocumentTemplate["config"]}; status: "draft" | "posted" | "reversed"; journal_entry: number | null; journal_number: string | null; reversal_journal_entry: number | null; created_by_name:string|null; posted_by_name:string|null; reversed_by_name:string|null; created_at: string; posted_at: string | null; reversed_at:string|null };
 export type CustomerStatement = {
   company:number; customer:number; customer_name:string; date_from:string|null; date_to:string|null;
   branch_filter:number|null; opening_balance:string; closing_balance:string;
