@@ -3,6 +3,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.db.models import Q, Sum
 from rest_framework import serializers
+from companies.identity import EmployeeActorNameField
 
 from companies.models import CompanyMembership
 
@@ -521,7 +522,7 @@ class EmployeeComponentSerializer(serializers.ModelSerializer):
 class AttendanceRecordSerializer(serializers.ModelSerializer):
     employee_code = serializers.CharField(source="employee.code", read_only=True)
     employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
-    entered_by_name = serializers.CharField(source="entered_by.username", read_only=True, allow_null=True)
+    entered_by_name = EmployeeActorNameField(source="entered_by", read_only=True, allow_null=True)
 
     class Meta:
         model = AttendanceRecord
@@ -547,8 +548,8 @@ class AttendanceRecordSerializer(serializers.ModelSerializer):
 
 class LeaveRequestSerializer(serializers.ModelSerializer):
     employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
-    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
-    approved_by_name = serializers.CharField(source="approved_by.username", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    approved_by_name = EmployeeActorNameField(source="approved_by", read_only=True, allow_null=True)
 
     class Meta:
         model = LeaveRequest
@@ -855,13 +856,13 @@ class PayrollRuleSetSerializer(serializers.ModelSerializer):
 
 class PayrollCycleSerializer(serializers.ModelSerializer):
     results_count = serializers.IntegerField(source="results.count", read_only=True)
-    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
-    calculated_by_name = serializers.CharField(source="calculated_by.username", read_only=True, allow_null=True)
-    reviewed_by_name = serializers.CharField(source="reviewed_by.username", read_only=True, allow_null=True)
-    approved_by_name = serializers.CharField(source="approved_by.username", read_only=True, allow_null=True)
-    posted_by_name = serializers.CharField(source="posted_by.username", read_only=True, allow_null=True)
-    payment_prepared_by_name = serializers.CharField(source="payment_prepared_by.username", read_only=True, allow_null=True)
-    paid_by_name = serializers.CharField(source="paid_by.username", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    calculated_by_name = EmployeeActorNameField(source="calculated_by", read_only=True, allow_null=True)
+    reviewed_by_name = EmployeeActorNameField(source="reviewed_by", read_only=True, allow_null=True)
+    approved_by_name = EmployeeActorNameField(source="approved_by", read_only=True, allow_null=True)
+    posted_by_name = EmployeeActorNameField(source="posted_by", read_only=True, allow_null=True)
+    payment_prepared_by_name = EmployeeActorNameField(source="payment_prepared_by", read_only=True, allow_null=True)
+    paid_by_name = EmployeeActorNameField(source="paid_by", read_only=True, allow_null=True)
 
     class Meta:
         model = PayrollCycle
@@ -937,7 +938,7 @@ class PayrollResultSerializer(serializers.ModelSerializer):
 
 class EmployeeSalaryHistorySerializer(serializers.ModelSerializer):
     employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
-    changed_by_name = serializers.CharField(source="changed_by.username", read_only=True, allow_null=True)
+    changed_by_name = EmployeeActorNameField(source="changed_by", read_only=True, allow_null=True)
 
     class Meta:
         model = EmployeeSalaryHistory
@@ -1045,8 +1046,8 @@ class EmployeeFamilyMemberSerializer(serializers.ModelSerializer):
 
 class EmployeeDisciplinaryActionSerializer(serializers.ModelSerializer):
     employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
-    created_by_name = serializers.CharField(source="created_by.username", read_only=True, allow_null=True)
-    decided_by_name = serializers.CharField(source="decided_by.username", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    decided_by_name = EmployeeActorNameField(source="decided_by", read_only=True, allow_null=True)
 
     class Meta:
         model = EmployeeDisciplinaryAction
