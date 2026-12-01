@@ -494,6 +494,10 @@ class EmployeeBusinessTripSerializer(serializers.ModelSerializer):
     per_diem_total = serializers.DecimalField(max_digits=20, decimal_places=4, read_only=True)
     expected_total = serializers.DecimalField(max_digits=20, decimal_places=4, read_only=True)
     settlement_difference = serializers.DecimalField(max_digits=20, decimal_places=4, read_only=True, allow_null=True)
+    expected_total_base = serializers.DecimalField(max_digits=24, decimal_places=8, read_only=True)
+    advance_amount_base = serializers.DecimalField(max_digits=24, decimal_places=8, read_only=True)
+    actual_expenses_base = serializers.DecimalField(max_digits=24, decimal_places=8, read_only=True, allow_null=True)
+    settlement_difference_base = serializers.DecimalField(max_digits=24, decimal_places=8, read_only=True, allow_null=True)
 
     class Meta:
         model = EmployeeBusinessTrip
