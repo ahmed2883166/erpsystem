@@ -569,6 +569,14 @@ class EmployeeBusinessTrip(models.Model):
     per_diem_days = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     expected_expenses = models.DecimalField(max_digits=18, decimal_places=4, default=0)
     advance_amount = models.DecimalField(max_digits=18, decimal_places=4, default=0)
+    advance_receivable_account = models.ForeignKey(
+        "accounting.ChartOfAccount", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="employee_business_trip_advances",
+    )
+    advance_transaction = models.OneToOneField(
+        "treasury.TreasuryTransaction", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="employee_business_trip_advance",
+    )
     actual_expenses = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
     settlement_note = models.TextField(blank=True)
     settlement_date = models.DateField(null=True, blank=True)
