@@ -245,6 +245,12 @@ class EmployeeProfileHistoryTests(TestCase):
             installment_amount=Decimal("1000"), outstanding_balance=Decimal("1500"),
             status=EmployeeLoan.Status.ACTIVE,
         )
+        EmployeeLoan.objects.create(
+            employee=self.employee, reference="LOAN-EOS-2", issue_date=date(2026, 2, 1),
+            principal=Decimal("2000"), installment_count=4,
+            installment_amount=Decimal("500"), outstanding_balance=Decimal("400"),
+            status=EmployeeLoan.Status.SUSPENDED,
+        )
         PayrollRuleSet.objects.create(
             company=self.company, country="EG", name="قواعد مرتبات الاختبار",
             effective_from=date(2026, 1, 1),
@@ -268,9 +274,9 @@ class EmployeeProfileHistoryTests(TestCase):
         settlement = EndOfServiceSettlement.objects.get(pk=result.data["id"])
         self.assertEqual(settlement.leave_balance_days_snapshot, Decimal("27.50"))
         self.assertEqual(settlement.leave_cash_snapshot, Decimal("11000.0000"))
-        self.assertEqual(settlement.outstanding_loans_snapshot, Decimal("1500.0000"))
+        self.assertEqual(settlement.outstanding_loans_snapshot, Decimal("1900.0000"))
         self.assertEqual(settlement.base_entitlement, Decimal("240000.0000"))
-        self.assertEqual(settlement.net_amount, Decimal("249500.0000"))
+        self.assertEqual(settlement.net_amount, Decimal("249100.0000"))
 
 
     def test_end_of_service_cannot_be_paid_before_approval(self):
