@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from rest_framework import serializers
+from companies.identity import EmployeeActorNameField
 
 from .models import DiscountApprovalPolicy, SalesInvoiceApproval
 
@@ -55,8 +56,8 @@ class SalesInvoiceApprovalSerializer(serializers.ModelSerializer):
     customer_name = serializers.CharField(source="invoice.customer.name_ar", read_only=True)
     invoice_date = serializers.DateField(source="invoice.invoice_date", read_only=True)
     invoice_total = serializers.SerializerMethodField()
-    requested_by_name = serializers.CharField(source="requested_by.username", read_only=True)
-    decided_by_name = serializers.CharField(source="decided_by.username", read_only=True, allow_null=True)
+    requested_by_name = EmployeeActorNameField(source="requested_by", read_only=True)
+    decided_by_name = EmployeeActorNameField(source="decided_by", read_only=True, allow_null=True)
 
     def get_invoice_total(self, obj):
         """تجهيز قيمة محسوبة أو بيانات مرتبطة لعرضها بأمان في الواجهة."""
@@ -82,8 +83,8 @@ class SalesInvoiceApprovalSerializer(serializers.ModelSerializer):
 
 
 class FinancialApprovalRequestSerializer(serializers.ModelSerializer):
-    requested_by_name = serializers.CharField(source="requested_by.username", read_only=True)
-    decided_by_name = serializers.CharField(source="decided_by.username", read_only=True, allow_null=True)
+    requested_by_name = EmployeeActorNameField(source="requested_by", read_only=True)
+    decided_by_name = EmployeeActorNameField(source="decided_by", read_only=True, allow_null=True)
     document_number = serializers.SerializerMethodField()
     document_total = serializers.SerializerMethodField()
 
