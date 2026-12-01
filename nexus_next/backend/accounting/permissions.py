@@ -48,5 +48,5 @@ class CompanyRolePermission(BasePermission):
     def has_object_permission(self, request, view, obj):
         if request.method in SAFE_METHODS:
             return True
-        roles = ("admin",) if view.action == "destroy" else ("admin", "accountant")
+        roles = getattr(view, "admin_roles", ("admin",)) if view.action == "destroy" else getattr(view, "write_roles", ("admin", "accountant"))
         return has_company_role(request.user, obj.company_id, roles)
