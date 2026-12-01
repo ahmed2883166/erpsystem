@@ -12,7 +12,7 @@ from accounting.models import AccountRole, ChartOfAccount, JournalEntry
 from treasury.models import TreasuryAccount, TreasuryTransaction
 from hr.services import post_payroll_cycle, complete_payroll_payment, cancel_payroll_payment_preparation, prepare_payroll_payment
 
-from hr.models import Department, Employee, EmployeeDisciplinaryAction, EmployeeSalaryHistory, PayrollCycle, PayrollResult, PayrollResultLine, PayrollComponent, LeaveRequest, AttendanceRecord, EmployeeLoan, LoanInstallment, PayrollRuleSet, EmployeeComponent
+from hr.models import Department, Employee, EmployeeDisciplinaryAction, EmployeeSalaryHistory, PayrollCycle, PayrollResult, PayrollResultLine, PayrollComponent, LeaveRequest, EmployeeLeaveBalance, AttendanceRecord, EmployeeLoan, LoanInstallment, PayrollRuleSet, EmployeeComponent
 from hr.services import calculate_component, calculate_payroll_cycle, money, salary_for_date
 
 # Egypt salary-tax tables under Law 7/2024, effective for salaries from 2024-03-01.
@@ -988,6 +988,11 @@ class HRSensitiveRecordAccessTests(TestCase):
             start_date=date(2026, 2, 1), end_date=date(2026, 2, 1),
             days=Decimal("1"), reason="اختبار صلاحيات",
         )
+        self.leave_balance = EmployeeLeaveBalance.objects.create(
+            employee=self.employee, kind=LeaveRequest.Kind.ANNUAL, year=2026,
+            opening_days=Decimal("10"), accrued_days=Decimal("20"),
+            carryover_days=Decimal("2"), adjustment_days=Decimal("-1"),
+        )
         self.disciplinary_action = EmployeeDisciplinaryAction.objects.create(
             employee=self.employee, kind=EmployeeDisciplinaryAction.Kind.WRITTEN_WARNING,
             incident_date=date(2026, 1, 3), reason="اختبار جزاء",
@@ -1035,6 +1040,7 @@ class HRSensitiveRecordAccessTests(TestCase):
             "/api/hr/employee-components/",
             "/api/hr/attendance/",
             "/api/hr/leave-requests/",
+            "/api/hr/leave-balances/",
             "/api/hr/employee-loans/",
             "/api/hr/salary-history/",
             "/api/hr/loan-installments/",
@@ -1092,3 +1098,21 @@ class HRSensitiveRecordAccessTests(TestCase):
         )
         self.assertEqual(decision.status_code, 403, decision.data)
 
+
+    def test_leave_balance_calculates_used_and_available_days_from_approved_requests(self):
+        LeaveRequest.objects.create(
+            employee=self.employee, kind=LeaveRequest.Kind.ANNUAL,
+            start_date=date(2026, 2, 10), end_date=date(2026, 2, 11),
+            days=Decimal("1.5"), status=LeaveRequest.Status.APPROVED,
+            reason="إجازة معتمدة للاختبار",
+        )
+        self.leave_balance.refresh_from_db()
+        self.assertEqual(self.leave_balance.used_days, Decimal("1.5"))
+        self.assertEqual(self.leave_balance.available_days, Decimal("29.5"))
+
+    def test_leave_balance_endpoint_is_visible_to_company_accountant(self):
+        self.client.force_authenticate(user=self.accountant)
+        result = self.client.get("/api/hr/leave-balances/")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(len(result.data), 1)
+        self.assertEqual(result.data[0]["available_days"], "31.00")
