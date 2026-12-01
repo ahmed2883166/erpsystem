@@ -11,7 +11,7 @@ from companies.models import Branch, Company, CompanyMembership, Currency, Fisca
 from accounting.models import ChartOfAccount, JournalEntry
 from accounts.models import User
 from rest_framework.test import APIClient
-from hr.models import Employee, EmployeeEmploymentEvent, EmployeeFamilyMember, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeLeaveBalance, LeaveRequest, EmployeeLoan, PayrollRuleSet
+from hr.models import Employee, EmployeeEmploymentEvent, EmployeeFamilyMember, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeLeaveBalance, LeaveRequest, EmployeeLoan, LoanInstallment, PayrollRuleSet
 from hr.serializers import EmployeeContractSerializer, EmployeeFamilyMemberSerializer, EmployeeSerializer, EndOfServiceSettlementSerializer
 from hr.api import EndOfServiceSettlementViewSet
 from treasury.models import TreasuryAccount, TreasuryTransaction
@@ -348,6 +348,19 @@ class EmployeeProfileHistoryTests(TestCase):
             company=self.company, code="EOS-PAY", name_ar="مستحقات نهاية الخدمة",
             nature=ChartOfAccount.Nature.LIABILITY, is_group=False, allow_posting=True,
         )
+        loan_receivable = ChartOfAccount.objects.create(
+            company=self.company, code="EOS-LOAN-AR", name_ar="ذمم سلف الموظفين",
+            nature=ChartOfAccount.Nature.ASSET, is_group=False, allow_posting=True,
+        )
+        loan = EmployeeLoan.objects.create(
+            employee=self.employee, reference="EOS-LOAN-001", issue_date=date(2026, 1, 1),
+            principal=Decimal("1000"), installment_count=1,
+            installment_amount=Decimal("1000"), receivable_account=loan_receivable,
+            outstanding_balance=Decimal("1000"), status=EmployeeLoan.Status.ACTIVE,
+        )
+        installment = LoanInstallment.objects.create(
+            loan=loan, due_date=date(2026, 12, 1), amount=Decimal("1000"),
+        )
         cash_account = ChartOfAccount.objects.create(
             company=self.company, code="EOS-CASH", name_ar="خزينة نهاية الخدمة",
             nature=ChartOfAccount.Nature.ASSET, is_group=False, allow_posting=True,
@@ -396,7 +409,16 @@ class EmployeeProfileHistoryTests(TestCase):
         self.assertEqual(settlement.status, EndOfServiceSettlement.Status.PAID)
         self.assertEqual(settlement.settlement_journal_entry.status, JournalEntry.Status.POSTED)
         self.assertEqual(settlement.settlement_journal_entry.lines.filter(account=expense).aggregate(total=Sum("debit"))["total"], Decimal("240000.0000"))
-        self.assertEqual(settlement.settlement_journal_entry.lines.filter(account=payable).aggregate(total=Sum("credit"))["total"], Decimal("240000.0000"))
+        self.assertEqual(settlement.settlement_journal_entry.lines.filter(account=payable).aggregate(total=Sum("credit"))["total"], Decimal("239000.0000"))
+        self.assertEqual(settlement.settlement_journal_entry.lines.filter(account=loan_receivable).aggregate(total=Sum("credit"))["total"], Decimal("1000.0000"))
+        loan.refresh_from_db()
+        installment.refresh_from_db()
+        self.assertEqual(loan.outstanding_balance, Decimal("0"))
+        self.assertEqual(loan.status, EmployeeLoan.Status.SETTLED)
+        self.assertEqual(installment.paid_amount, Decimal("1000"))
+        self.assertEqual(installment.status, LoanInstallment.Status.PAID)
+        self.assertEqual(installment.paid_date, date(2026, 12, 1))
+        self.assertEqual(settlement.treasury_transaction.amount, Decimal("239000.0000"))
         self.assertEqual(settlement.treasury_transaction.counter_account_id, payable.pk)
         self.assertEqual(settlement.treasury_transaction.status, TreasuryTransaction.Status.POSTED)
 
