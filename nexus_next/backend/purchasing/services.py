@@ -974,8 +974,9 @@ def post_supplier_payment(payment_id, user):
     payment.realized_fx_loss = realized_loss
     payment.journal_entry = posted_entry
     payment.status = SupplierPayment.Status.POSTED
+    payment.posted_by = user
     payment.posted_at = timezone.now()
-    payment.save(update_fields=("carrying_base_amount", "historical_carrying_base_amount", "realized_fx_gain", "realized_fx_loss", "journal_entry", "status", "posted_at"))
+    payment.save(update_fields=("carrying_base_amount", "historical_carrying_base_amount", "realized_fx_gain", "realized_fx_loss", "journal_entry", "status", "posted_by", "posted_at"))
     return payment
 
 
