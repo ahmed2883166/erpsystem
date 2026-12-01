@@ -43,3 +43,13 @@ def test_backup_runner_restricts_existing_dpapi_key_acl() -> None:
     assert '$KeyFileOwner = (Get-Acl -LiteralPath $BackupKeyFile).Owner' in source
     assert 'SYSTEM:(OI)(CI)(F)' in source
     assert 'SYSTEM:(F)' in source
+
+def test_monthly_restore_validation_task_uses_the_dpapi_owning_user() -> None:
+    source = (SCRIPTS / "install-monthly-restore-validation-task.ps1").read_text(
+        encoding="utf-8-sig"
+    )
+    assert 'Join-Path $env:LOCALAPPDATA "AdmRail\\Secrets\\postgres-admin.cred"' in source
+    assert 'New-ScheduledTaskTrigger -Monthly -DaysOfMonth 1 -At "11:00PM"' in source
+    assert "New-ScheduledTaskPrincipal -UserId $CurrentIdentity -LogonType Interactive" in source
+    assert "New-ScheduledTaskPrincipal -UserId \"SYSTEM\"" not in source
+    assert '$TargetDatabase -eq $Values["POSTGRES_DB"]' in source
