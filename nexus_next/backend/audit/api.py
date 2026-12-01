@@ -234,8 +234,10 @@ class DocumentAuditHistoryView(APIView):
             raise ValidationError({"document_type": "نوع المستند غير صحيح."})
 
         company_id = int(company_raw)
-        is_global_admin = request.user.is_superuser and not is_platform_owner(request.user)
         is_platform_owner_user = is_platform_owner(request.user)
+        if is_platform_owner_user:
+            raise PermissionDenied("مالك المنصة لا يطّلع على سجلات مستندات الشركات.")
+        is_global_admin = request.user.is_superuser and not is_platform_owner_user
         membership = None
         if not is_global_admin and not is_platform_owner_user:
             membership = CompanyMembership.objects.filter(
