@@ -124,7 +124,7 @@ const load = async () => {
       const canReadAudit = role === "hr_auditor";
       const canReadEmployee = ["admin", "accountant", "hr_manager", "hr_officer", "payroll_officer", "attendance_officer", "hr_auditor", "employee"].includes(role);
       const canReadFinance = role === "admin" || role === "accountant";
-      const canLinkEmployeeAccounts = ["admin", "accountant", "hr_manager"].includes(role);
+      const canLinkEmployeeAccounts = ["admin", "hr_manager"].includes(role);
       const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, leaveBalanceRows, loanRows, ruleRows, accountRows, treasuryRows, disciplineRows, businessTripRows, membershipRows] = await Promise.all([
         canReadEmployee ? hrApi.employees(companyId) : Promise.resolve([]),
         canManagePayroll || canReadAudit ? hrApi.payrollCycles(companyId) : Promise.resolve([]),
@@ -455,7 +455,7 @@ const exportEmployeePayReport = () => {
       <form className="journal-form" onSubmit={submitEmployee}>
         <label>كود الموظف<input required maxLength={30} value={employeeDraft.code} onChange={e=>setEmployeeDraft({...employeeDraft,code:e.target.value})}/></label>
         <label>اسم الموظف<input required value={employeeDraft.full_name_ar} onChange={e=>setEmployeeDraft({...employeeDraft,full_name_ar:e.target.value})}/></label>
-        {["admin", "accountant", "hr_manager"].includes(membershipRole || "") && <label>حساب الدخول المرتبط<select value={employeeDraft.user} onChange={e=>setEmployeeDraft({...employeeDraft,user:e.target.value})}><option value="">بدون حساب موظف</option>{employeeAccounts.map(x=><option key={x.user} value={x.user}>{x.display_name || x.username} · @{x.username}</option>)}</select></label>}
+        {["admin", "hr_manager"].includes(membershipRole || "") && <label>حساب الدخول المرتبط<select value={employeeDraft.user} onChange={e=>setEmployeeDraft({...employeeDraft,user:e.target.value})}><option value="">بدون حساب موظف</option>{employeeAccounts.map(x=><option key={x.user} value={x.user}>{x.display_name || x.username} · @{x.username}</option>)}</select></label>}
         <label>{country==="EG"?"الرقم القومي (14 رقمًا)":"رقم الهوية"}<input inputMode="numeric" maxLength={country==="EG"?14:32} pattern={country==="EG"?"[0-9]{14}":undefined} value={employeeDraft.national_id} onChange={e=>setEmployeeDraft({...employeeDraft,national_id:e.target.value.replace(/\D/g,"")})}/></label>
         <label>الرقم التأميني<input inputMode="numeric" value={employeeDraft.insurance_number} onChange={e=>setEmployeeDraft({...employeeDraft,insurance_number:e.target.value})}/></label>
         {canViewCompensation && <label>الموقف من التأمينات<select value={employeeDraft.is_insured ? "insured" : "not_insured"} onChange={e=>setEmployeeDraft({...employeeDraft,is_insured:e.target.value==="insured",insurance_wage:employeeDraft.insurance_wage})}><option value="insured">خاضع للتأمينات</option><option value="not_insured">غير خاضع للتأمينات</option></select></label>}
