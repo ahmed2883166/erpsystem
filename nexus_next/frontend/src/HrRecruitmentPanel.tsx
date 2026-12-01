@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { hrApi, type Branch, type HrDepartment, type HrPosition, type HrRecruitmentRequest, type HrRecruitmentCandidate, type HrRecruitmentOffer, type HrRecruitmentInterview } from "./api";
+import { hrApi, type Branch, type HrDepartment, type HrPosition, type HrRecruitmentRequest, type HrRecruitmentCandidate, type HrRecruitmentOffer, type HrRecruitmentInterview, type HrJobGrade } from "./api";
 
 const requestStatus: Record<string,string> = {draft:"مسودة",pending:"بانتظار الاعتماد",approved:"معتمد",rejected:"مرفوض",closed:"مغلق"};
 const stageLabel: Record<string,string> = {applied:"تقديم",screening:"فرز أولي",interview:"مقابلة",offer:"عرض وظيفي",hired:"تم التعيين",rejected:"مرفوض",withdrawn:"انسحب"};
@@ -8,6 +8,7 @@ const offerStatus: Record<string,string> = {draft:"مسودة",sent:"مرسل",a
 
 export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{companyId:number;baseCurrencyId?:number;branches:Branch[]}) {
   const [departments,setDepartments] = useState<HrDepartment[]>([]);
+  const [grades,setGrades] = useState<HrJobGrade[]>([]);
   const [positions,setPositions] = useState<HrPosition[]>([]);
   const [requests,setRequests] = useState<HrRecruitmentRequest[]>([]);
   const [candidates,setCandidates] = useState<HrRecruitmentCandidate[]>([]);
@@ -16,8 +17,9 @@ export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
-  const [departmentDraft,setDepartmentDraft] = useState({code:"",name_ar:"",branch:""});
-  const [positionDraft,setPositionDraft] = useState({code:"",name_ar:"",department:"",job_level:"",description:"",approved_headcount:"0"});
+  const [departmentDraft,setDepartmentDraft] = useState({code:"",name_ar:"",branch:"",parent:""});
+  const [gradeDraft,setGradeDraft] = useState({code:"",name_ar:"",min_salary:"",max_salary:"",description:""});
+  const [positionDraft,setPositionDraft] = useState({code:"",name_ar:"",department:"",grade:"",job_level:"",description:"",approved_headcount:"0"});
   const [requestDraft,setRequestDraft] = useState({branch:"",position:"",headcount:"1",justification:"",target_date:""});
   const [candidateDraft,setCandidateDraft] = useState({request:"",full_name:"",email:"",phone:"",source:"",cv_reference:"",notes:""});
   const [interviewDraft,setInterviewDraft] = useState({candidate:"",scheduled_at:"",result:"scheduled" as "scheduled"|"passed"|"failed"|"on_hold",feedback:""});
@@ -29,11 +31,11 @@ export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{
     const [structure,requestRows,candidateRows,offerRows,interviewRows] = await Promise.all([
       hrApi.recruitmentStructure(companyId),hrApi.recruitmentRequests(companyId),hrApi.recruitmentCandidates(companyId),hrApi.recruitmentOffers(companyId),hrApi.recruitmentInterviews(companyId),
     ]);
-    setDepartments(structure[0]); setPositions(structure[1]); setRequests(requestRows); setCandidates(candidateRows); setOffers(offerRows); setInterviews(interviewRows);
+    setDepartments(structure[0]); setPositions(structure[1]); setGrades(structure[2]); setRequests(requestRows); setCandidates(candidateRows); setOffers(offerRows); setInterviews(interviewRows);
   }
   useEffect(()=>{let active=true; setBusy(true); setError(""); Promise.all([
     hrApi.recruitmentStructure(companyId),hrApi.recruitmentRequests(companyId),hrApi.recruitmentCandidates(companyId),hrApi.recruitmentOffers(companyId),hrApi.recruitmentInterviews(companyId),
-  ]).then(([structure,requestRows,candidateRows,offerRows,interviewRows])=>{if(!active)return;setDepartments(structure[0]);setPositions(structure[1]);setRequests(requestRows);setCandidates(candidateRows);setOffers(offerRows);setInterviews(interviewRows);})
+  ]).then(([structure,requestRows,candidateRows,offerRows,interviewRows])=>{if(!active)return;setDepartments(structure[0]);setPositions(structure[1]);setGrades(structure[2]);setRequests(requestRows);setCandidates(candidateRows);setOffers(offerRows);setInterviews(interviewRows);})
     .catch((reason:unknown)=>{if(active)setError(reason instanceof Error?reason.message:"تعذر تحميل بيانات الهيكل والتوظيف.");})
     .finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[companyId]);
 
@@ -43,8 +45,9 @@ export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{
     catch(reason){setError(reason instanceof Error?reason.message:"تعذر تنفيذ العملية.");return false;}
     finally{setBusy(false);}
   }
-  async function submitDepartment(e:FormEvent<HTMLFormElement>){e.preventDefault();if(await run(()=>hrApi.createHrDepartment({company:companyId,code:departmentDraft.code.trim(),name_ar:departmentDraft.name_ar.trim(),branch:departmentDraft.branch?Number(departmentDraft.branch):null,is_active:true}),"تم إنشاء الإدارة."))setDepartmentDraft({code:"",name_ar:"",branch:""});}
-  async function submitPosition(e:FormEvent<HTMLFormElement>){e.preventDefault();if(await run(()=>hrApi.createHrPosition({company:companyId,code:positionDraft.code.trim(),name_ar:positionDraft.name_ar.trim(),department:positionDraft.department?Number(positionDraft.department):null,job_level:positionDraft.job_level,description:positionDraft.description,approved_headcount:Number(positionDraft.approved_headcount),is_active:true}),"تم إنشاء المسمى الوظيفي وتحديد طاقته المعتمدة."))setPositionDraft({code:"",name_ar:"",department:"",job_level:"",description:"",approved_headcount:"0"});}
+  async function submitGrade(e:FormEvent<HTMLFormElement>){e.preventDefault();if(await run(()=>hrApi.createHrJobGrade({company:companyId,code:gradeDraft.code.trim(),name_ar:gradeDraft.name_ar.trim(),min_salary:gradeDraft.min_salary||null,max_salary:gradeDraft.max_salary||null,description:gradeDraft.description,is_active:true}),"تم إنشاء الدرجة الوظيفية."))setGradeDraft({code:"",name_ar:"",min_salary:"",max_salary:"",description:""});}
+  async function submitDepartment(e:FormEvent<HTMLFormElement>){e.preventDefault();if(await run(()=>hrApi.createHrDepartment({company:companyId,code:departmentDraft.code.trim(),name_ar:departmentDraft.name_ar.trim(),branch:departmentDraft.branch?Number(departmentDraft.branch):null,parent:departmentDraft.parent?Number(departmentDraft.parent):null,is_active:true}),"تم إنشاء الإدارة."))setDepartmentDraft({code:"",name_ar:"",branch:"",parent:""});}
+  async function submitPosition(e:FormEvent<HTMLFormElement>){e.preventDefault();if(await run(()=>hrApi.createHrPosition({company:companyId,code:positionDraft.code.trim(),name_ar:positionDraft.name_ar.trim(),department:positionDraft.department?Number(positionDraft.department):null,grade:positionDraft.grade?Number(positionDraft.grade):null,job_level:positionDraft.job_level,description:positionDraft.description,approved_headcount:Number(positionDraft.approved_headcount),is_active:true}),"تم إنشاء المسمى الوظيفي وتحديد طاقته المعتمدة."))setPositionDraft({code:"",name_ar:"",department:"",grade:"",job_level:"",description:"",approved_headcount:"0"});}
   async function submitRequest(e:FormEvent<HTMLFormElement>){e.preventDefault();if(await run(()=>hrApi.createRecruitmentRequest({company:companyId,branch:Number(requestDraft.branch),position:Number(requestDraft.position),department:positionMap.get(Number(requestDraft.position))?.department??null,headcount:Number(requestDraft.headcount),justification:requestDraft.justification,target_date:requestDraft.target_date||null}),"تم إنشاء طلب الاحتياج كمسودة."))setRequestDraft({branch:"",position:"",headcount:"1",justification:"",target_date:""});}
   async function submitCandidate(e:FormEvent<HTMLFormElement>){e.preventDefault();if(await run(()=>hrApi.createRecruitmentCandidate({...candidateDraft,request:Number(candidateDraft.request)}),"تم تسجيل المرشح في طلب التوظيف."))setCandidateDraft({request:"",full_name:"",email:"",phone:"",source:"",cv_reference:"",notes:""});}
   async function submitInterview(e:FormEvent<HTMLFormElement>){e.preventDefault();if(await run(()=>hrApi.createRecruitmentInterview({...interviewDraft,candidate:Number(interviewDraft.candidate),scheduled_at:new Date(interviewDraft.scheduled_at).toISOString()}),"تم تسجيل المقابلة."))setInterviewDraft({candidate:"",scheduled_at:"",result:"scheduled",feedback:""});}
@@ -58,21 +61,33 @@ export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{
       <label>كود الإدارة<input required maxLength={30} value={departmentDraft.code} onChange={e=>setDepartmentDraft({...departmentDraft,code:e.target.value})}/></label>
       <label>اسم الإدارة<input required maxLength={160} value={departmentDraft.name_ar} onChange={e=>setDepartmentDraft({...departmentDraft,name_ar:e.target.value})}/></label>
       <label>الفرع (اختياري)<select value={departmentDraft.branch} onChange={e=>setDepartmentDraft({...departmentDraft,branch:e.target.value})}><option value="">كل الفروع</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name_ar}</option>)}</select></label>
+      <label>الإدارة الأعلى (اختياري)<select value={departmentDraft.parent} onChange={e=>setDepartmentDraft({...departmentDraft,parent:e.target.value})}><option value="">بدون إدارة أعلى</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name_ar}</option>)}</select></label>
       <div className="form-actions"><button className="primary-button" disabled={busy}>إضافة إدارة</button></div>
     </form>
-    <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>الإدارة</th><th>الفرع</th></tr></thead><tbody>{departments.map(d=><tr key={d.id}><td>{d.code}</td><td>{d.name_ar}</td><td>{branches.find(b=>b.id===d.branch)?.name_ar||"كل الفروع"}</td></tr>)}</tbody></table>{!departments.length&&<div className="table-empty">لا توجد إدارات مسجلة.</div>}</div>
+    <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>الإدارة / القسم</th><th>الإدارة الأعلى</th><th>الفرع</th></tr></thead><tbody>{departments.map(d=><tr key={d.id}><td>{d.code}</td><td>{d.name_ar}</td><td>{departments.find(p=>p.id===d.parent)?.name_ar||"—"}</td><td>{branches.find(b=>b.id===d.branch)?.name_ar||"كل الفروع"}</td></tr>)}</tbody></table>{!departments.length&&<div className="table-empty">لا توجد إدارات مسجلة.</div>}</div>
 
+    <div className="section-heading"><div><h3>الدرجات الوظيفية</h3><p>درجات قابلة لإعادة الاستخدام مع نطاقات رواتب إرشادية، دون فرض راتب تلقائي على الموظف.</p></div></div>
+    <form className="form-grid" onSubmit={submitGrade}>
+      <label>كود الدرجة<input required maxLength={30} value={gradeDraft.code} onChange={e=>setGradeDraft({...gradeDraft,code:e.target.value})}/></label>
+      <label>اسم الدرجة<input required maxLength={120} value={gradeDraft.name_ar} onChange={e=>setGradeDraft({...gradeDraft,name_ar:e.target.value})}/></label>
+      <label>حد الراتب الأدنى<input type="number" min="0" step="0.0001" value={gradeDraft.min_salary} onChange={e=>setGradeDraft({...gradeDraft,min_salary:e.target.value})}/></label>
+      <label>حد الراتب الأعلى<input type="number" min="0" step="0.0001" value={gradeDraft.max_salary} onChange={e=>setGradeDraft({...gradeDraft,max_salary:e.target.value})}/></label>
+      <label className="form-wide">الوصف<input value={gradeDraft.description} onChange={e=>setGradeDraft({...gradeDraft,description:e.target.value})}/></label>
+      <div className="form-actions form-wide"><button className="primary-button" disabled={busy}>إضافة درجة</button></div>
+    </form>
+    <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>الدرجة</th><th>الحد الأدنى</th><th>الحد الأعلى</th></tr></thead><tbody>{grades.map(g=><tr key={g.id}><td>{g.code}</td><td>{g.name_ar}</td><td>{g.min_salary||"—"}</td><td>{g.max_salary||"—"}</td></tr>)}</tbody></table>{!grades.length&&<div className="table-empty">لا توجد درجات وظيفية مسجلة.</div>}</div>
     <div className="section-heading"><div><h3>المسميات والدرجات الوظيفية</h3><p>العدد المعتمد يُقارن بعدد الموظفين النشطين لإظهار الشواغر.</p></div></div>
     <form className="form-grid" onSubmit={submitPosition}>
       <label>كود الوظيفة<input required maxLength={30} value={positionDraft.code} onChange={e=>setPositionDraft({...positionDraft,code:e.target.value})}/></label>
       <label>المسمى الوظيفي<input required maxLength={160} value={positionDraft.name_ar} onChange={e=>setPositionDraft({...positionDraft,name_ar:e.target.value})}/></label>
       <label>الإدارة<select value={positionDraft.department} onChange={e=>setPositionDraft({...positionDraft,department:e.target.value})}><option value="">بدون إدارة</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name_ar}</option>)}</select></label>
+      <label>الدرجة الوظيفية<select value={positionDraft.grade} onChange={e=>setPositionDraft({...positionDraft,grade:e.target.value})}><option value="">بدون درجة محددة</option>{grades.map(g=><option key={g.id} value={g.id}>{g.code} — {g.name_ar}</option>)}</select></label>
       <label>الدرجة / المستوى<input value={positionDraft.job_level} onChange={e=>setPositionDraft({...positionDraft,job_level:e.target.value})}/></label>
       <label>العدد المعتمد<input required type="number" min="0" step="1" value={positionDraft.approved_headcount} onChange={e=>setPositionDraft({...positionDraft,approved_headcount:e.target.value})}/></label>
       <label className="form-wide">الوصف الوظيفي<textarea rows={2} value={positionDraft.description} onChange={e=>setPositionDraft({...positionDraft,description:e.target.value})}/></label>
       <div className="form-actions form-wide"><button className="primary-button" disabled={busy}>إضافة مسمى وظيفي</button></div>
     </form>
-    <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>المسمى</th><th>الإدارة</th><th>الدرجة</th><th>المعتمد</th><th>النشط</th><th>الشواغر</th></tr></thead><tbody>{positions.map(p=><tr key={p.id}><td>{p.code}</td><td>{p.name_ar}</td><td>{departments.find(d=>d.id===p.department)?.name_ar||"—"}</td><td>{p.job_level||"—"}</td><td>{p.approved_headcount}</td><td>{p.active_employee_count}</td><td><strong>{p.vacancies}</strong></td></tr>)}</tbody></table>{!positions.length&&<div className="table-empty">لا توجد مسميات وظيفية مسجلة.</div>}</div>
+    <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>المسمى</th><th>الإدارة</th><th>الدرجة</th><th>المستوى</th><th>المعتمد</th><th>النشط</th><th>الشواغر</th></tr></thead><tbody>{positions.map(p=><tr key={p.id}><td>{p.code}</td><td>{p.name_ar}</td><td>{departments.find(d=>d.id===p.department)?.name_ar||"—"}</td><td>{grades.find(g=>g.id===p.grade)?.name_ar||"—"}</td><td>{p.job_level||"—"}</td><td>{p.approved_headcount}</td><td>{p.active_employee_count}</td><td><strong>{p.vacancies}</strong></td></tr>)}</tbody></table>{!positions.length&&<div className="table-empty">لا توجد مسميات وظيفية مسجلة.</div>}</div>
 
     <div className="section-heading"><div><h3>طلبات الاحتياج والتعيين</h3><p>الطلب يبدأ مسودة، ثم يرسل للاعتماد؛ لا يمكن استقبال مرشحين قبل الاعتماد.</p></div></div>
     <form className="form-grid" onSubmit={submitRequest}>
