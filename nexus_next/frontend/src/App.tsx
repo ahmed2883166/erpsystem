@@ -797,7 +797,7 @@ export default function App() {
 
   useEffect(() => {
     if (!companyId || !membershipRole || isOperationalOnlyRole(membershipRole) || isHrOnlyRole(membershipRole)) {
-      if (membershipRole === "warehouse_clerk" || isHrOnlyRole(membershipRole)) { setAccounts([]); setCostCenters([]); }
+      if (isOperationalOnlyRole(membershipRole) || isHrOnlyRole(membershipRole)) { setAccounts([]); setCostCenters([]); }
       return;
     }
     setJournalPage(1);
@@ -815,7 +815,7 @@ export default function App() {
   }, [companyId, membershipRole]);
 
   useEffect(() => {
-    if (!companyId || !membershipRole || membershipRole === "warehouse_clerk" || isHrOnlyRole(membershipRole)) { setJournals([]); setJournalCount(0); return; }
+    if (!companyId || !membershipRole || isOperationalOnlyRole(membershipRole) || isHrOnlyRole(membershipRole)) { setJournals([]); setJournalCount(0); return; }
     let cancelled = false;
     setJournalLoading(true);
     api.journals(companyId, journalPage, search).then((page) => {
