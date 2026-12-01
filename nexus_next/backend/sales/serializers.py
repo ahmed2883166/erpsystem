@@ -1029,6 +1029,9 @@ class CustomerReceiptSerializer(serializers.ModelSerializer):
     transaction_currency_code = serializers.CharField(source="transaction_currency.code", read_only=True, allow_null=True)
     journal_number = serializers.CharField(source="journal_entry.entry_number", read_only=True, allow_null=True)
     payment_account_name = serializers.CharField(source="payment_account.name_ar", read_only=True, allow_null=True)
+    created_by_name = serializers.CharField(source="created_by.get_full_name", read_only=True, allow_null=True)
+    posted_by_name = serializers.CharField(source="posted_by.get_full_name", read_only=True, allow_null=True)
+    reversed_by_name = serializers.CharField(source="reversed_by.get_full_name", read_only=True, allow_null=True)
 
     reversal_journal_entry = serializers.SerializerMethodField()
 
