@@ -25,6 +25,7 @@ class Department(CompanyScopedModel):
     code = models.CharField(max_length=30)
     name_ar = models.CharField(max_length=160)
     branch = models.ForeignKey(Branch, null=True, blank=True, on_delete=models.PROTECT)
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="children")
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -37,12 +38,42 @@ class Department(CompanyScopedModel):
             raise ValidationError({"branch": "الفرع يجب أن يتبع نفس الشركة."})
 
 
+class JobGrade(CompanyScopedModel):
+    """يمثل درجة وظيفية موحدة يمكن ربطها بعدة مسميات داخل الشركة."""
+    code = models.CharField(max_length=30)
+    name_ar = models.CharField(max_length=120)
+    min_salary = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
+    max_salary = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
+    description = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("code",)
+        constraints = [
+            models.UniqueConstraint(fields=("company", "code"), name="uq_hr_job_grade_code"),
+            models.CheckConstraint(
+                condition=Q(min_salary__isnull=True) | Q(max_salary__isnull=True) | Q(max_salary__gte=models.F("min_salary")),
+                name="ck_hr_job_grade_salary_range",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.min_salary is not None and self.min_salary < 0:
+            raise ValidationError({"min_salary": "الحد الأدنى للراتب لا يمكن أن يكون سالبًا."})
+        if self.max_salary is not None and self.max_salary < 0:
+            raise ValidationError({"max_salary": "الحد الأقصى للراتب لا يمكن أن يكون سالبًا."})
+        if self.min_salary is not None and self.max_salary is not None and self.max_salary < self.min_salary:
+            raise ValidationError({"max_salary": "الحد الأقصى أقل من الحد الأدنى."})
+
+
 class JobPosition(CompanyScopedModel):
     """يمثل المسمى الوظيفي ووصفه وطاقته المعتمدة داخل الشركة."""
     code = models.CharField(max_length=30)
     name_ar = models.CharField(max_length=160)
     department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT)
-    job_level = models.CharField(max_length=80, blank=True, verbose_name="الدرجة / المستوى الوظيفي")
+    grade = models.ForeignKey(JobGrade, null=True, blank=True, on_delete=models.PROTECT, related_name="positions")
+    job_level = models.CharField(max_length=80, blank=True, verbose_name="المستوى الوظيفي")
     description = models.TextField(blank=True, verbose_name="الوصف الوظيفي")
     approved_headcount = models.PositiveIntegerField(default=0, verbose_name="العدد المعتمد")
     is_active = models.BooleanField(default=True)
@@ -55,6 +86,8 @@ class JobPosition(CompanyScopedModel):
         super().clean()
         if self.department_id and self.department.company_id != self.company_id:
             raise ValidationError({"department": "الإدارة يجب أن تتبع نفس الشركة."})
+        if self.grade_id and self.grade.company_id != self.company_id:
+            raise ValidationError({"grade": "الدرجة الوظيفية يجب أن تتبع نفس الشركة."})
 
 
 class RecruitmentRequest(CompanyScopedModel):
