@@ -251,8 +251,11 @@ class EmployeeSerializer(serializers.ModelSerializer):
             user and user.is_authenticated and instance.user_id == user.pk
         )
         if not self._can_view_sensitive_data(instance):
-            for field in ("national_id", "insurance_number", "bank_account"):
+            for field in ("national_id", "insurance_number"):
                 data[field] = "••••••••" if data[field] else ""
+            # Bank account details are omitted entirely for users without
+            # sensitive-data access; masking still exposes the field itself.
+            data.pop("bank_account", None)
         if not can_view_compensation:
             for field in ("basic_salary", "insurance_wage", "payment_method", "bank_name"):
                 data.pop(field, None)
