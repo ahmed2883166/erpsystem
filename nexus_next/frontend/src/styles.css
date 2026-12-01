@@ -1210,3 +1210,96 @@ button:focus-visible,a:focus-visible{outline:3px solid rgba(45,145,129,.35);outl
 .dashboard-aging-table th,.dashboard-aging-table td{padding:11px 10px;text-align:right;white-space:nowrap}
 .dashboard-aging-table tbody td:first-child{font-weight:750;color:#344b49}
 @media(max-width:760px){.dashboard-aging-table-wrap{margin:0 12px}.dashboard-aging-table{min-width:850px}}
+
+/* الوضع الداكن الشامل: توحيد ألوان الشاشات التشغيلية والتقارير الحديثة. */
+[data-theme="dark"]{
+  color-scheme:dark;
+  --nx-ink:#e3eceb;--nx-muted:#a2b5b1;--nx-line:#344b50;
+  --nx-paper:#172a31;--nx-canvas:#0e1d23;--nx-surface:#172a31;
+  --nx-surface-soft:#20363d;--nx-border:#344b50;
+}
+[data-theme="dark"] body,
+[data-theme="dark"] .app-shell,
+[data-theme="dark"] .main-area,
+[data-theme="dark"] .page-content{background:#0e1d23!important;color:#e3eceb}
+[data-theme="dark"] .topbar{background:rgba(20,39,46,.96)!important;border-color:#2c444a!important}
+[data-theme="dark"] .breadcrumb,[data-theme="dark"] .welcome-row h1,
+[data-theme="dark"] .section-heading h2,[data-theme="dark"] .activity-title h2,
+[data-theme="dark"] .work-panel h2,[data-theme="dark"] .work-panel h3,
+[data-theme="dark"] .work-panel h4,[data-theme="dark"] .module-card,
+[data-theme="dark"] .dashboard-kpi-table-label,[data-theme="dark"] .dashboard-kpi-table-value{
+  color:#e3eceb!important;
+}
+[data-theme="dark"] .work-panel,[data-theme="dark"] .activity-panel,
+[data-theme="dark"] .metric-card,[data-theme="dark"] .module-card,
+[data-theme="dark"] .data-table-wrap,[data-theme="dark"] .finance-dashboard,
+[data-theme="dark"] .dashboard-chart-panel,[data-theme="dark"] .dashboard-balance-panel,
+[data-theme="dark"] .dashboard-aging-card,[data-theme="dark"] .dashboard-quick-actions,
+[data-theme="dark"] .customer-statement,[data-theme="dark"] .expense-month-chart,
+[data-theme="dark"] .journal-modal,[data-theme="dark"] .journal-entry-workspace,
+[data-theme="dark"] .review-panel,[data-theme="dark"] .table-toolbar,
+[data-theme="dark"] .customer-toolbar,[data-theme="dark"] .inventory-form,
+[data-theme="dark"] .customer-form,[data-theme="dark"] .inventory-form-row,
+[data-theme="dark"] .asset-report-filters{
+  background:#172a31!important;border-color:#344b50!important;color:#dce8e5!important;
+}
+[data-theme="dark"] .dashboard-filter-bar,[data-theme="dark"] .dashboard-quick-actions,
+[data-theme="dark"] .finance-dashboard .asset-report-note,
+[data-theme="dark"] .dashboard-balance-list .dashboard-balance-total,
+[data-theme="dark"] .dashboard-aging-buckets span,
+[data-theme="dark"] .dashboard-chart-track{
+  background:#20363d!important;border-color:#344b50!important;color:#c1d1cd!important;
+}
+[data-theme="dark"] .data-table-wrap th,[data-theme="dark"] .journal-lines-table th,
+[data-theme="dark"] .dashboard-kpi-table th{
+  background:#243d44!important;color:#c6d8d3!important;border-color:#3a555a!important;
+}
+[data-theme="dark"] .data-table-wrap td,[data-theme="dark"] .journal-lines-table td,
+[data-theme="dark"] .dashboard-kpi-table td,
+[data-theme="dark"] .dashboard-balance-list>div{
+  color:#d5e2de!important;border-color:#344b50!important;
+}
+[data-theme="dark"] .data-table-wrap tbody tr:nth-child(even),
+[data-theme="dark"] .data-table-wrap tbody tr:hover,
+[data-theme="dark"] .dashboard-aging-table tbody tr:hover{
+  background:#1d333a!important;
+}
+[data-theme="dark"] input:not([type="checkbox"]),[data-theme="dark"] select,
+[data-theme="dark"] textarea{
+  background:#102128!important;border-color:#405960!important;color:#e3eceb!important;
+}
+[data-theme="dark"] input::placeholder,[data-theme="dark"] textarea::placeholder{
+  color:#8fa6a2!important;
+}
+[data-theme="dark"] .subtle-button,[data-theme="dark"] .icon-button,
+[data-theme="dark"] .admin-shortcut,[data-theme="dark"] .theme-select{
+  background:#20363d!important;border-color:#405960!important;color:#dce8e5!important;
+}
+[data-theme="dark"] .subtle-button:hover,[data-theme="dark"] .icon-button:hover{
+  background:#29464e!important;color:#fff!important;
+}
+[data-theme="dark"] .work-panel p,[data-theme="dark"] .work-panel label,
+[data-theme="dark"] .activity-panel p,[data-theme="dark"] .activity-panel label,
+[data-theme="dark"] .dashboard-filter-title span,
+[data-theme="dark"] .dashboard-filter-bar label,
+[data-theme="dark"] .dashboard-chart-label,
+[data-theme="dark"] .dashboard-balance-list span,
+[data-theme="dark"] .dashboard-aging-head p,
+[data-theme="dark"] .dashboard-aging-buckets span,
+[data-theme="dark"] .asset-report-note{
+  color:#a9bdb8!important;
+}
+[data-theme="dark"] .dashboard-kpi-table-label i,
+[data-theme="dark"] .dashboard-aging-head>i,
+[data-theme="dark"] .dashboard-chart-track i{
+  filter:brightness(.85) saturate(.9);
+}
+[data-theme="dark"] .page-footer{color:#91a7a2;border-color:#2c444a}
+[data-theme="dark"] .error-banner{background:#482b31;color:#ffd9dc;border-color:#75434a}
+[data-theme="dark"] .success-banner{background:#1d4038;color:#c9f2e4;border-color:#35695a}
+@media(prefers-reduced-motion:no-preference){
+  [data-theme="dark"] .app-shell,[data-theme="dark"] .topbar,
+  [data-theme="dark"] .work-panel,[data-theme="dark"] .data-table-wrap{
+    transition:background-color .18s ease,color .18s ease,border-color .18s ease;
+  }
+}
