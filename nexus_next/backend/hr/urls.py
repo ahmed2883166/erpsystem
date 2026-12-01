@@ -5,7 +5,7 @@ from .api import (
     EmployeeBusinessTripViewSet, EmployeeLoanViewSet, EmployeeViewSet, JobPositionViewSet, LoanInstallmentViewSet,
     LeaveRequestViewSet, EmployeeLeaveBalanceViewSet, EmployeeSalaryHistoryViewSet, PayrollComponentViewSet, PayrollCycleViewSet,
     PayrollRuleSetViewSet, RecruitmentRequestViewSet, RecruitmentCandidateViewSet,
-    RecruitmentInterviewViewSet, RecruitmentOfferViewSet,
+    RecruitmentInterviewViewSet, RecruitmentOfferViewSet, EmployeeInsuranceEventViewSet, EmployeeBenefitViewSet,
 )
 
 router = DefaultRouter()
@@ -34,5 +34,7 @@ router.register("loan-installments", LoanInstallmentViewSet, basename="hr-loan-i
 router.register("salary-history", EmployeeSalaryHistoryViewSet, basename="hr-salary-history")
 router.register("payroll-rule-sets", PayrollRuleSetViewSet, basename="payroll-rule-set")
 router.register("payroll-cycles", PayrollCycleViewSet, basename="payroll-cycle")
+router.register("insurance-events", EmployeeInsuranceEventViewSet, basename="hr-insurance-event")
+router.register("employee-benefits", EmployeeBenefitViewSet, basename="hr-employee-benefit")
 
 urlpatterns = router.urls

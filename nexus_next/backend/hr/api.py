@@ -24,14 +24,14 @@ from companies.access import accessible_branches, accessible_companies, can_acce
 from .models import (
     AttendanceRecord, Department, Employee, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobGrade, JobPosition, LeaveRequest, EmployeeLeaveBalance, PayrollComponent, PayrollCycle, PayrollResult,
-    PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
+    PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer, EmployeeInsuranceEvent, EmployeeBenefit,
 )
 from .serializers import (
     AttendanceRecordSerializer, DepartmentSerializer, EndOfServiceRuleSetSerializer, EndOfServiceSettlementSerializer, EmployeeBusinessTripSerializer, EmployeeDisciplinaryActionSerializer, EmployeeComponentSerializer, EmployeeFamilyMemberSerializer, EmployeeContractSerializer, EmployeeEmploymentEventSerializer,
     EmployeeLoanSerializer, EmployeeSerializer, JobPositionSerializer, LoanInstallmentSerializer,
     LeaveRequestSerializer, EmployeeLeaveBalanceSerializer, EmployeeSalaryHistorySerializer, JobGradeSerializer, PayrollComponentSerializer, PayrollCycleSerializer,
     PayrollResultSerializer, PayrollRuleSetSerializer, RecruitmentRequestSerializer, RecruitmentCandidateSerializer,
-    RecruitmentInterviewSerializer, RecruitmentOfferSerializer,
+    RecruitmentInterviewSerializer, RecruitmentOfferSerializer, EmployeeInsuranceEventSerializer, EmployeeBenefitSerializer,
 )
 from .services import salary_for_date, calculate_payroll_cycle, post_payroll_cycle, prepare_payroll_payment, complete_payroll_payment, cancel_payroll_payment_preparation
 from .security import sensitive_value_hash
@@ -2175,3 +2175,69 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
         settlement.paid_at = timezone.now()
         settlement.save(update_fields=("status", "paid_by", "paid_at", "updated_at"))
         return response.Response(self.get_serializer(settlement).data, status=status.HTTP_200_OK)
+
+
+
+class EmployeeInsuranceEventViewSet(EmployeeScopedViewSet):
+    queryset = EmployeeInsuranceEvent.objects.select_related("employee", "employee__company", "employee__branch").all()
+    serializer_class = EmployeeInsuranceEventSerializer
+    filterset_fields = ("employee", "action", "effective_date")
+    ordering_fields = ("effective_date", "created_at")
+    http_method_names = ("get", "post", "head", "options")
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        employee = Employee.objects.select_for_update().select_related("company", "branch").get(
+            pk=serializer.validated_data["employee"].pk
+        )
+        self.check_employee_write(employee)
+        action = serializer.validated_data["action"]
+        if action == EmployeeInsuranceEvent.Action.ENROLLED and employee.is_insured:
+            raise ValidationError("الموظف خاضع للتأمينات بالفعل؛ استخدم حركة تعديل الأجر.")
+        if action in (EmployeeInsuranceEvent.Action.WAGE_CHANGED, EmployeeInsuranceEvent.Action.SUSPENDED, EmployeeInsuranceEvent.Action.WITHDRAWN) and not employee.is_insured:
+            raise ValidationError("لا يمكن تنفيذ الحركة؛ الموظف غير نشط تأمينيًا.")
+        if action == EmployeeInsuranceEvent.Action.REACTIVATED and employee.is_insured:
+            raise ValidationError("اشتراك الموظف نشط بالفعل.")
+        if action in (EmployeeInsuranceEvent.Action.ENROLLED, EmployeeInsuranceEvent.Action.REACTIVATED) and not employee.insurance_number:
+            raise ValidationError("أدخل الرقم التأميني في ملف الموظف أولًا.")
+        wage = serializer.validated_data.get("insurance_wage_snapshot", employee.insurance_wage)
+        if action in (EmployeeInsuranceEvent.Action.ENROLLED, EmployeeInsuranceEvent.Action.REACTIVATED, EmployeeInsuranceEvent.Action.WAGE_CHANGED) and wage <= 0:
+            raise ValidationError({"insurance_wage_snapshot": "الأجر التأميني يجب أن يكون أكبر من صفر."})
+        if action in (EmployeeInsuranceEvent.Action.SUSPENDED, EmployeeInsuranceEvent.Action.WITHDRAWN):
+            wage = employee.insurance_wage
+        serializer.save(insurance_wage_snapshot=wage, created_by=self.request.user)
+        employee.is_insured = action in (
+            EmployeeInsuranceEvent.Action.ENROLLED,
+            EmployeeInsuranceEvent.Action.WAGE_CHANGED,
+            EmployeeInsuranceEvent.Action.REACTIVATED,
+        )
+        employee.insurance_wage = wage
+        employee.save(update_fields=("is_insured", "insurance_wage", "updated_at"))
+
+
+class EmployeeBenefitViewSet(EmployeeScopedViewSet):
+    queryset = EmployeeBenefit.objects.select_related("employee", "employee__company", "employee__branch", "employee__currency").all()
+    serializer_class = EmployeeBenefitSerializer
+    filterset_fields = ("employee", "benefit_type", "status")
+    ordering_fields = ("effective_from", "effective_to", "created_at")
+    http_method_names = ("get", "post", "patch", "head", "options")
+
+    def perform_create(self, serializer):
+        employee = serializer.validated_data["employee"]
+        self.check_employee_write(employee)
+        serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        benefit = serializer.instance
+        self.check_employee_write(benefit.employee)
+        if benefit.status == EmployeeBenefit.Status.ENDED:
+            raise ValidationError("الميزة المنتهية سجل تاريخي ولا يمكن تعديلها.")
+        if benefit.effective_from <= timezone.localdate():
+            allowed = {"status", "effective_to", "notes"}
+            if set(serializer.validated_data) - allowed:
+                raise ValidationError("لا تعدّل القيم المالية لميزة سارية؛ أنهِ السجل وأنشئ سجلًا جديدًا بالتكلفة الصحيحة.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self.check_employee_write(instance.employee, admin_only=True)
+        raise ValidationError("لا يُحذف سجل المزايا؛ غيّر حالته إلى منتهية للحفاظ على التاريخ.")
