@@ -167,13 +167,18 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
 
     {filtersMatch&&<>
       <div className="dashboard-section-heading"><div><span>01 / الأداء المالي</span><h3>المؤشرات الرئيسية</h3><p>القيمة الحالية ومقارنتها بالفترة السابقة المماثلة</p></div><span className="dashboard-currency">{currency||"العملة الأساسية"}</span></div>
-      <div className="dashboard-kpi-grid">
-        {cards.map((card,index)=><button type="button" className={`dashboard-kpi dashboard-kpi-${index%5}`} key={card.label} onClick={card.action}>
-          <span className="dashboard-kpi-top"><span>{card.label}</span><i>{["↗","◈","✦","−","▤","▦","◇","⇄","♙","♧"][index]}</i></span>
-          <strong>{busy?"…":money(card.value,currency)}</strong>
-          <small>{card.previous!==undefined?formatChange(card.value,card.previous):card.note||"عرض التفاصيل"}</small>
-          <span className="dashboard-kpi-link">عرض التفاصيل <b>←</b></span>
-        </button>)}
+      <div className="data-table-wrap dashboard-kpi-table-wrap">
+        <table className="dashboard-kpi-table">
+          <thead><tr><th>المؤشر</th><th>القيمة</th><th>المقارنة أو الملاحظة</th><th>الإجراء</th></tr></thead>
+          <tbody>
+            {cards.map((card,index)=><tr key={card.label}>
+              <td><span className="dashboard-kpi-table-label"><i>{["↗","◈","✦","−","▤","▦","◇","⇄","♙","♧"][index]}</i>{card.label}</span></td>
+              <td className="dashboard-kpi-table-value">{busy?"…":money(card.value,currency)}</td>
+              <td>{card.previous!==undefined?formatChange(card.value,card.previous):card.note||"—"}</td>
+              <td><button type="button" className="subtle-button dashboard-kpi-table-action" onClick={card.action}>عرض التفاصيل ←</button></td>
+            </tr>)}
+          </tbody>
+        </table>
       </div>
 
       <div className="dashboard-content-grid">
