@@ -533,8 +533,20 @@ class EmployeeBusinessTripSerializer(serializers.ModelSerializer):
         per_diem_days = attrs.get("per_diem_days", getattr(self.instance, "per_diem_days", Decimal("0")))
         if start_date and end_date and per_diem_days > Decimal((end_date - start_date).days + 1):
             raise serializers.ValidationError({"per_diem_days": "عدد أيام البدل لا يمكن أن يتجاوز مدة المأمورية."})
-        if employee and currency and currency.pk == employee.company.base_currency_id and exchange_rate != Decimal("1"):
-            raise serializers.ValidationError({"exchange_rate": "سعر صرف العملة الأساسية يجب أن يساوي 1."})
+        exchange_rate_date = attrs.get(
+            "exchange_rate_date", getattr(self.instance, "exchange_rate_date", None),
+        )
+        if employee and currency:
+            if currency.pk == employee.company.base_currency_id:
+                if exchange_rate != Decimal("1"):
+                    raise serializers.ValidationError({"exchange_rate": "سعر صرف العملة الأساسية يجب أن يساوي 1."})
+            else:
+                from companies.models import ExchangeRate
+                if not exchange_rate_date or not ExchangeRate.objects.filter(
+                    company_id=employee.company_id, currency_id=currency.pk,
+                    rate_date=exchange_rate_date, rate=exchange_rate,
+                ).exists():
+                    raise serializers.ValidationError({"exchange_rate": "سعر العملة الأجنبية يجب أن يطابق سعرًا معتمدًا مسجلًا للشركة وتاريخ السعر."})
         for field in ("per_diem_rate", "per_diem_days", "expected_expenses", "advance_amount"):
             value = attrs.get(field, getattr(self.instance, field, 0) if self.instance else 0)
             if value < 0:
