@@ -13,6 +13,10 @@ type Props = {
   onNavigate: (section: "reports" | "sales-workflow" | "purchasing" | "treasury" | "inventory") => void;
 };
 
+const formatDisplayDate = (value: string) => {
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
+};
 const money = (value?: string | number | null, currency = "") => {
   if (value === undefined || value === null || value === "") return "—";
   return `${formatMoney(value)} ${currency}`.trim();
@@ -147,7 +151,7 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
       </div>
       <div className="dashboard-hero-side">
         <span className={`dashboard-live-state ${busy?"is-loading":""}`}><i/>{busy?"جارٍ تحديث البيانات":"البيانات محدثة"}</span>
-        <strong>{to}</strong>
+        <strong dir="ltr">{formatDisplayDate(to)}</strong>
         <small>تاريخ نهاية التقرير</small>
       </div>
       <div className="dashboard-hero-decoration" aria-hidden="true"><span/><span/><span/></div>
@@ -155,8 +159,8 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
 
     <div className="dashboard-filter-bar">
       <div className="dashboard-filter-title"><strong>نطاق التقرير</strong><span>حدد الفترة والفرع</span></div>
-      <label>من تاريخ<input type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)}/></label>
-      <label>إلى تاريخ<input type="date" value={to} min={from} max={today} onChange={e=>setTo(e.target.value)}/></label>
+      <label><span className="dashboard-date-label">من تاريخ <small>يوم / شهر / سنة</small></span><input dir="ltr" type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)}/></label>
+      <label><span className="dashboard-date-label">إلى تاريخ <small>يوم / شهر / سنة</small></span><input dir="ltr" type="date" value={to} min={from} max={today} onChange={e=>setTo(e.target.value)}/></label>
       <label>الفرع<select value={branchId} onChange={e=>setBranchId(e.target.value)}><option value="">كل الفروع</option>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.name_ar} ({branch.code})</option>)}</select></label>
       <button aria-label="تحديث المؤشرات" className="primary-button dashboard-refresh" type="button" disabled={busy||!companyId||from>to} onClick={()=>void load()}><span>↻</span>{busy?"جارٍ التحديث":"تحديث المؤشرات"}</button>
     </div>
@@ -186,8 +190,8 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
           <div className="dashboard-panel-heading"><div><span>02 / تحليل الفترة</span><h3>قراءة سريعة للأداء</h3><p>مقارنة أحجام المؤشرات المالية داخل الفترة</p></div><span className="dashboard-chart-mark">FINANCE</span></div>
           <div className="dashboard-chart">
             {chartItems.map(item=><div className="dashboard-chart-row" key={item.label}>
-              <div className="dashboard-chart-label"><span>{item.label}</span><strong>{money(item.value,currency)}</strong></div>
-              <div className="dashboard-chart-track"><i className={item.tone} style={{width:`${Math.max(0,Math.min(100,Math.abs(item.value)/chartMax*100))}%`}}/></div>
+              <div className="dashboard-chart-label"><span>{item.label}</span><strong>{money(item.value,currency)}</strong><span className="dashboard-chart-percent">{(Math.abs(item.value)/chartMax*100).toFixed(0)}%</span></div>
+              <div className="dashboard-chart-track" role="img" aria-label={`${item.label}: ${(Math.abs(item.value)/chartMax*100).toFixed(0)}% من أعلى قيمة`}><i className={item.tone} style={{width:`${Math.max(0,Math.min(100,Math.abs(item.value)/chartMax*100))}%`}}/></div>
             </div>)}
           </div>
           <p className="dashboard-chart-footnote">الأعمدة نسبية إلى أكبر قيمة ظاهرة، وليست توقعات أو بيانات تقديرية.</p>
