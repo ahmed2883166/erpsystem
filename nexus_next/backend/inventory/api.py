@@ -633,7 +633,7 @@ class StockMovementViewSet(viewsets.ModelViewSet):
                 "has_previous": page > 1,
             },
         }
-        if has_company_role(request.user, company_id, ("warehouse_clerk",)) and not has_company_role(request.user, company_id, ("admin", "accountant")):
+        if has_company_role(request.user, product.company_id, ("warehouse_clerk",)) and not has_company_role(request.user, product.company_id, ("admin", "accountant")):
             data.pop("opening_value", None)
             data.pop("closing_value", None)
             for row in data["rows"]:
