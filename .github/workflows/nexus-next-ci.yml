@@ -3,14 +3,6 @@ name: Admrail ERP v2 CI
 on:
   push:
     branches:
-      - main
-      - work/nexus-django-react-rebuild
-      - feature/purchasing-completion
-      - feature/inventory-completion
-      - fix/audit-performance-and-owner-toolkit-2026-11
-      - fix/purchasing-partial-invoices-safe
-      - work/admrail-owner-toolkit-integration-2026-11-26
-      - feature/inventory-purchasing-complete-acceptance-2026-11-28
       - admrail-v2
   workflow_dispatch:
     inputs:
@@ -21,11 +13,6 @@ on:
         default: false
   pull_request:
     branches:
-      - main
-      - work/nexus-django-react-rebuild
-      - feature/inventory-completion
-      - work/admrail-main-consolidation-2026-11-25
-      - feature/inventory-purchasing-complete-acceptance-2026-11-28
       - admrail-v2
 
 jobs:
