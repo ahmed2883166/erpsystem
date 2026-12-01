@@ -1586,6 +1586,12 @@ export const hrApi = {
   createAttendance: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrAttendance>("/api/hr/attendance/", {method:"POST",body:JSON.stringify(payload)}); },
   // تعديل حالة الحضور أو ساعات العمل لسجل محدد.
   updateAttendance: async (id:number, payload:Partial<HrAttendance>) => { await request<{detail:string}>("/api/csrf/"); return request<HrAttendance>(`/api/hr/attendance/${id}/`, {method:"PATCH",body:JSON.stringify(payload)}); },
+  // جلب سجل الإنذارات والجزاءات والتحقيقات للشركة.
+  disciplinaryActions: (companyId:number) => request<HrDisciplinaryAction[]>(`/api/hr/disciplinary-actions/?company=${companyId}&ordering=-incident_date`),
+  // إنشاء إجراء تأديبي مع انتظار اعتماد مدير آخر.
+  createDisciplinaryAction: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrDisciplinaryAction>("/api/hr/disciplinary-actions/", {method:"POST",body:JSON.stringify(payload)}); },
+  approveDisciplinaryAction: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<HrDisciplinaryAction>(`/api/hr/disciplinary-actions/${id}/approve/`, {method:"POST",body:"{}"}); },
+  rejectDisciplinaryAction: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<HrDisciplinaryAction>(`/api/hr/disciplinary-actions/${id}/reject/`, {method:"POST",body:"{}"}); },
   // جلب طلبات إجازات الموظفين.
   leaveRequests: (companyId:number) => request<HrLeaveRequest[]>(`/api/hr/leave-requests/?company=${companyId}&ordering=-start_date`),
   // تسجيل طلب إجازة جديد.
@@ -1703,3 +1709,5 @@ export type HrRecruitmentRequest = {id:number;company:number;branch:number;depar
 export type HrRecruitmentCandidate = {id:number;request:number;employee:number|null;request_status:string;full_name:string;email:string;phone:string;source:string;cv_reference:string;stage:"applied"|"screening"|"interview"|"offer"|"hired"|"rejected"|"withdrawn";notes:string;created_at:string};
 export type HrRecruitmentInterview = {id:number;candidate:number;scheduled_at:string;interviewer:number|null;result:"scheduled"|"passed"|"failed"|"on_hold";score:string|null;feedback:string;created_at:string};
 export type HrRecruitmentOffer = {id:number;candidate:number;salary:string;currency:number;contract_type:"permanent"|"fixed"|"temporary"|"part_time";proposed_start_date:string;contract_end_date:string|null;expires_on:string|null;status:"draft"|"sent"|"accepted"|"declined"|"expired";accepted_at:string|null;notes:string;created_at:string};
+
+export type HrDisciplinaryAction = {id:number;employee:number;employee_name:string;kind:"verbal_warning"|"written_warning"|"investigation"|"deduction"|"suspension";incident_date:string;effective_from:string|null;effective_to:string|null;deduction_amount:string;reason:string;employee_response:string;reference:string;status:"pending"|"approved"|"rejected";created_by:number|null;decided_by:number|null;decided_at:string|null;created_at:string};
