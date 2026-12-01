@@ -440,6 +440,16 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
         fields = "__all__"
         read_only_fields = ("status", "created_by", "approved_by", "created_at")
 
+    def validate(self, attrs):
+        kind = attrs.get("kind", getattr(self.instance, "kind", None))
+        start_date = attrs.get("start_date", getattr(self.instance, "start_date", None))
+        end_date = attrs.get("end_date", getattr(self.instance, "end_date", None))
+        if kind == LeaveRequest.Kind.ANNUAL and start_date and end_date and start_date.year != end_date.year:
+            raise serializers.ValidationError({
+                "end_date": "قسّم الإجازة السنوية التي تعبر نهاية السنة إلى طلبين حتى يُحسب رصيد كل سنة بدقة."
+            })
+        return attrs
+
 
 class EmployeeLeaveBalanceSerializer(serializers.ModelSerializer):
     employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
