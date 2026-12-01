@@ -75,6 +75,7 @@ class AuditTrailMiddlewareTests(TestCase):
         event = AuditEvent.objects.get()
         self.assertEqual(event.metadata["before"]["code"], "01")
         self.assertEqual(event.metadata["after"]["code"], "02")
+        self.assertEqual(event.metadata["document_type"], "companies.branch")
         self.assertEqual(event.actor_username_snapshot, "audit-user")
 
     def test_document_snapshot_includes_sales_line_price_and_discount_values(self):
