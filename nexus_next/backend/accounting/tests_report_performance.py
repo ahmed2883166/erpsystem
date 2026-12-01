@@ -233,7 +233,10 @@ class AccountingReports500KPerformanceTests(TransactionTestCase):
         journal_summary_time, journal_summary_payload, journal_summary_queries = self._median_measurement(
             self.journal_summary_url, verified=False
         )
-        self.assertEqual(journal_list_payload["count"], self.total_lines // 2)
+        self.assertNotIn("count", journal_list_payload)
+        self.assertEqual(len(journal_list_payload["results"]), min(100, self.total_lines // 2))
+        self.assertIsNotNone(journal_list_payload["next"])
+        self.assertIsNone(journal_list_payload["previous"])
         self.assertEqual(journal_summary_payload["total"], self.total_lines // 2)
 
         direct_tb_time, direct_tb, direct_tb_queries = self._median_measurement(
