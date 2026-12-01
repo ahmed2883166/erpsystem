@@ -3,6 +3,7 @@
  * تشمل بيانات التعريف والاتصال والحد الائتماني وشروط السداد.
  */
 import { useEffect, useMemo, useState } from "react";
+import AdmIcon from "./AdmIcon";
 import { formatMoney } from "./formatters";
 import CustomExcelExportButton from "./CustomExcelExportButton";
 import { api, type Supplier } from "./api";
@@ -111,7 +112,7 @@ const submit = async (event: React.FormEvent<HTMLFormElement>) => {
         <label>حد الائتمان<input type="number" min="0" step="0.01" value={form.credit_limit} onChange={(event) => setForm({ ...form, credit_limit: event.target.value })} /></label>
         <label>مدة السداد (يوم)<input type="number" min="0" max="32767" value={form.payment_terms_days} onChange={(event) => setForm({ ...form, payment_terms_days: event.target.value })} /></label>
         <label className="customer-form-wide">العنوان<textarea rows={2} value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} /></label>
-        <div className="customer-form-actions customer-form-wide"><button className="subtle-button" type="button" disabled={saving} onClick={() => { setShowForm(false); resetForm(); }}>إلغاء</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "جارٍ الحفظ…" : editingId ? "حفظ التعديلات" : "حفظ المورد"}</button></div>
+        <div className="customer-form-actions customer-form-wide"><button className="subtle-button" type="button" disabled={saving} onClick={() => { setShowForm(false); resetForm(); }}>إلغاء</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "جارٍ الحفظ…" : <><AdmIcon name="save" size={16} /> {editingId ? "حفظ التعديلات" : "حفظ المورد"}</>}</button></div>
       </form>}
       {companyId && <>
         <div className="party-metrics">
@@ -125,7 +126,7 @@ const submit = async (event: React.FormEvent<HTMLFormElement>) => {
           <select aria-label="تصفية حالة الموردين" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | "active" | "inactive")}>
             <option value="all">كل الحالات</option><option value="active">النشطون</option><option value="inactive">الموقوفون</option>
           </select>
-          <button className="subtle-button" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "تحديث…" : "تحديث"}</button>
+          <button className="subtle-button" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "تحديث…" : <><AdmIcon name="refresh" size={16} /> تحديث</>}</button>
         </div>
         {loading && <div className="party-loading">جارٍ تحميل سجل الموردين…</div>}
         <div className="party-card-grid">
@@ -143,8 +144,8 @@ const submit = async (event: React.FormEvent<HTMLFormElement>) => {
             </div>
             <div className="party-card-actions">
               <span className="party-action-spacer"></span>
-              <button className="subtle-button" type="button" disabled={saving} onClick={() => editSupplier(supplier)}>تعديل</button>
-              <button className="subtle-button" type="button" disabled={saving} onClick={() => void toggleSupplierActive(supplier)}>{supplier.is_active ? "إيقاف" : "تنشيط"}</button>
+              <button className="subtle-button" type="button" disabled={saving} onClick={() => editSupplier(supplier)}><AdmIcon name="edit" size={16} /> تعديل</button>
+              <button className="subtle-button" type="button" disabled={saving} onClick={() => void toggleSupplierActive(supplier)}><><AdmIcon name="disable" size={16} /> {supplier.is_active ? "إيقاف" : "تنشيط"}</></button>
             </div>
           </article>)}
           {!loading && filtered.length === 0 && <div className="party-empty"><strong>لا توجد نتائج</strong><span>غيّر كلمات البحث أو فلتر الحالة، أو أضف مورداً جديداً.</span></div>}
