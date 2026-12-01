@@ -1061,7 +1061,8 @@ class EndOfServiceSettlementSerializer(serializers.ModelSerializer):
             "max_service_months_snapshot", "base_entitlement", "leave_balance_days_snapshot",
             "leave_daily_divisor_snapshot", "leave_cash_snapshot", "outstanding_loans_snapshot",
             "net_amount", "currency", "status", "created_by", "submitted_at", "approved_by",
-            "approved_at", "paid_by", "paid_at", "treasury_transaction",
+            "approved_at", "paid_by", "paid_at", "treasury_transaction", "settlement_expense_account",
+            "settlement_payable_account", "settlement_journal_entry",
             "created_at", "updated_at",
         )
 
