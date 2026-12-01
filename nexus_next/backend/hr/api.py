@@ -209,10 +209,21 @@ class RecruitmentRequestViewSet(CompanyScopedViewSet):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع طلب التوظيف.")
         serializer.save(requested_by=self.request.user)
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if not self.request.user.is_superuser or is_platform_owner(self.request.user):
+            qs = qs.filter(branch__in=accessible_branches(self.request.user))
+        return qs
+
     def perform_update(self, serializer):
         if serializer.instance.status != RecruitmentRequest.Status.DRAFT:
             raise ValidationError("لا يمكن تعديل طلب توظيف بعد إرساله للاعتماد.")
-        super().perform_update(serializer)
+        branch = serializer.validated_data.get("branch", serializer.instance.branch)
+        company = serializer.validated_data.get("company", serializer.instance.company)
+        self.check_company_write(company.pk)
+        if not can_access_branch(self.request.user, branch.pk, company.pk):
+            raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع طلب التوظيف.")
+        serializer.save()
 
     @decorators.action(detail=True, methods=("post",))
     def submit(self, request, pk=None):
@@ -273,12 +284,22 @@ class RecruitmentScopedViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         if self.request.user.is_superuser and not is_platform_owner(self.request.user):
             return self.queryset
-        return self.queryset.filter(candidate__request__company__in=accessible_companies(self.request.user)) if self.scope_via_candidate else self.queryset.filter(request__company__in=accessible_companies(self.request.user))
+        if self.scope_via_candidate:
+            return self.queryset.filter(
+                candidate__request__company__in=accessible_companies(self.request.user),
+                candidate__request__branch__in=accessible_branches(self.request.user),
+            )
+        return self.queryset.filter(
+            request__company__in=accessible_companies(self.request.user),
+            request__branch__in=accessible_branches(self.request.user),
+        )
 
-    def check_recruitment_write(self, company_id, admin_only=False):
+    def check_recruitment_write(self, company_id, branch_id=None, admin_only=False):
         roles = ("admin",) if admin_only else ("admin", "accountant")
         if not can_access_company(self.request.user, company_id) or not has_company_role(self.request.user, company_id, roles):
             raise PermissionDenied("لا تملك صلاحية إدارة التوظيف في هذه الشركة.")
+        if branch_id and not can_access_branch(self.request.user, branch_id, company_id):
+            raise PermissionDenied("لا تملك صلاحية إدارة التوظيف في هذا الفرع.")
 
 
 class RecruitmentCandidateViewSet(RecruitmentScopedViewSet):
@@ -291,7 +312,7 @@ class RecruitmentCandidateViewSet(RecruitmentScopedViewSet):
 
     def perform_create(self, serializer):
         item = serializer.validated_data["request"]
-        self.check_recruitment_write(item.company_id)
+        self.check_recruitment_write(item.company_id, item.branch_id)
         serializer.save()
 
     def perform_update(self, serializer):
@@ -300,7 +321,7 @@ class RecruitmentCandidateViewSet(RecruitmentScopedViewSet):
         serializer.save()
 
     def perform_destroy(self, instance):
-        self.check_recruitment_write(instance.request.company_id, admin_only=True)
+        self.check_recruitment_write(instance.request.company_id, instance.request.branch_id, admin_only=True)
         if hasattr(instance, "offer") or instance.employee_id:
             raise ValidationError("لا يمكن حذف مرشح مرتبط بعرض أو بملف موظف.")
         instance.delete()
@@ -308,7 +329,7 @@ class RecruitmentCandidateViewSet(RecruitmentScopedViewSet):
     @decorators.action(detail=True, methods=("post",))
     def advance(self, request, pk=None):
         candidate = self.get_object()
-        self.check_recruitment_write(candidate.request.company_id)
+        self.check_recruitment_write(candidate.request.company_id, candidate.request.branch_id)
         target = request.data.get("stage")
         allowed = {
             RecruitmentCandidate.Stage.APPLIED: (RecruitmentCandidate.Stage.SCREENING, RecruitmentCandidate.Stage.REJECTED, RecruitmentCandidate.Stage.WITHDRAWN),
@@ -352,7 +373,7 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
 
     def perform_create(self, serializer):
         candidate = serializer.validated_data["candidate"]
-        self.check_recruitment_write(candidate.request.company_id, admin_only=True)
+        self.check_recruitment_write(candidate.request.company_id, candidate.request.branch_id, admin_only=True)
         if candidate.stage != RecruitmentCandidate.Stage.INTERVIEW:
             raise ValidationError("يجب أن يكون المرشح في مرحلة المقابلة قبل إصدار العرض.")
         offer = serializer.save()
@@ -369,7 +390,7 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
     @decorators.action(detail=True, methods=("post",))
     def send(self, request, pk=None):
         offer = self.get_object()
-        self.check_recruitment_write(offer.candidate.request.company_id, admin_only=True)
+        self.check_recruitment_write(offer.candidate.request.company_id, offer.candidate.request.branch_id, admin_only=True)
         if offer.status != RecruitmentOffer.Status.DRAFT:
             raise ValidationError("لا يمكن إرسال إلا عرض في حالة المسودة.")
         if offer.expires_on and offer.expires_on < timezone.localdate():
@@ -406,7 +427,7 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
         offer = self.get_object()
         candidate = offer.candidate
         recruitment = candidate.request
-        self.check_recruitment_write(recruitment.company_id, admin_only=True)
+        self.check_recruitment_write(recruitment.company_id, recruitment.branch_id, admin_only=True)
         if offer.status != RecruitmentOffer.Status.ACCEPTED:
             raise ValidationError("يجب قبول العرض أولًا قبل إنشاء ملف الموظف.")
         if candidate.employee_id or candidate.stage == RecruitmentCandidate.Stage.HIRED:
