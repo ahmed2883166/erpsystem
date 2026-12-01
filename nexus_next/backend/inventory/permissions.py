@@ -54,7 +54,7 @@ class InventoryAccessPermission(CompanyRolePermission):
             and getattr(obj, "status", None) == "draft"
         ):
             return has_company_role(
-                request.user, obj.company_id, ("admin", "accountant", "warehouse_clerk")
+                request.user, obj.company_id, ("admin", "accountant", "warehouse_manager", "warehouse_clerk")
             )
         return super().has_object_permission(request, view, obj)
 
