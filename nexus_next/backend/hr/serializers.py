@@ -9,7 +9,7 @@ from companies.models import CompanyMembership
 from .security import sensitive_value_hash
 
 from .models import (
-    AttendanceRecord, Department, Employee, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
+    AttendanceRecord, Department, Employee, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobGrade, JobPosition, LeaveRequest, EmployeeLeaveBalance, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
 )
@@ -1012,3 +1012,72 @@ class EmployeeEmploymentEventSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"reason": "سبب الحركة الوظيفية مطلوب."})
         return attrs
 
+
+
+
+class EndOfServiceRuleSetSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EndOfServiceRuleSet
+        fields = "__all__"
+
+    def validate(self, attrs):
+        company = attrs.get("company", getattr(self.instance, "company", None))
+        start = attrs.get("effective_from", getattr(self.instance, "effective_from", None))
+        end = attrs.get("effective_to", getattr(self.instance, "effective_to", None))
+        multiplier = attrs.get("monthly_multiplier", getattr(self.instance, "monthly_multiplier", Decimal("1")))
+        cap = attrs.get("max_service_months", getattr(self.instance, "max_service_months", 20))
+        if multiplier <= 0 or cap < 1:
+            raise serializers.ValidationError("معامل الاحتساب والحد الأقصى لأشهر الخدمة يجب أن يكونا أكبر من صفر.")
+        if start and end and end < start:
+            raise serializers.ValidationError({"effective_to": "تاريخ نهاية القاعدة يسبق تاريخ بدايتها."})
+        if company and start:
+            overlapping = EndOfServiceRuleSet.objects.filter(
+                company=company, is_active=True, effective_from__lte=(end or date.max),
+            ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=start))
+            if self.instance:
+                overlapping = overlapping.exclude(pk=self.instance.pk)
+            if overlapping.exists():
+                raise serializers.ValidationError({"effective_from": "توجد قاعدة نهاية خدمة نشطة تتداخل مع الفترة المحددة."})
+        return attrs
+
+
+class EndOfServiceSettlementSerializer(serializers.ModelSerializer):
+    employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
+    rule_name = serializers.CharField(source="rule_set.name", read_only=True)
+    currency_code = serializers.CharField(source="currency.code", read_only=True)
+
+    class Meta:
+        model = EndOfServiceSettlement
+        fields = "__all__"
+        read_only_fields = (
+            "service_start_date", "service_months", "eligible_months",
+            "basic_salary_snapshot", "monthly_multiplier_snapshot",
+            "max_service_months_snapshot", "base_entitlement", "net_amount",
+            "currency", "status", "created_by", "submitted_at", "approved_by",
+            "approved_at", "paid_by", "paid_at", "treasury_transaction",
+            "created_at", "updated_at",
+        )
+
+    def validate(self, attrs):
+        employee = attrs.get("employee", getattr(self.instance, "employee", None))
+        rule_set = attrs.get("rule_set", getattr(self.instance, "rule_set", None))
+        end_date = attrs.get("service_end_date", getattr(self.instance, "service_end_date", None))
+        reason = attrs.get("reason", getattr(self.instance, "reason", ""))
+        if employee and rule_set and rule_set.company_id != employee.company_id:
+            raise serializers.ValidationError({"rule_set": "قاعدة نهاية الخدمة يجب أن تتبع شركة الموظف."})
+        if employee and employee.status not in (Employee.Status.RESIGNED, Employee.Status.RETIRED):
+            raise serializers.ValidationError({"employee": "يجب تسجيل استقالة الموظف أو إحالته للمعاش قبل إنشاء التسوية."})
+        if employee and end_date and employee.termination_date != end_date:
+            raise serializers.ValidationError({"service_end_date": "تاريخ التسوية يجب أن يطابق تاريخ انتهاء خدمة الموظف."})
+        if rule_set and end_date and (
+            not rule_set.is_active or rule_set.effective_from > end_date
+            or (rule_set.effective_to and rule_set.effective_to < end_date)
+        ):
+            raise serializers.ValidationError({"rule_set": "قاعدة نهاية الخدمة غير سارية في تاريخ انتهاء الخدمة."})
+        if not (reason or "").strip():
+            raise serializers.ValidationError({"reason": "سبب انتهاء الخدمة مطلوب."})
+        for field in ("additional_entitlements", "deductions"):
+            value = attrs.get(field, getattr(self.instance, field, Decimal("0")))
+            if value < 0:
+                raise serializers.ValidationError({field: "القيمة لا يمكن أن تكون سالبة."})
+        return attrs
