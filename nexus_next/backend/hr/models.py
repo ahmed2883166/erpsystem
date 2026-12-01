@@ -1150,6 +1150,10 @@ class EndOfServiceSettlement(models.Model):
     monthly_multiplier_snapshot = models.DecimalField(max_digits=8, decimal_places=4)
     max_service_months_snapshot = models.PositiveSmallIntegerField()
     base_entitlement = models.DecimalField(max_digits=18, decimal_places=4)
+    leave_balance_days_snapshot = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    leave_daily_divisor_snapshot = models.DecimalField(max_digits=8, decimal_places=4, default=30)
+    leave_cash_snapshot = models.DecimalField(max_digits=18, decimal_places=4, default=0)
+    outstanding_loans_snapshot = models.DecimalField(max_digits=18, decimal_places=4, default=0)
     additional_entitlements = models.DecimalField(max_digits=18, decimal_places=4, default=0)
     deductions = models.DecimalField(max_digits=18, decimal_places=4, default=0)
     net_amount = models.DecimalField(max_digits=18, decimal_places=4)
@@ -1179,6 +1183,10 @@ class EndOfServiceSettlement(models.Model):
                 condition=Q(basic_salary_snapshot__gte=0)
                 & Q(monthly_multiplier_snapshot__gt=0)
                 & Q(base_entitlement__gte=0)
+                & Q(leave_balance_days_snapshot__gte=0)
+                & Q(leave_daily_divisor_snapshot__gt=0)
+                & Q(leave_cash_snapshot__gte=0)
+                & Q(outstanding_loans_snapshot__gte=0)
                 & Q(additional_entitlements__gte=0)
                 & Q(deductions__gte=0)
                 & Q(net_amount__gt=0),
@@ -1202,8 +1210,12 @@ class EndOfServiceSettlement(models.Model):
         expected = self.basic_salary_snapshot * self.eligible_months * self.monthly_multiplier_snapshot
         if self.base_entitlement != expected:
             raise ValidationError({"base_entitlement": "قيمة الاستحقاق الأساسي لا تطابق لقطات الراتب والأشهر ومعامل القاعدة."})
-        if self.net_amount != self.base_entitlement + self.additional_entitlements - self.deductions:
-            raise ValidationError({"net_amount": "صافي التسوية لا يساوي الاستحقاقات بعد خصم المستحقات."})
+        expected_net = (
+            self.base_entitlement + self.leave_cash_snapshot + self.additional_entitlements
+            - self.deductions - self.outstanding_loans_snapshot
+        )
+        if self.net_amount != expected_net:
+            raise ValidationError({"net_amount": "صافي التسوية لا يساوي الاستحقاقات بعد خصم السلف والخصومات."})
         if self.net_amount <= 0:
             raise ValidationError({"net_amount": "صافي التسوية يجب أن يكون أكبر من صفر حتى يمكن صرفها."})
 
