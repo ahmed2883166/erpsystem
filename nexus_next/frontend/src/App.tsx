@@ -88,6 +88,8 @@ const hrOnlyRoles: CompanyMembership["role"][] = [
   "hr_manager", "hr_officer", "payroll_officer", "attendance_officer", "hr_auditor", "employee",
 ];
 const isHrOnlyRole = (role: CompanyMembership["role"] | null) => hrOnlyRoles.some((item) => item === role);
+const operationalOnlyRoles: CompanyMembership["role"][] = ["warehouse_clerk", "warehouse_manager", "purchasing_manager", "purchasing_officer", "sales_manager", "sales_officer"];
+const isOperationalOnlyRole = (role: CompanyMembership["role"] | null) => operationalOnlyRoles.includes(role as CompanyMembership["role"]);
 const modules = [
   { title: "المحاسبة العامة", detail: "القيود، دليل الحسابات، مراكز التكلفة", icon: "accounts", tone: "blue", section: "accounts" as Section },
   { title: "المبيعات والعملاء", detail: "تسليم مخزني وفواتير وتحصيل وأرصدة", icon: "sales", tone: "violet", section: "sales-workflow" as Section },
@@ -794,7 +796,7 @@ export default function App() {
   }, [companyId]);
 
   useEffect(() => {
-    if (!companyId || !membershipRole || membershipRole === "warehouse_clerk" || isHrOnlyRole(membershipRole)) {
+    if (!companyId || !membershipRole || isOperationalOnlyRole(membershipRole) || isHrOnlyRole(membershipRole)) {
       if (membershipRole === "warehouse_clerk" || isHrOnlyRole(membershipRole)) { setAccounts([]); setCostCenters([]); }
       return;
     }
