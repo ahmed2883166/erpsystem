@@ -17,6 +17,7 @@ const statusLabels: Record<string, string> = {
   active: "نشط", leave: "إجازة", unpaid_leave: "إجازة بدون راتب",
   suspended: "موقوف", resigned: "مستقيل", retired: "متقاعد",
 };
+const payrollStatusLabels: Record<string, string> = { posted: "مرحّل", payment_pending: "بانتظار الصرف", paid: "تم الصرف" };
 const employmentStatusLabels: Record<string, string> = {
   permanent: "مثبت", comprehensive_reward: "مكافأة شاملة",
   unpaid_leave: "إجازة بدون عمل", resigned: "استقالة", retired: "معاش",
@@ -755,7 +756,7 @@ const exportEmployeePayReport = () => {
     {tab==="payslips" && <section className="work-panel">
       <div className="section-heading"><div><h3>مفردات راتبي</h3><p>تظهر هنا دورات المرتبات المنشورة المرتبطة بحسابك فقط.</p></div></div>
       {myPayslips.length ? myPayslips.map((slip)=><article className="report-drilldown" key={slip.id} style={{marginBottom:16}}>
-        <div className="section-heading"><div><h4>{slip.period_start} — {slip.period_end}</h4><p>تاريخ الصرف المحدد: {slip.payment_date} · الحالة: {statusLabels[slip.cycle_status] || slip.cycle_status}</p></div></div>
+        <div className="section-heading"><div><h4>{slip.period_start} — {slip.period_end}</h4><p>تاريخ الصرف المحدد: {slip.payment_date} · الحالة: {payrollStatusLabels[slip.cycle_status] || slip.cycle_status}</p></div></div>
         <div className="metrics-grid report-metrics">
           <article className="metric-card"><span>الراتب الأساسي</span><strong>{money(slip.basic_salary_snapshot)}</strong></article>
           <article className="metric-card"><span>إجمالي الاستحقاقات</span><strong>{money(slip.displayed_earnings_total)}</strong></article>
