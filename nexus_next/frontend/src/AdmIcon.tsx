@@ -1,4 +1,4 @@
-import type { SVGProps } from "react";
+import type { ReactNode, SVGProps } from "react";
 
 export type AdmIconName =
   | "dashboard" | "journal" | "accounts" | "cost-centers" | "calendar" | "refresh"
@@ -6,7 +6,7 @@ export type AdmIconName =
   | "assets" | "hr" | "reports" | "tax" | "backup" | "settings" | "monitor"
   | "approvals" | "users" | "about";
 
-const paths: Record<AdmIconName, React.ReactNode> = {
+const paths: Record<AdmIconName, ReactNode> = {
   dashboard: <><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></>,
   journal: <><path d="M8 7h12M8 12h12M8 17h7"/><path d="M4 6h.01M4 12h.01M4 18h.01"/><path d="M17 16v5m-2.5-2.5h5"/></>,
   accounts: <><path d="M4 5h16M4 10h16M4 15h10M4 20h10"/><path d="M17 14v7m-3.5-3.5h7"/></>,
