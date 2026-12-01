@@ -22,13 +22,13 @@ from approvals.services import refresh_financial_approval
 from companies.access import accessible_branches, accessible_companies, can_access_branch, can_access_company, has_company_role, is_platform_owner
 from .models import (
     AttendanceRecord, Department, Employee, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
-    JobGrade, JobPosition, LeaveRequest, PayrollComponent, PayrollCycle, PayrollResult,
+    JobGrade, JobPosition, LeaveRequest, EmployeeLeaveBalance, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
 )
 from .serializers import (
     AttendanceRecordSerializer, DepartmentSerializer, EmployeeDisciplinaryActionSerializer, EmployeeComponentSerializer, EmployeeFamilyMemberSerializer, EmployeeContractSerializer, EmployeeEmploymentEventSerializer,
     EmployeeLoanSerializer, EmployeeSerializer, JobPositionSerializer, LoanInstallmentSerializer,
-    LeaveRequestSerializer, EmployeeSalaryHistorySerializer, JobGradeSerializer, PayrollComponentSerializer, PayrollCycleSerializer,
+    LeaveRequestSerializer, EmployeeLeaveBalanceSerializer, EmployeeSalaryHistorySerializer, JobGradeSerializer, PayrollComponentSerializer, PayrollCycleSerializer,
     PayrollResultSerializer, PayrollRuleSetSerializer, RecruitmentRequestSerializer, RecruitmentCandidateSerializer,
     RecruitmentInterviewSerializer, RecruitmentOfferSerializer,
 )
@@ -811,6 +811,29 @@ class EmployeeDisciplinaryActionViewSet(EmployeeScopedViewSet):
     @transaction.atomic
     def reject(self, request, pk=None):
         return self._decide(request, False)
+
+
+class EmployeeLeaveBalanceViewSet(EmployeeScopedViewSet):
+    queryset = EmployeeLeaveBalance.objects.select_related("employee", "employee__company", "updated_by").all()
+    serializer_class = EmployeeLeaveBalanceSerializer
+    filterset_fields = ("employee", "employee__company", "kind", "year")
+    ordering_fields = ("year", "kind", "updated_at")
+
+    def perform_create(self, serializer):
+        employee = serializer.validated_data["employee"]
+        self.check_employee_write(employee, admin_only=True)
+        serializer.save(updated_by=self.request.user)
+
+    def perform_update(self, serializer):
+        employee = serializer.validated_data.get("employee", serializer.instance.employee)
+        self.check_employee_write(employee, admin_only=True)
+        serializer.save(updated_by=self.request.user)
+
+    def perform_destroy(self, instance):
+        self.check_employee_write(instance.employee, admin_only=True)
+        if instance.used_days:
+            raise ValidationError("لا يمكن حذف رصيد له إجازات معتمدة؛ استخدم تسوية رصيد موثقة.")
+        instance.delete()
 
 
 class EmployeeLoanViewSet(EmployeeScopedViewSet):
