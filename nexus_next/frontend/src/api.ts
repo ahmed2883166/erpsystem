@@ -1568,6 +1568,13 @@ export type HrEmployeePayReport = {
 // واجهات الموارد البشرية والمرتبات: تجمع طلبات القراءة والإنشاء والتعديل والإجراءات الخاصة بهذه الوحدة.
 export const hrApi = {
 
+  // جلب مأموريات العمل للشركة.
+  businessTrips: (companyId:number) => request<HrBusinessTrip[]>(`/api/hr/business-trips/?company=${companyId}&ordering=-start_date`),
+  // إنشاء مأمورية عمل وإرسالها للاعتماد.
+  createBusinessTrip: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrBusinessTrip>("/api/hr/business-trips/", {method:"POST",body:JSON.stringify(payload)}); },
+  approveBusinessTrip: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<HrBusinessTrip>(`/api/hr/business-trips/${id}/approve/`, {method:"POST",body:"{}"}); },
+  rejectBusinessTrip: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<HrBusinessTrip>(`/api/hr/business-trips/${id}/reject/`, {method:"POST",body:"{}"}); },
+  settleBusinessTrip: async (id:number,payload:{actual_expenses:string;settlement_date:string;settlement_note:string}) => { await request<{detail:string}>("/api/csrf/"); return request<HrBusinessTrip>(`/api/hr/business-trips/${id}/settle/`, {method:"POST",body:JSON.stringify(payload)}); },
   // جلب مكونات المرتبات والاستحقاقات والخصومات.
   payrollComponents: (companyId:number) => request<HrPayrollComponent[]>(`/api/hr/payroll-components/?company=${companyId}&ordering=kind,code`),
   // إنشاء مكون مرتبات جديد.
@@ -1716,4 +1723,5 @@ export type HrRecruitmentCandidate = {id:number;request:number;employee:number|n
 export type HrRecruitmentInterview = {id:number;candidate:number;scheduled_at:string;interviewer:number|null;result:"scheduled"|"passed"|"failed"|"on_hold";score:string|null;feedback:string;created_at:string};
 export type HrRecruitmentOffer = {id:number;candidate:number;salary:string;currency:number;contract_type:"permanent"|"fixed"|"temporary"|"part_time";proposed_start_date:string;contract_end_date:string|null;expires_on:string|null;status:"draft"|"sent"|"accepted"|"declined"|"expired";accepted_at:string|null;notes:string;created_at:string};
 
+export type HrBusinessTrip = {id:number;employee:number;employee_name:string;destination:string;purpose:string;start_date:string;end_date:string;currency:number;currency_code:string;exchange_rate:string;per_diem_rate:string;per_diem_days:string;per_diem_total:string;expected_expenses:string;expected_total:string;advance_amount:string;actual_expenses:string|null;settlement_note:string;settlement_date:string|null;settlement_difference:string|null;status:"pending"|"approved"|"rejected"|"settled";created_by:number|null;decided_by:number|null;decided_at:string|null;settled_by:number|null;created_at:string;updated_at:string};
 export type HrDisciplinaryAction = {id:number;employee:number;employee_name:string;kind:"verbal_warning"|"written_warning"|"investigation"|"deduction"|"suspension";incident_date:string;effective_from:string|null;effective_to:string|null;deduction_amount:string;reason:string;employee_response:string;reference:string;status:"pending"|"approved"|"rejected";created_by:number|null;decided_by:number|null;decided_at:string|null;created_at:string};
