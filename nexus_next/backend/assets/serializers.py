@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 from core.money import round_currency_amount
+from companies.identity import EmployeeActorNameField
 from .models import FixedAsset, AssetDepreciation
 
 
@@ -14,6 +15,8 @@ class FixedAssetSerializer(serializers.ModelSerializer):
     vendor_invoice_id = serializers.SerializerMethodField()
     vendor_invoice_status = serializers.SerializerMethodField()
     vendor_payments = serializers.SerializerMethodField()
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    updated_by_name = EmployeeActorNameField(source="updated_by", read_only=True, allow_null=True)
 
     class Meta:
         model = FixedAsset
@@ -23,9 +26,9 @@ class FixedAssetSerializer(serializers.ModelSerializer):
                   "depreciation_method", "declining_rate_percentage", "production_units_total", "asset_account", "accumulated_depreciation_account",
                   "depreciation_expense_account", "acquisition_counter_account", "disposal_gain_loss_account", "disposal_loss_account",
                   "acquisition_journal", "acquisition_treasury_transaction", "status", "disposed_at", "disposal_proceeds", "disposal_journal", "disposal_treasury_transaction",
-                  "accumulated_depreciation", "accumulated_impairment", "net_book_value", "vendor_invoice_id", "vendor_invoice_status", "vendor_payments", "created_at")
+                  "accumulated_depreciation", "accumulated_impairment", "net_book_value", "vendor_invoice_id", "vendor_invoice_status", "vendor_payments", "created_by", "created_by_name", "updated_by", "updated_by_name", "created_at", "updated_at")
         read_only_fields = ("acquisition_journal", "custodian_employee", "status", "disposed_at", "disposal_proceeds",
-                            "disposal_journal", "disposal_treasury_transaction", "acquisition_treasury_transaction", "accumulated_depreciation", "accumulated_impairment", "net_book_value", "created_at")
+                            "disposal_journal", "disposal_treasury_transaction", "acquisition_treasury_transaction", "accumulated_depreciation", "accumulated_impairment", "net_book_value", "created_by", "created_by_name", "updated_by", "updated_by_name", "created_at", "updated_at")
 
     def get_vendor_invoice_id(self, obj):
         """Return the linked direct supplier invoice without failing for manual acquisitions."""
