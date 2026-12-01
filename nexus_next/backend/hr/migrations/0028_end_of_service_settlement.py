@@ -79,7 +79,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="endofservicesettlement",
-            constraint=models.UniqueConstraint(fields=("employee", "service_end_date"), name="uq_hr_eos_employee_end_date"),
+            constraint=models.UniqueConstraint(condition=models.Q(("status", "rejected"), _negated=True), fields=("employee", "service_end_date"), name="uq_hr_eos_employee_end_date"),
         ),
         migrations.AddConstraint(
             model_name="endofservicesettlement",
