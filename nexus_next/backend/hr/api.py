@@ -192,6 +192,22 @@ class EmployeeEmploymentEventViewSet(EmployeeScopedViewSet):
 
 
 
+def _remaining_approved_recruitment_reservations(position_id, exclude_request_id=None):
+    """Count only unfilled places reserved by other approved requests."""
+    requests = RecruitmentRequest.objects.filter(
+        position_id=position_id, status=RecruitmentRequest.Status.APPROVED,
+    ).prefetch_related("candidates")
+    if exclude_request_id is not None:
+        requests = requests.exclude(pk=exclude_request_id)
+    return sum(
+        max(
+            item.headcount - item.candidates.filter(stage=RecruitmentCandidate.Stage.HIRED).count(),
+            0,
+        )
+        for item in requests
+    )
+
+
 class RecruitmentRequestViewSet(CompanyScopedViewSet):
     queryset = RecruitmentRequest.objects.select_related(
         "company", "branch", "department", "position", "requested_by", "approved_by",
@@ -252,9 +268,7 @@ class RecruitmentRequestViewSet(CompanyScopedViewSet):
             active_count = Employee.objects.filter(
                 company_id=item.company_id, position_id=position.pk, status=Employee.Status.ACTIVE,
             ).count()
-            reserved_count = sum(RecruitmentRequest.objects.filter(
-                position_id=position.pk, status=RecruitmentRequest.Status.APPROVED,
-            ).exclude(pk=item.pk).values_list("headcount", flat=True))
+            reserved_count = _remaining_approved_recruitment_reservations(position.pk, exclude_request_id=item.pk)
             if active_count + reserved_count + item.headcount > position.approved_headcount:
                 raise ValidationError("العدد المطلوب يتجاوز الطاقة الوظيفية المتاحة والمعتمدة لهذا المسمى.")
             item.status = RecruitmentRequest.Status.APPROVED
@@ -458,9 +472,7 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
             active_count = Employee.objects.filter(
                 company_id=recruitment.company_id, position_id=position.pk, status=Employee.Status.ACTIVE,
             ).count()
-            other_reserved = sum(RecruitmentRequest.objects.filter(
-                position_id=position.pk, status=RecruitmentRequest.Status.APPROVED,
-            ).exclude(pk=recruitment.pk).values_list("headcount", flat=True))
+            other_reserved = _remaining_approved_recruitment_reservations(position.pk, exclude_request_id=recruitment.pk)
             if active_count + other_reserved >= position.approved_headcount:
                 raise ValidationError("لا توجد طاقة وظيفية متاحة بعد احتساب الطلبات المعتمدة الأخرى؛ راجع العدد المعتمد.")
             hired_count = RecruitmentCandidate.objects.filter(
