@@ -215,7 +215,11 @@ def post_journal(entry_id: int, actor=None) -> JournalEntry:
             actual[key][1] += line.credit
         if dict(expected) != dict(actual):
             raise ValidationError("القيد العكسي يجب أن يعكس حسابات ومبالغ القيد الأصلي بالكامل.")
-        JournalEntry.objects.filter(pk=original.pk).update(status=JournalEntry.Status.REVERSED)
+        JournalEntry.objects.filter(pk=original.pk).update(
+            status=JournalEntry.Status.REVERSED,
+            reversed_by=actor or entry.created_by,
+            reversed_at=timezone.now(),
+        )
         AuditEvent.objects.create(
             actor=actor or entry.created_by,
             company=original.company,
@@ -234,8 +238,9 @@ def post_journal(entry_id: int, actor=None) -> JournalEntry:
         )
 
     entry.status = JournalEntry.Status.POSTED
+    entry.posted_by = actor or entry.created_by
     entry.posted_at = timezone.now()
-    entry.save(update_fields=["status", "posted_at"])
+    entry.save(update_fields=["status", "posted_by", "posted_at"])
     _accumulate_journal_period_balances(entry)
     AuditEvent.objects.create(
         actor=actor or entry.created_by,
