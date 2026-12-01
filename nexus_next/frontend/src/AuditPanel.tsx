@@ -17,6 +17,9 @@ export default function AuditPanel({ companyId }: { companyId: number | null }) 
   const [from, setFrom] = useState(new Date().getFullYear() + "-01-01");
   const [to, setTo] = useState(today);
   const [action, setAction] = useState<AuditAction>("");
+  const [actor, setActor] = useState("");
+  const [objectId, setObjectId] = useState("");
+  const [resource, setResource] = useState("");
   const [items, setItems] = useState<AuditEvent[]>([]);
   const [count, setCount] = useState(0);
   const [page, setPage] = useState(1);
@@ -39,7 +42,7 @@ useEffect(() => {
     }
     setBusy(true);
     setError("");
-    api.auditEvents(companyId, from, to, action, pageSize, (page - 1) * pageSize)
+    api.auditEvents(companyId, from, to, action, pageSize, (page - 1) * pageSize, actor.trim(), objectId.trim(), resource.trim())
       .then(result => {
         if (!cancelled) {
           setItems(result.results);
@@ -55,7 +58,7 @@ useEffect(() => {
       })
       .finally(() => { if (!cancelled) setBusy(false); });
     return () => { cancelled = true; };
-  }, [companyId, from, to, action, page]);
+  }, [companyId, from, to, action, actor, objectId, resource, page]);
 
   // تنسيق وقت الحدث للعرض بالتنسيق المحلي العربي.
 const dateTime = (value: string) => new Date(value).toLocaleString("ar-EG", {
