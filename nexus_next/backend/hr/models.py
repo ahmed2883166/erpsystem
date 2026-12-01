@@ -368,6 +368,11 @@ class PayrollComponent(CompanyScopedModel):
     default_value = models.DecimalField(max_digits=18, decimal_places=4, default=0)
     affects_taxable_base = models.BooleanField(default=False)
     affects_insurance_base = models.BooleanField(default=False)
+    pay_during_unpaid_leave = models.BooleanField(
+        default=False,
+        verbose_name="يصرف أثناء الإجازة بدون راتب",
+        help_text="يُستخدم للاستحقاقات التي تستمر وفق سياسة الشركة أثناء الإجازة بدون راتب.",
+    )
     requires_approval = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     expense_account = models.ForeignKey("accounting.ChartOfAccount", null=True, blank=True, on_delete=models.PROTECT, related_name="payroll_components_expense")
