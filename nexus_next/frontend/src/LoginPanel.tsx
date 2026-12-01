@@ -1,5 +1,5 @@
 /*
- * شاشة دخول Admrail ERP v2: المصادقة الثنائية اختيارية ويختار المستخدم تفعيلها.
+ * شاشة دخول Admrail ERP v2: MFA إلزامية للأدوار الحساسة واختيارية لبقية المستخدمين.
  */
 import { useState, type FormEvent } from "react";
 import { authApi } from "./api";
@@ -144,9 +144,9 @@ export default function LoginPanel({ onLogin }: Props) {
                 onChange={(event) => setEnableMfa(event.target.checked)} disabled={busy}
                 style={{ width: 18, height: 18, marginTop: 3 }} />
               <span>
-                تفعيل المصادقة الثنائية الاختيارية لهذا الحساب
+                تفعيل المصادقة الثنائية لهذا الحساب (اختياري للأدوار الأخرى)
                 <small style={{ display: "block", opacity: 0.75, marginTop: 4 }}>
-                  اختيارك غير إجباري. إذا لم تحدد هذا الخيار ستدخل بكلمة المرور فقط.
+                  مدير الشركة والمحاسب ومديرو الموارد البشرية والمشتريات والمبيعات والمخازن مطالبون بها تلقائيًا، حتى دون تحديد هذا الخيار.
                 </small>
               </span>
             </label>
