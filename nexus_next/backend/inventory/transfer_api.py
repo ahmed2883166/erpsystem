@@ -31,7 +31,7 @@ def _check_transfer_warehouse(user, warehouse, company_id):
         raise PermissionDenied("مخزن التحويل غير نشط أو لا يتبع الشركة أو ليس مخزنًا تشغيليًا.")
     if not can_access_company(user, company_id):
         raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة.")
-    if not has_company_role(user, company_id, ("admin", "accountant")):
+    if not has_company_role(user, company_id, ("admin", "accountant", "warehouse_manager", "warehouse_clerk")):
         raise PermissionDenied("التعديل متاح لمدير الشركة والمحاسب فقط.")
     if not _can_access_transfer_warehouse(user, warehouse):
         raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع أحد مخزني التحويل.")
@@ -40,6 +40,7 @@ def _check_transfer_warehouse(user, warehouse, company_id):
 class StockTransferViewSet(viewsets.ModelViewSet):
     serializer_class = StockTransferSerializer
     permission_classes = (CompanyRolePermission,)
+    write_roles = ("admin", "accountant", "warehouse_manager")
     queryset = StockTransfer.objects.select_related(
         "company", "source_warehouse", "source_warehouse__branch",
         "destination_warehouse", "destination_warehouse__branch",
@@ -80,7 +81,7 @@ class StockTransferViewSet(viewsets.ModelViewSet):
         company = serializer.validated_data["company"]
         if not can_access_company(self.request.user, company.pk):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة.")
-        if not has_company_role(self.request.user, company.pk, ("admin", "accountant")):
+        if not has_company_role(self.request.user, company.pk, ("admin", "accountant", "warehouse_manager")):
             raise PermissionDenied("إنشاء التحويل متاح لمدير الشركة والمحاسب فقط.")
         # The sending branch owns initiation. The receiving branch is allowed
         # to receive later without requiring membership in the sending branch.
