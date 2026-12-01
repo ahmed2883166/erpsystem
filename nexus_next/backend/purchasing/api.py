@@ -144,13 +144,14 @@ class BranchPurchasePolicyViewSet(viewsets.ModelViewSet):
 
 class PurchaseBaseViewSet(viewsets.ModelViewSet):
     permission_classes = (CompanyRolePermission,)
+    write_roles = ("admin", "accountant", "purchasing_manager", "purchasing_officer")
 
     def _check_write(self, company_id):
         """التحقق من صلاحية المستخدم لتعديل بيانات الوحدة داخل الشركة."""
         if not can_access_company(self.request.user, company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة المحددة.")
-        if not has_company_role(self.request.user, company_id, ("admin", "accountant")):
-            raise PermissionDenied("إجراءات المشتريات متاحة لمدير الشركة والمحاسب فقط.")
+        if not has_company_role(self.request.user, company_id, self.write_roles):
+            raise PermissionDenied("إجراءات المشتريات متاحة للأدوار المفوضة في المشتريات أو الإدارة المالية.")
 
     def perform_destroy(self, instance):
         """حذف أو تعطيل السجل وفق قيود الارتباط والحالة المالية."""
