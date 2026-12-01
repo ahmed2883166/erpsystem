@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.db import transaction
 from rest_framework import serializers
+from companies.identity import EmployeeActorNameField
 
 from companies.access import has_company_role
 
@@ -407,7 +408,7 @@ class InventoryCountLineSerializer(serializers.ModelSerializer):
     unit_name = serializers.CharField(source="product.unit.name_ar", read_only=True)
     location_name = serializers.CharField(source="location.name_ar", read_only=True, allow_null=True)
     variance_quantity = serializers.SerializerMethodField()
-    counted_by_name = serializers.CharField(source="counted_by.get_full_name", read_only=True, allow_null=True)
+    counted_by_name = EmployeeActorNameField(source="counted_by", read_only=True, allow_null=True)
 
     class Meta:
         model = InventoryCountLine
@@ -462,8 +463,8 @@ class InventoryCountLineSerializer(serializers.ModelSerializer):
 
 class InventoryCountSerializer(serializers.ModelSerializer):
     warehouse_name = serializers.CharField(source="warehouse.name_ar", read_only=True)
-    created_by_name = serializers.CharField(source="created_by.get_full_name", read_only=True, allow_null=True)
-    posted_by_name = serializers.CharField(source="posted_by.get_full_name", read_only=True, allow_null=True)
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    posted_by_name = EmployeeActorNameField(source="posted_by", read_only=True, allow_null=True)
     gain_movement_number = serializers.CharField(source="gain_movement.movement_number", read_only=True, allow_null=True)
     loss_movement_number = serializers.CharField(source="loss_movement.movement_number", read_only=True, allow_null=True)
     lines = InventoryCountLineSerializer(many=True, read_only=True)
