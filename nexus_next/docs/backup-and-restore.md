@@ -51,6 +51,20 @@ cd nexus_next
 
 The script creates a PostgreSQL custom-format archive, validates it with `pg_restore --list`, encrypts it with AES-256-GCM using the DPAPI-protected machine key, decrypts it to a temporary location to authenticate and compare its SHA-256 digest, then deletes the plaintext source. Daily and monthly archives use the `.dump.nexusenc` extension. Retention runs only on encrypted archives. Existing legacy plaintext `.dump` archives in the daily/monthly folders are validated, encrypted, and their history references updated before a new scheduled backup begins. The original plaintext archive is removed only after authenticated encryption succeeds. If encryption fails, the original is retained and the job reports failure.
 
+## Schedule a monthly restore validation
+
+After initializing the one-time PostgreSQL administrator credential for the restore-validation database:
+
+```powershell
+cd nexus_next
+.\scripts\initialize-backup-restore-validation.ps1
+.\scripts\install-monthly-restore-validation-task.ps1
+```
+
+The installer registers a monthly task for day 1 at 11:00 PM. The PostgreSQL administrator credential is protected with user-scoped Windows DPAPI, so this validation task runs as the same Windows user who initialized it and only while that user is logged in. It does not run as SYSTEM and does not require storing the administrator password in Task Scheduler. If the user is not logged in at the scheduled time, Windows runs the task when that user next signs in. Review each run under `backend\logs\backup-restore-validation`.
+
+The validation creates a fresh encrypted backup, restores it into the separate `POSTGRES_RESTORE_TEST_DB` database, checks Django migrations and ORM access, and never overwrites the active application database. The validation database contains a full copy of company data and must be protected like production.
+
 ## Restore test without overwriting the active database
 
 Restore into a separate database only:
