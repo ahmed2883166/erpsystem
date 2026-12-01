@@ -1859,6 +1859,24 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
             raise ValidationError("لا يمكن حذف تسوية أُرسلت للاعتماد أو تمت معالجتها.")
         instance.delete()
 
+    @decorators.action(detail=True, methods=("post",), url_path="clear-custody")
+    @transaction.atomic
+    def clear_custody(self, request, pk=None):
+        """Record an explicit custody handover before the final settlement can be submitted."""
+        settlement = EndOfServiceSettlement.objects.select_for_update(of=("self",)).get(pk=self.get_object().pk)
+        self.check_employee_write(settlement.employee, admin_only=True)
+        if settlement.status != EndOfServiceSettlement.Status.DRAFT:
+            raise ValidationError("لا يمكن تعديل إخلاء العهدة بعد إرسال التسوية للاعتماد.")
+        notes = str(request.data.get("notes", "")).strip()
+        if not notes:
+            raise ValidationError({"notes": "سجّل نتيجة مراجعة العهدة والأصول والمستندات قبل تأكيد الإخلاء."})
+        settlement.custody_cleared = True
+        settlement.custody_clearance_notes = notes
+        settlement.custody_cleared_by = request.user
+        settlement.custody_cleared_at = timezone.now()
+        settlement.save(update_fields=("custody_cleared", "custody_clearance_notes", "custody_cleared_by", "custody_cleared_at", "updated_at"))
+        return response.Response(self.get_serializer(settlement).data)
+
     @decorators.action(detail=True, methods=("post",))
     @transaction.atomic
     def submit(self, request, pk=None):
@@ -1866,6 +1884,8 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
         self.check_employee_write(settlement.employee, admin_only=True)
         if settlement.status != EndOfServiceSettlement.Status.DRAFT:
             raise ValidationError("لا يمكن إرسال التسوية إلا من حالة المسودة.")
+        if not settlement.custody_cleared:
+            raise ValidationError("لا يمكن إرسال التسوية قبل تسجيل إخلاء العهدة ومراجعة الأصول والمستندات.")
         settlement.status = EndOfServiceSettlement.Status.PENDING
         settlement.submitted_at = timezone.now()
         settlement.save(update_fields=("status", "submitted_at", "updated_at"))
