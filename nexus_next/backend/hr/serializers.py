@@ -1058,8 +1058,9 @@ class EndOfServiceSettlementSerializer(serializers.ModelSerializer):
         read_only_fields = (
             "service_start_date", "service_months", "eligible_months",
             "basic_salary_snapshot", "monthly_multiplier_snapshot",
-            "max_service_months_snapshot", "base_entitlement", "net_amount",
-            "currency", "status", "created_by", "submitted_at", "approved_by",
+            "max_service_months_snapshot", "base_entitlement", "leave_balance_days_snapshot",
+            "leave_daily_divisor_snapshot", "leave_cash_snapshot", "outstanding_loans_snapshot",
+            "net_amount", "currency", "status", "created_by", "submitted_at", "approved_by",
             "approved_at", "paid_by", "paid_at", "treasury_transaction",
             "created_at", "updated_at",
         )
