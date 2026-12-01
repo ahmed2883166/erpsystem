@@ -3,6 +3,7 @@
  * يرسل تغييرات الهيكل إلى الخادم ويبلغ التطبيق عند إنشاء شركة أو تحديث إعداداتها.
  */
 import { useEffect, useState, type FormEvent } from "react";
+import AdmIcon from "./AdmIcon";
 import { api, type Branch, type Company, type Currency, type ExchangeRate, type FiscalYear } from "./api";
 
 type Props = {
@@ -336,13 +337,13 @@ const createYear = async (event: FormEvent) => {
       <label>النشاط الأساسي<select value={activity} onChange={e => { const value = e.target.value as NonNullable<Company["activity"]>; setActivity(value); setEnabledActivities(current => current.includes(value) ? current : [...current, value]); }}>{Object.entries(activityLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <fieldset className="form-wide activity-selection"><legend>الأنشطة المفعّلة للشركة</legend><p className="asset-report-note">يمكن للشركة ممارسة أكثر من نشاط في نفس الوقت. اختر كل الأنشطة المطلوبة، وحدد النشاط الأساسي من القائمة السابقة.</p><div className="activity-checkbox-grid">{Object.entries(activityLabels).map(([key, label]) => <label key={key}><input type="checkbox" checked={enabledActivities.includes(key as NonNullable<Company["activity"]>)} onChange={e => toggleEnabledActivity(key as NonNullable<Company["activity"]>, e.target.checked)} />{label}</label>)}</div></fieldset>
       <label>العملة الأساسية<select required value={currencyId} onChange={e => setCurrencyId(e.target.value)} disabled={currencyLoading || !currencies.length}><option value="">{currencyLoading ? "جارٍ تحميل العملات…" : "اختر العملة"}</option>{currencies.map(item => <option key={item.id} value={item.id}>{item.code} · {item.name_ar}</option>)}</select></label>
-      {currencyError && <div className="asset-report-note form-wide" role="alert">{currencyError} <button type="button" className="text-action-button" onClick={() => void loadCurrencies()} disabled={currencyLoading}>إعادة تحميل العملات</button></div>}
+      {currencyError && <div className="asset-report-note form-wide" role="alert">{currencyError} <button type="button" className="text-action-button" onClick={() => void loadCurrencies()} disabled={currencyLoading}><AdmIcon name="refresh" size={16} /> إعادة تحميل العملات</button></div>}
       <label>{country === "SA" ? "رقم تسجيل ضريبة القيمة المضافة" : "رقم التسجيل الضريبي"}<input maxLength={80} value={taxNumber} onChange={e => setTaxNumber(e.target.value)} /></label>
       <label>الهاتف<input maxLength={40} value={phone} onChange={e => setPhone(e.target.value)} /></label>
       <label>البريد الإلكتروني<input type="email" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} /></label>
       <label className="form-wide">العنوان<textarea rows={2} value={address} onChange={e => setAddress(e.target.value)} /></label>
       {activity === "industrial" && <p className="asset-report-note form-wide">النشاط الصناعي هنا لتجهيز الحسابات والمخزون فقط؛ أوامر الإنتاج وقوائم المواد وتحويل الخام إلى منتج نهائي غير مفعّلة في هذه المرحلة.</p>}
-      <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy || currencyLoading || !currencies.length || !currencyId}>{busy ? "جارٍ إنشاء الشركة…" : "إنشاء الشركة والانتقال للخطوة التالية"}</button></div>
+      <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy || currencyLoading || !currencies.length || !currencyId}>{busy ? "جارٍ إنشاء الشركة…" : <><AdmIcon name="add" size={16} /> إنشاء الشركة والانتقال للخطوة التالية</>}</button></div>
       <p className="asset-report-note form-wide">إنشاء الشركة متاح لحساب مسؤول النظام الأول الذي تم إنشاؤه أثناء تشغيل البرنامج لأول مرة. لا يتم إنشاء نسب ضريبية قانونية تلقائيًا.</p>
     </form>}
 
@@ -356,11 +357,11 @@ const createYear = async (event: FormEvent) => {
         <label>البريد الإلكتروني<input type="email" maxLength={254} value={profileEmail} onChange={e => setProfileEmail(e.target.value)} /></label>
         <label className="form-wide">العنوان<textarea rows={2} value={profileAddress} onChange={e => setProfileAddress(e.target.value)} /></label>
         <p className="asset-report-note form-wide">حالة الشركة: {selectedCompany.is_active === false ? "موقوفة" : "نشطة"}. تغيير الحالة له أثر على صلاحية الوصول للعمليات، لذلك لا يتم من نموذج تعديل البيانات العادية.</p>
-        <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy || !profileName.trim()}>{busy ? "جارٍ حفظ البيانات…" : "حفظ بيانات الشركة"}</button></div>
+        <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy || !profileName.trim()}>{busy ? "جارٍ حفظ البيانات…" : <><AdmIcon name="save" size={16} /> حفظ بيانات الشركة</>}</button></div>
         <p className="asset-report-note form-wide">الدولة والنشاط والعملة الأساسية معروضة أدناه كإعدادات تأسيسية؛ لا نغيّرها من تعديل الملف التعريفي حتى لا تتأثر المعالجة الضريبية أو الأرصدة المحاسبية القائمة.</p>
       </form>
       <div className="setup-section-title"><div><h3>الأنشطة التشغيلية للشركة</h3><p>يمكن إضافة أو إيقاف الأنشطة الإضافية دون تغيير النشاط الأساسي أو التأثير على بيانات الشركة.</p></div></div>
-      <fieldset className="activity-selection"><legend>الأنشطة المفعّلة</legend><div className="activity-checkbox-grid">{Object.entries(activityLabels).map(([key, label]) => { const value = key as NonNullable<Company["activity"]>; const primary = value === (selectedCompany?.activity || "commercial"); return <label key={key}><input type="checkbox" checked={primary || companyActivities.includes(value)} disabled={primary || busy} onChange={event => toggleCompanyActivity(value, event.target.checked)} />{label}{primary ? " · أساسي" : ""}</label>; })}</div><div className="form-actions"><button type="button" className="primary-button" disabled={busy || !companyActivities.length} onClick={() => void saveCompanyActivities()}>{busy ? "جارٍ حفظ الأنشطة…" : "حفظ الأنشطة"}</button></div></fieldset>
+      <fieldset className="activity-selection"><legend>الأنشطة المفعّلة</legend><div className="activity-checkbox-grid">{Object.entries(activityLabels).map(([key, label]) => { const value = key as NonNullable<Company["activity"]>; const primary = value === (selectedCompany?.activity || "commercial"); return <label key={key}><input type="checkbox" checked={primary || companyActivities.includes(value)} disabled={primary || busy} onChange={event => toggleCompanyActivity(value, event.target.checked)} />{label}{primary ? " · أساسي" : ""}</label>; })}</div><div className="form-actions"><button type="button" className="primary-button" disabled={busy || !companyActivities.length} onClick={() => void saveCompanyActivities()}>{busy ? "جارٍ حفظ الأنشطة…" : <><AdmIcon name="save" size={16} /> حفظ الأنشطة</>}</button></div></fieldset>
 
       <div className="setup-company-summary">
         <div><span>الشركة المحددة</span><strong>{selectedCompany.name_ar}</strong></div>
@@ -380,16 +381,16 @@ const createYear = async (event: FormEvent) => {
             <input required maxLength={160} aria-label="اسم الفرع" value={editBranchName} onChange={event => setEditBranchName(event.target.value)} />
             <input maxLength={40} aria-label="هاتف الفرع" value={editBranchPhone} onChange={event => setEditBranchPhone(event.target.value)} placeholder="الهاتف" />
             <input aria-label="عنوان الفرع" value={editBranchAddress} onChange={event => setEditBranchAddress(event.target.value)} placeholder="العنوان" />
-            <button className="primary-button" type="submit" disabled={busy}>حفظ</button>
-            <button type="button" onClick={() => setEditingBranchId(null)} disabled={busy}>إلغاء</button>
+            <button className="primary-button" type="submit" disabled={busy}><AdmIcon name="save" size={16} /> حفظ</button>
+            <button type="button" onClick={() => setEditingBranchId(null)} disabled={busy}><AdmIcon name="close" size={16} /> إلغاء</button>
           </form></td>
         </> : <>
           <td>{item.name_ar}</td><td>{item.is_head_office ? "رئيسي" : "فرعي"}</td><td>{item.address || "—"}</td><td>{item.phone || "—"}</td>
         </>}
         <td>{item.is_active ? "نشط" : "موقوف"}</td>
         <td><div className="table-actions">
-          <button type="button" onClick={() => editingBranchId === item.id ? setEditingBranchId(null) : beginBranchEdit(item)} disabled={busy}>{editingBranchId === item.id ? "إغلاق التعديل" : "تعديل"}</button>
-          {!item.is_head_office && item.is_active && <button type="button" onClick={() => transferHeadOffice(item)} disabled={busy}>جعله مركزًا رئيسيًا</button>}
+          <button type="button" onClick={() => editingBranchId === item.id ? setEditingBranchId(null) : beginBranchEdit(item)} disabled={busy}>{editingBranchId === item.id ? <><AdmIcon name="close" size={16} /> إغلاق التعديل</> : <><AdmIcon name="edit" size={16} /> تعديل</>}</button>
+          {!item.is_head_office && item.is_active && <button type="button" onClick={() => transferHeadOffice(item)} disabled={busy}><AdmIcon name="check" size={16} /> جعله مركزًا رئيسيًا</button>}
           <button type="button" onClick={() => toggleBranchStatus(item)} disabled={busy || item.is_head_office}>{item.is_active ? (item.is_head_office ? "المركز الرئيسي" : "إيقاف") : "إعادة تفعيل"}</button>
         </div></td>
       </tr>)}</tbody></table></div>}
@@ -398,7 +399,7 @@ const createYear = async (event: FormEvent) => {
         <label>اسم الفرع<input required maxLength={160} value={branchName} onChange={e => setBranchName(e.target.value)} placeholder="فرع جديد" /></label>
         <label>الهاتف<input maxLength={40} value={branchPhone} onChange={e => setBranchPhone(e.target.value)} /></label>
         <label className="form-wide">العنوان<input value={branchAddress} onChange={e => setBranchAddress(e.target.value)} /></label>
-        <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy}>{busy ? "جارٍ الحفظ…" : branches.length ? "إضافة فرع" : "إنشاء الفرع الرئيسي"}</button></div>
+        <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy}>{busy ? "جارٍ الحفظ…" : <><AdmIcon name="add" size={16} /> {branches.length ? "إضافة فرع" : "إنشاء الفرع الرئيسي"}</>}</button></div>
       </form>
 
       <div className="setup-step-heading"><span>2</span><div><strong>السنة المالية</strong><small>حدد بداية ونهاية السنة المالية المعتمدة لشركتك.</small></div></div>
@@ -407,7 +408,7 @@ const createYear = async (event: FormEvent) => {
         <label>اسم السنة المالية<input required maxLength={80} value={yearName} onChange={e => setYearName(e.target.value)} /></label>
         <label>تاريخ البداية<input required type="date" value={yearStart} onChange={e => setYearStart(e.target.value)} /></label>
         <label>تاريخ النهاية<input required type="date" min={yearStart} value={yearEnd} onChange={e => setYearEnd(e.target.value)} /></label>
-        <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy || yearStart > yearEnd}>{busy ? "جارٍ الحفظ…" : "إنشاء السنة المالية"}</button></div>
+        <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy || yearStart > yearEnd}>{busy ? "جارٍ الحفظ…" : <><AdmIcon name="calendar" size={16} /> إنشاء السنة المالية</>}</button></div>
       </form>
 
       <div className="setup-step-heading"><span>3</span><div><strong>أسعار صرف العملات</strong><small>سعر وحدة واحدة من العملة الأجنبية مقابل العملة الأساسية للشركة ({selectedCompany.base_currency_code}). يُستخدم التاريخ الأقرب السابق لتاريخ العملية.</small></div></div>
@@ -420,7 +421,7 @@ const createYear = async (event: FormEvent) => {
         <label>سعر الصرف<input required type="number" min="0.0000000001" step="0.0000000001" value={fxRate} onChange={event => setFxRate(event.target.value)} placeholder="مثال: 48.2500000000" /></label>
         <label>مصدر السعر<input maxLength={120} value={fxSource} onChange={event => setFxSource(event.target.value)} placeholder="مثال: مستند البنك أو نشرة موثقة" /></label>
         <label className="form-wide">ملاحظات<input maxLength={500} value={fxNotes} onChange={event => setFxNotes(event.target.value)} /></label>
-        <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={fxBusy || !fxCurrencyId || !fxRate.trim()}>{fxBusy ? "جارٍ حفظ السعر…" : "إضافة سعر صرف بتاريخ السريان"}</button></div>
+        <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={fxBusy || !fxCurrencyId || !fxRate.trim()}>{fxBusy ? "جارٍ حفظ السعر…" : <><AdmIcon name="add" size={16} /> إضافة سعر صرف بتاريخ السريان</>}</button></div>
         <p className="asset-report-note form-wide">اتجاه السعر ثابت: قيمة العملة الأساسية مقابل وحدة واحدة من العملة الأجنبية. الأسعار لا تُجلب تلقائيًا من الإنترنت، ويجب توثيق مصدرها. إضافة الأسعار لا تفعّل بعد ترحيل الحركات الأجنبية؛ ما زال ربط القيود وفروق العملة قيد التنفيذ.</p>
       </form>
       {exchangeRates.length > 0 && <div className="data-table-wrap"><table><thead><tr><th>تاريخ السريان</th><th>العملة</th><th>سعر الوحدة</th><th>المصدر</th><th>ملاحظات</th></tr></thead><tbody>
