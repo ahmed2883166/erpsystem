@@ -145,6 +145,11 @@ class RecruitmentInterviewSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("طلب التوظيف غير معتمد.")
         return value
 
+    def validate_score(self, value):
+        if value is not None and not (0 <= value <= 100):
+            raise serializers.ValidationError("درجة المقابلة يجب أن تكون بين صفر و100.")
+        return value
+
 
 class RecruitmentOfferSerializer(serializers.ModelSerializer):
     def __init__(self, *args, **kwargs):
