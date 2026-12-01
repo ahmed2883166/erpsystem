@@ -1254,10 +1254,12 @@ class EndOfServiceSettlement(models.Model):
                         "leave_daily_divisor_snapshot", "leave_cash_snapshot",
                         "outstanding_loans_snapshot", "additional_entitlements",
                         "deductions", "net_amount", "currency_id",
-                        "settlement_expense_account_id", "settlement_payable_account_id", "settlement_journal_entry_id",
                     )
                     if any(getattr(old, field) != getattr(self, field) for field in protected):
                         raise ValidationError("التسوية المعتمدة أو المصروفة غير قابلة للتعديل؛ استخدم إجراء تصحيح موثق.")
+                    linked_financial_fields = ("settlement_expense_account_id", "settlement_payable_account_id", "settlement_journal_entry_id")
+                    if any(getattr(old, field) is not None and getattr(old, field) != getattr(self, field) for field in linked_financial_fields):
+                        raise ValidationError("روابط القيد المحاسبي للتسوية لا يمكن استبدالها بعد إنشائها.")
                 if self.status == self.Status.APPROVED and (not self.approved_by_id or not self.approved_at):
                     raise ValidationError("اعتماد التسوية يتطلب تسجيل المعتمد وتاريخ الاعتماد.")
                 if self.status == self.Status.PAID and (
