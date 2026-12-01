@@ -178,6 +178,18 @@ class EmployeeProfileHistoryTests(TestCase):
         })
         self.assertTrue(serializer.is_valid(), serializer.errors)
 
+        self.employee.status = Employee.Status.RETIRED
+        self.employee.pension_date = date(2026, 12, 1)
+        self.employee.termination_date = None
+        self.employee.save(update_fields=("status", "pension_date", "termination_date"))
+        retired_serializer = EndOfServiceSettlementSerializer(data={
+            "employee": self.employee.pk,
+            "rule_set": rule.pk,
+            "service_end_date": "2026-12-01",
+            "reason": "إحالة للمعاش",
+        })
+        self.assertTrue(retired_serializer.is_valid(), retired_serializer.errors)
+
     def test_end_of_service_rule_cannot_exceed_twenty_months(self):
         rule = EndOfServiceRuleSet(company=self.company, name="قاعدة اختبار الحد", effective_from=date(2026, 1, 1), max_service_months=21)
         with self.assertRaises(ValidationError):
