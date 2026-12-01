@@ -95,6 +95,21 @@ def _target_before_request(request):
         return object_id, instance.pk, None, _safe_model_snapshot(instance), model
     company_id = getattr(instance, "company_id", None)
     branch_id = getattr(instance, "branch_id", None)
+    if company_id is None:
+        for relation_name in ("order", "invoice", "movement", "transfer", "employee", "cycle", "receipt", "rfq", "quotation", "count", "warehouse", "policy"):
+            related = getattr(instance, relation_name, None)
+            if related is None:
+                continue
+            company_id = getattr(related, "company_id", None)
+            branch_id = branch_id or getattr(related, "branch_id", None)
+            if company_id is None:
+                related_employee = getattr(related, "employee", None)
+                company_id = getattr(related_employee, "company_id", None)
+            related_warehouse = getattr(related, "warehouse", None)
+            if branch_id is None and related_warehouse is not None:
+                branch_id = getattr(related_warehouse, "branch_id", None)
+            if company_id is not None:
+                break
     if company_id is None and branch_id:
         branch = Branch.objects.filter(pk=branch_id).only("company_id").first()
         company_id = branch.company_id if branch else None
