@@ -604,6 +604,25 @@ class EmployeeBusinessTrip(models.Model):
             return None
         return self.advance_amount - self.actual_expenses
 
+    @property
+    def expected_total_base(self):
+        return self.expected_total * self.exchange_rate
+
+    @property
+    def advance_amount_base(self):
+        return self.advance_amount * self.exchange_rate
+
+    @property
+    def actual_expenses_base(self):
+        if self.actual_expenses is None:
+            return None
+        return self.actual_expenses * self.exchange_rate
+
+    @property
+    def settlement_difference_base(self):
+        difference = self.settlement_difference
+        return None if difference is None else difference * self.exchange_rate
+
     def clean(self):
         super().clean()
         if self.end_date < self.start_date:
