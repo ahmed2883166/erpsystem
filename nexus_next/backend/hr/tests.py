@@ -123,6 +123,52 @@ class EmployeeSalaryHistoryGuardTests(TestCase):
 
 
 class PayrollTaxPipelineTests(TestCase):
+    def test_unpaid_leave_pays_only_components_explicitly_allowed_to_continue(self):
+        currency = Currency.objects.get_or_create(code="EGP", defaults={"name_ar": "جنيه مصري"})[0]
+        company = Company.objects.create(
+            code="HR-UNPAID-ALLOW", name_ar="شركة اختبار بدل الإجازة بدون راتب",
+            country="EG", activity="commercial", base_currency=currency,
+        )
+        branch = Branch.objects.create(
+            company=company, code="MAIN", name_ar="الرئيسي", is_head_office=True,
+        )
+        employee = Employee.objects.create(
+            company=company, code="EMP-UNPAID", full_name_ar="موظف إجازة بدون راتب",
+            branch=branch, hire_date=date(2026, 1, 1),
+            basic_salary=Decimal("10000"), currency=currency,
+            employment_status=Employee.EmploymentStatus.UNPAID_LEAVE,
+        )
+        cycle = PayrollCycle.objects.create(
+            company=company, period_start=date(2026, 1, 1),
+            period_end=date(2026, 1, 31), payment_date=date(2026, 2, 1),
+        )
+        regular_allowance = PayrollComponent.objects.create(
+            company=company, code="REG-ALLOW", name_ar="بدل لا يصرف أثناء الإجازة",
+            kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
+        )
+        continuing_allowance = PayrollComponent.objects.create(
+            company=company, code="CONT-ALLOW", name_ar="بدل يستمر أثناء الإجازة",
+            kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
+            pay_during_unpaid_leave=True,
+        )
+        EmployeeComponent.objects.create(
+            employee=employee, component=regular_allowance,
+            value=Decimal("700"), effective_from=date(2026, 1, 1),
+        )
+        EmployeeComponent.objects.create(
+            employee=employee, component=continuing_allowance,
+            value=Decimal("500"), effective_from=date(2026, 1, 1),
+        )
+
+        calculate_payroll_cycle(cycle.pk)
+
+        result = cycle.results.get(employee=employee)
+        self.assertEqual(result.earnings_total, Decimal("500.00"))
+        self.assertEqual(result.net_pay, Decimal("500.00"))
+        self.assertEqual(result.lines.get(code_snapshot="BASIC").amount, Decimal("0.00"))
+        self.assertFalse(result.lines.filter(code_snapshot="REG-ALLOW").exists())
+        self.assertEqual(result.lines.get(code_snapshot="CONT-ALLOW").amount, Decimal("500.00"))
+
     def test_employee_insurance_is_subtracted_before_progressive_tax_even_if_tax_assignment_is_older(self):
         currency = Currency.objects.get_or_create(code="EGP", defaults={"name_ar": "جنيه مصري"})[0]
         company = Company.objects.create(
