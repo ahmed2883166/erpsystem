@@ -441,13 +441,40 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
         read_only_fields = ("status", "created_by", "approved_by", "created_at")
 
     def validate(self, attrs):
+        employee = attrs.get("employee", getattr(self.instance, "employee", None))
         kind = attrs.get("kind", getattr(self.instance, "kind", None))
         start_date = attrs.get("start_date", getattr(self.instance, "start_date", None))
         end_date = attrs.get("end_date", getattr(self.instance, "end_date", None))
+        days = attrs.get("days", getattr(self.instance, "days", Decimal("0")))
+        if start_date and end_date and end_date < start_date:
+            raise serializers.ValidationError({"end_date": "تاريخ نهاية الإجازة يسبق تاريخ بدايتها."})
+        if days <= 0:
+            raise serializers.ValidationError({"days": "عدد أيام الإجازة يجب أن يكون أكبر من صفر."})
+        if start_date and end_date:
+            calendar_days = Decimal((end_date - start_date).days + 1)
+            if days > calendar_days:
+                raise serializers.ValidationError({"days": "عدد أيام الإجازة لا يمكن أن يتجاوز عدد الأيام في الفترة المحددة."})
+        if employee and start_date and start_date < employee.hire_date:
+            raise serializers.ValidationError({"start_date": "لا يمكن تسجيل إجازة قبل تاريخ تعيين الموظف."})
+        if employee and employee.termination_date and end_date and end_date > employee.termination_date:
+            raise serializers.ValidationError({"end_date": "لا يمكن تسجيل إجازة بعد تاريخ انتهاء خدمة الموظف."})
         if kind == LeaveRequest.Kind.ANNUAL and start_date and end_date and start_date.year != end_date.year:
             raise serializers.ValidationError({
                 "end_date": "قسّم الإجازة السنوية التي تعبر نهاية السنة إلى طلبين حتى يُحسب رصيد كل سنة بدقة."
             })
+        if employee and start_date and end_date:
+            overlapping = LeaveRequest.objects.filter(
+                employee=employee,
+                status__in=(LeaveRequest.Status.PENDING, LeaveRequest.Status.APPROVED),
+                start_date__lte=end_date,
+                end_date__gte=start_date,
+            )
+            if self.instance:
+                overlapping = overlapping.exclude(pk=self.instance.pk)
+            if overlapping.exists():
+                raise serializers.ValidationError({
+                    "start_date": "توجد إجازة معلقة أو معتمدة للموظف تتداخل مع الفترة المحددة."
+                })
         return attrs
 
 
