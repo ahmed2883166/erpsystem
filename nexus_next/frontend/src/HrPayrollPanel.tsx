@@ -153,7 +153,7 @@ const load = async () => {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات الموارد البشرية."); }
     finally { setBusy(false); }
   };
-  useEffect(()=>{ setEmployees([]);setCycles([]);setBusinessTrips([]);setResults([]);setPayReport(null);setSalaryHistoryRows([]);setMembershipRole(null);setError("");setNotice(""); if(companyId) void load(); },[companyId]);
+  useEffect(()=>{ setEmployees([]);setEmployeeAccounts([]);setCycles([]);setBusinessTrips([]);setResults([]);setPayReport(null);setSalaryHistoryRows([]);setMembershipRole(null);setError("");setNotice(""); if(companyId) void load(); },[companyId]);
   useEffect(()=>{
     if(!salaryDraft.employee){setSalaryHistoryRows([]);return;}
     let active=true;
