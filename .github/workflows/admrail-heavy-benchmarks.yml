@@ -52,6 +52,7 @@ jobs:
       POSTGRES_PORT: "5432"
       RUN_INVENTORY_500K_BENCHMARK: "1"
       RUN_ACCOUNTING_REPORT_500K_BENCHMARK: "1"
+      RUN_ACCOUNTING_REPORT_500K_QUERY_DIAGNOSTICS: "1"
     steps:
       - uses: actions/checkout@v5
         with:
