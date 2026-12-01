@@ -1614,7 +1614,10 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
             company_id = int(request.query_params.get("company", ""))
         except (TypeError, ValueError):
             raise ValidationError({"company": "حدد الشركة المطلوبة."}) from None
-        if not has_company_role(request.user, company_id, ("employee",)):
+        if not CompanyMembership.objects.filter(
+            user=request.user, company_id=company_id, is_active=True,
+            role=CompanyMembership.Role.EMPLOYEE,
+        ).exists():
             raise PermissionDenied("مفردات الراتب متاحة لحساب الموظف المرتبط بالشركة فقط.")
         employee = Employee.objects.filter(company_id=company_id, user=request.user).select_related(
             "branch", "department", "currency",
