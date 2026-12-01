@@ -1039,6 +1039,7 @@ class HRSensitiveRecordAccessTests(TestCase):
             "/api/hr/salary-history/",
             "/api/hr/loan-installments/",
             "/api/hr/disciplinary-actions/",
+            "/api/hr/disciplinary-actions/",
         )
         for endpoint in endpoints:
             with self.subTest(endpoint=endpoint):
