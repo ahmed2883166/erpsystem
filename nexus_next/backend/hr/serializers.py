@@ -9,7 +9,7 @@ from companies.models import CompanyMembership
 from .security import sensitive_value_hash
 
 from .models import (
-    AttendanceRecord, Department, Employee, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
+    AttendanceRecord, Department, Employee, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobGrade, JobPosition, LeaveRequest, EmployeeLeaveBalance, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer,
 )
@@ -485,6 +485,41 @@ class EmployeeLeaveBalanceSerializer(serializers.ModelSerializer):
             employee=employee, kind=kind, year=year
         ).exclude(pk=self.instance.pk if self.instance else None).exists():
             raise serializers.ValidationError({"year": "يوجد رصيد مسجل بالفعل لهذا الموظف والنوع والسنة."})
+        return attrs
+
+
+class EmployeeBusinessTripSerializer(serializers.ModelSerializer):
+    employee_name = serializers.CharField(source="employee.full_name_ar", read_only=True)
+    currency_code = serializers.CharField(source="currency.code", read_only=True)
+    per_diem_total = serializers.DecimalField(max_digits=20, decimal_places=4, read_only=True)
+    expected_total = serializers.DecimalField(max_digits=20, decimal_places=4, read_only=True)
+    settlement_difference = serializers.DecimalField(max_digits=20, decimal_places=4, read_only=True, allow_null=True)
+
+    class Meta:
+        model = EmployeeBusinessTrip
+        fields = "__all__"
+        read_only_fields = (
+            "status", "actual_expenses", "settlement_note", "settlement_date",
+            "created_by", "decided_by", "decided_at", "settled_by",
+            "created_at", "updated_at",
+        )
+
+    def validate(self, attrs):
+        employee = attrs.get("employee", getattr(self.instance, "employee", None))
+        currency = attrs.get("currency", getattr(self.instance, "currency", None))
+        start_date = attrs.get("start_date", getattr(self.instance, "start_date", None))
+        end_date = attrs.get("end_date", getattr(self.instance, "end_date", None))
+        exchange_rate = attrs.get("exchange_rate", getattr(self.instance, "exchange_rate", 1))
+        if employee and currency and employee.company_id is None:
+            raise serializers.ValidationError({"currency": "تعذر تحديد شركة الموظف."})
+        if start_date and end_date and end_date < start_date:
+            raise serializers.ValidationError({"end_date": "تاريخ نهاية المأمورية يسبق تاريخ بدايتها."})
+        if exchange_rate <= 0:
+            raise serializers.ValidationError({"exchange_rate": "سعر الصرف يجب أن يكون أكبر من صفر."})
+        for field in ("per_diem_rate", "per_diem_days", "expected_expenses", "advance_amount"):
+            value = attrs.get(field, getattr(self.instance, field, 0) if self.instance else 0)
+            if value < 0:
+                raise serializers.ValidationError({field: "القيمة لا يمكن أن تكون سالبة."})
         return attrs
 
 
