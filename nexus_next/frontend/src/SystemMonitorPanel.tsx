@@ -17,8 +17,8 @@ type Metrics = {
 const number = (value?: number) => value === undefined ? "—" : Number(value || 0).toLocaleString("ar-EG", { maximumFractionDigits: 2 });
 
 // شاشة مراقبة الأداء ومؤشرات قاعدة البيانات مع تبويب سجل التدقيق.
-export default function SystemMonitorPanel({ companyId }: { companyId: number | null }) {
-  const [tab, setTab] = useState<"performance" | "audit">("performance");
+export default function SystemMonitorPanel({ companyId, auditOnly = false }: { companyId: number | null; auditOnly?: boolean }) {
+  const [tab, setTab] = useState<"performance" | "audit">(auditOnly ? "audit" : "performance");
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -33,12 +33,12 @@ const load = async () => {
     finally { setBusy(false); }
   };
   // تحديث مؤشرات الأداء عند الانتقال إلى تبويب المراقبة.
-useEffect(() => { if (tab === "performance") void load(); }, [tab]);
+useEffect(() => { if (auditOnly) { setTab("audit"); return; } if (tab === "performance") void load(); }, [tab, auditOnly]);
   return <section className="work-panel system-monitor">
     <div className="work-panel-head"><div><h2>مركز مراقبة النظام</h2><p>مراقبة زمن الاستجابة واستهلاك الجهاز واتصالات PostgreSQL مع سجل التدقيق المنفصل</p></div>
-      {tab === "performance" && <button className="subtle-button" type="button" onClick={() => void load()} disabled={busy}><AdmIcon name="refresh" size={16} /> تحديث</button>}
+      {!auditOnly && tab === "performance" && <button className="subtle-button" type="button" onClick={() => void load()} disabled={busy}><AdmIcon name="refresh" size={16} /> تحديث</button>}
     </div>
-    <div className="monitor-tabs"><button className={tab === "performance" ? "active" : ""} onClick={() => setTab("performance")}><AdmIcon name="monitor" size={16} /> مراقبة الأداء</button><button className={tab === "audit" ? "active" : ""} onClick={() => setTab("audit")}><AdmIcon name="reports" size={16} /> سجل المراجعة والتدقيق</button></div>
+    {!auditOnly && <div className="monitor-tabs"><button className={tab === "performance" ? "active" : ""} onClick={() => setTab("performance")}><AdmIcon name="monitor" size={16} /> مراقبة الأداء</button><button className={tab === "audit" ? "active" : ""} onClick={() => setTab("audit")}><AdmIcon name="reports" size={16} /> سجل المراجعة والتدقيق</button></div>}
     {tab === "audit" ? <Suspense fallback={<div className="table-empty">جارٍ تحميل سجل المراجعة…</div>}><AuditPanel companyId={companyId} /></Suspense> : <>
       {error && <div className="error-banner">{error}</div>}
       {metrics && <>
