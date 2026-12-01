@@ -381,6 +381,89 @@ class SubledgerReconciliationView(APIView):
             (Decimal(item["balance"]) for item in supplier_party_balances), Decimal("0")
         )
 
+        def party_journal_map(specs):
+            """Map each operational party to its source journals and posted reversals."""
+            result = {}
+            for queryset, party_field, journal_fields in specs:
+                selected = queryset.values_list(party_field, *journal_fields)
+                for values in selected.iterator(chunk_size=1000):
+                    party_id = values[0]
+                    if party_id is None:
+                        continue
+                    journal_ids = result.setdefault(party_id, set())
+                    journal_ids.update(value for value in values[1:] if value is not None)
+            original_ids = {
+                journal_id for journal_ids in result.values() for journal_id in journal_ids
+            }
+            if original_ids:
+                reversals = JournalEntry.objects.filter(
+                    reversal_of_id__in=original_ids, company_id=company_id,
+                    branch_id__in=branch_ids, entry_date__lte=as_of,
+                    status__in=POSTED_STATUSES,
+                ).values_list("reversal_of_id", "pk")
+                party_by_journal = {
+                    journal_id: party_id
+                    for party_id, journal_ids in result.items()
+                    for journal_id in journal_ids
+                }
+                for original_id, reversal_id in reversals.iterator(chunk_size=1000):
+                    party_id = party_by_journal.get(original_id)
+                    if party_id is not None:
+                        result[party_id].add(reversal_id)
+            return result
+
+        customer_party_journals = party_journal_map([
+            (sales_invoices, "customer_id", ("journal_entry_id",)),
+            (posted_customer_receipts, "customer_id", ("journal_entry_id",)),
+            (active_customer_receipt_batches, "customer_id", ("journal_entry_id", "reversal_journal_entry_id")),
+            (active_sales_returns, "invoice__customer_id", ("journal_entry_id", "reversal_journal_entry_id")),
+            (active_customer_refunds, "customer_id", (
+                "treasury_transaction__journal_entry_id",
+                "reversal_treasury_transaction__journal_entry_id",
+                "reversal_journal_entry_id",
+            )),
+            (active_sales_fx, "sales_invoice__customer_id", ("journal_entry_id",)),
+        ])
+        supplier_party_journals = party_journal_map([
+            (purchase_invoices, "supplier_id", ("journal_entry_id",)),
+            (asset_purchase_invoices, "supplier_id", ("journal_entry_id",)),
+            (posted_supplier_payments, "supplier_id", ("journal_entry_id",)),
+            (asset_supplier_payments, "supplier_id", ("journal_entry_id",)),
+            (active_supplier_returns, "supplier_id", ("journal_entry_id", "reversal_journal_entry_id")),
+            (posted_supplier_refunds, "supplier_id", ("journal_entry_id", "reversal_journal_entry_id")),
+            (active_purchase_fx, "purchase_invoice__supplier_id", ("journal_entry_id",)),
+        ])
+
+        def attach_party_gl_balances(party_balances, journal_map, roles, nature):
+            """Attach the GL balance of source-linked control-account journals to each party."""
+            accounts = [role_rows[role] for role in roles if role in role_rows]
+            valid_accounts = [
+                account for account in accounts
+                if account.is_active and not account.is_group and account.allow_posting
+                and account.nature == nature
+            ]
+            account_ids = [account.pk for account in valid_accounts]
+            for party in party_balances[:100]:
+                journal_ids = journal_map.get(party["party_id"], set())
+                debit, credit, journal_count = _journal_balance(
+                    account_ids, company_id, branch_ids, as_of, journal_ids
+                ) if account_ids and journal_ids else (Decimal("0"), Decimal("0"), 0)
+                gl_balance = credit - debit if nature == "liability" else debit - credit
+                subledger_balance = Decimal(party["balance"])
+                party["gl_balance"] = str(gl_balance)
+                party["difference"] = str(gl_balance - subledger_balance)
+                party["source_journal_count"] = journal_count
+                party["status"] = "matched" if gl_balance == subledger_balance else "difference"
+
+        attach_party_gl_balances(
+            customer_party_balances, customer_party_journals,
+            (AccountRole.Role.ACCOUNTS_RECEIVABLE,), "asset",
+        )
+        attach_party_gl_balances(
+            supplier_party_balances, supplier_party_journals,
+            (AccountRole.Role.ACCOUNTS_PAYABLE,), "liability",
+        )
+
         sales_journal_ids = _with_reversals(_collect_ids(
             [sales_invoices, customer_receipts, sales_returns, sales_fx, customer_receipt_batches, customer_refunds],
             [("journal_entry_id",), ("journal_entry_id",), ("journal_entry_id", "reversal_journal_entry_id"),
