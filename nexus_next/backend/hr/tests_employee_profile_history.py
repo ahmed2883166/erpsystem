@@ -178,6 +178,11 @@ class EmployeeProfileHistoryTests(TestCase):
         })
         self.assertTrue(serializer.is_valid(), serializer.errors)
 
+    def test_end_of_service_rule_cannot_exceed_twenty_months(self):
+        rule = EndOfServiceRuleSet(company=self.company, name="قاعدة اختبار الحد", effective_from=date(2026, 1, 1), max_service_months=21)
+        with self.assertRaises(ValidationError):
+            rule.full_clean()
+
     def test_end_of_service_service_months_and_twenty_month_cap(self):
         self.assertEqual(
             EndOfServiceSettlementViewSet._service_months(date(2024, 1, 1), date(2026, 12, 1)),
