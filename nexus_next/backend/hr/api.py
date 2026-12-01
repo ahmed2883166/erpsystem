@@ -37,7 +37,7 @@ from .services import salary_for_date, calculate_payroll_cycle, post_payroll_cyc
 from .security import sensitive_value_hash
 
 
-def _scope_employee_records(queryset, user, employee_path="employee"):
+def _scope_employee_records(queryset, user, employee_path="employee", hr_roles=("admin", "accountant")):
     """Limit sensitive HR records to HR-capable company roles, the employee, or their manager."""
     if is_platform_owner(user):
         return queryset.none()
@@ -52,7 +52,7 @@ def _scope_employee_records(queryset, user, employee_path="employee"):
     hr_company_ids = CompanyMembership.objects.filter(
         user=user,
         is_active=True,
-        role__in=("admin", "accountant"),
+        role__in=hr_roles,
     ).values("company_id")
     return queryset.filter(
         Q(**{f"{employee_path}__company_id__in": hr_company_ids})
@@ -63,6 +63,8 @@ def _scope_employee_records(queryset, user, employee_path="employee"):
 
 class CompanyScopedViewSet(viewsets.ModelViewSet):
     permission_classes = (CompanyRolePermission,)
+    write_roles = ("admin", "accountant")
+    admin_roles = ("admin",)
 
     def get_queryset(self):
         """تجهيز السجلات المسموح بعرضها بعد تطبيق نطاق الشركة والفرع."""
@@ -70,8 +72,9 @@ class CompanyScopedViewSet(viewsets.ModelViewSet):
             return self.queryset
         return self.queryset.filter(company__in=accessible_companies(self.request.user))
 
-    def check_company_write(self, company_id, roles=("admin", "accountant")):
+    def check_company_write(self, company_id, roles=None):
         """التحقق من دور المستخدم قبل تعديل بيانات الشركة أو المرتبات."""
+        roles = roles or self.write_roles
         if not can_access_company(self.request.user, company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة المحددة.")
         if not has_company_role(self.request.user, company_id, roles):
@@ -90,7 +93,7 @@ class CompanyScopedViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         """حذف أو تعطيل السجل وفق قيود الارتباط والحالة المالية."""
-        self.check_company_write(instance.company_id, roles=("admin",))
+        self.check_company_write(instance.company_id, roles=self.admin_roles)
         if hasattr(instance, "status") and instance.status not in ("draft", "pending"):
             raise ValidationError("لا يمكن حذف سجل معتمد أو مرحّل؛ استخدم إجراء تصحيح موثق.")
         instance.delete()
@@ -98,10 +101,13 @@ class CompanyScopedViewSet(viewsets.ModelViewSet):
 
 class EmployeeScopedViewSet(viewsets.ModelViewSet):
     permission_classes = (WarehouseClerkExcludedPermission,)
+    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
+    admin_roles = ("admin", "hr_manager")
 
     def get_queryset(self):
         """Restrict confidential employee records to authorized HR roles or the employee/manager."""
-        qs = _scope_employee_records(self.queryset, self.request.user)
+        qs = _scope_employee_records(self.queryset, self.request.user, hr_roles=self.read_roles)
         company_id = self.request.query_params.get("company")
         if company_id:
             qs = qs.filter(employee__company_id=company_id)
@@ -109,7 +115,7 @@ class EmployeeScopedViewSet(viewsets.ModelViewSet):
 
     def check_employee_write(self, employee, admin_only=False):
         """التحقق من صلاحية المستخدم لتعديل ملف الموظف أو مستنداته."""
-        roles = ("admin",) if admin_only else ("admin", "accountant")
+        roles = self.admin_roles if admin_only else self.write_roles
         if not can_access_company(self.request.user, employee.company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة.")
         if not has_company_role(self.request.user, employee.company_id, roles):
@@ -210,6 +216,8 @@ def _remaining_approved_recruitment_reservations(position_id, exclude_request_id
 
 
 class RecruitmentRequestViewSet(CompanyScopedViewSet):
+    write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = RecruitmentRequest.objects.select_related(
         "company", "branch", "department", "position", "requested_by", "approved_by",
     ).all()
@@ -303,12 +311,15 @@ class RecruitmentRequestViewSet(CompanyScopedViewSet):
 
 class RecruitmentScopedViewSet(viewsets.ModelViewSet):
     permission_classes = (WarehouseClerkExcludedPermission,)
+    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
+    admin_roles = ("admin", "hr_manager")
 
     def get_queryset(self):
         if self.request.user.is_superuser and not is_platform_owner(self.request.user):
             return self.queryset
         hr_companies = CompanyMembership.objects.filter(
-            user=self.request.user, is_active=True, role__in=("admin", "accountant"),
+            user=self.request.user, is_active=True, role__in=self.read_roles,
         ).values("company_id")
         if self.scope_via_candidate:
             return self.queryset.filter(
@@ -321,7 +332,7 @@ class RecruitmentScopedViewSet(viewsets.ModelViewSet):
         )
 
     def check_recruitment_write(self, company_id, branch_id=None, admin_only=False):
-        roles = ("admin",) if admin_only else ("admin", "accountant")
+        roles = self.admin_roles if admin_only else self.write_roles
         if not can_access_company(self.request.user, company_id) or not has_company_role(self.request.user, company_id, roles):
             raise PermissionDenied("لا تملك صلاحية إدارة التوظيف في هذه الشركة.")
         if branch_id and not can_access_branch(self.request.user, branch_id, company_id):
@@ -554,6 +565,8 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
 
 
 class DepartmentViewSet(CompanyScopedViewSet):
+    write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = Department.objects.select_related("company", "branch", "parent").all()
     serializer_class = DepartmentSerializer
     filterset_fields = ("company", "branch", "parent", "is_active")
@@ -584,6 +597,8 @@ class DepartmentViewSet(CompanyScopedViewSet):
 
 
 class JobGradeViewSet(CompanyScopedViewSet):
+    write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = JobGrade.objects.select_related("company").all()
     serializer_class = JobGradeSerializer
     filterset_fields = ("company", "is_active")
@@ -592,6 +607,8 @@ class JobGradeViewSet(CompanyScopedViewSet):
 
 
 class JobPositionViewSet(CompanyScopedViewSet):
+    write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = JobPosition.objects.select_related("company", "department", "grade").all()
     serializer_class = JobPositionSerializer
     filterset_fields = ("company", "department", "is_active")
@@ -619,6 +636,8 @@ class EmployeeSensitiveSearchFilter(SearchFilter):
 
 
 class EmployeeViewSet(CompanyScopedViewSet):
+    write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = Employee.objects.select_related("company", "branch", "department", "position", "currency", "manager__user").all()
     serializer_class = EmployeeSerializer
     filter_backends = (DjangoFilterBackend, EmployeeSensitiveSearchFilter, OrderingFilter)
@@ -640,7 +659,7 @@ class EmployeeViewSet(CompanyScopedViewSet):
         if not can_view_all:
             hr_manager_companies = CompanyMembership.objects.filter(
                 user=self.request.user, is_active=True,
-                role__in=("admin", "accountant"),
+                role__in=("admin", "accountant", "hr_manager", "hr_officer", "payroll_officer", "attendance_officer", "hr_auditor"),
             ).values("company_id")
             qs = qs.filter(
                 Q(user=self.request.user)
@@ -689,6 +708,9 @@ class EmployeeViewSet(CompanyScopedViewSet):
 
 
 class PayrollComponentViewSet(CompanyScopedViewSet):
+    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
+    admin_roles = ("admin", "hr_manager")
     queryset = PayrollComponent.objects.select_related("company", "expense_account", "payable_account").all()
     serializer_class = PayrollComponentSerializer
     filterset_fields = ("company", "kind", "method", "is_active")
@@ -696,6 +718,9 @@ class PayrollComponentViewSet(CompanyScopedViewSet):
 
 
 class EmployeeComponentViewSet(EmployeeScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = EmployeeComponent.objects.select_related("employee", "component", "employee__company").all()
     serializer_class = EmployeeComponentSerializer
 
@@ -707,6 +732,9 @@ class EmployeeComponentViewSet(EmployeeScopedViewSet):
 
 
 class AttendanceViewSet(EmployeeScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "attendance_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "attendance_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = AttendanceRecord.objects.select_related("employee", "employee__company").all()
     serializer_class = AttendanceRecordSerializer
     filterset_fields = ("employee", "employee__company", "work_date", "status")
@@ -719,6 +747,9 @@ class AttendanceViewSet(EmployeeScopedViewSet):
 
 
 class LeaveRequestViewSet(EmployeeScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "attendance_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "hr_officer", "attendance_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = LeaveRequest.objects.select_related("employee", "employee__company").all()
     serializer_class = LeaveRequestSerializer
     filterset_fields = ("employee", "employee__company", "kind", "status")
@@ -738,7 +769,11 @@ class LeaveRequestViewSet(EmployeeScopedViewSet):
     @transaction.atomic
     def perform_create(self, serializer):
         employee = serializer.validated_data["employee"]
-        self.check_employee_write(employee)
+        if employee.user_id == self.request.user.pk and has_company_role(self.request.user, employee.company_id, ("employee",)):
+            if not can_access_branch(self.request.user, employee.branch_id, employee.company_id):
+                raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع الموظف.")
+        else:
+            self.check_employee_write(employee)
         employee = Employee.objects.select_for_update(of=("self",)).get(pk=employee.pk)
         self._check_no_overlapping_leave(
             employee, serializer.validated_data["start_date"],
@@ -818,6 +853,9 @@ class LeaveRequestViewSet(EmployeeScopedViewSet):
 
 
 class EmployeeDisciplinaryActionViewSet(EmployeeScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = EmployeeDisciplinaryAction.objects.select_related(
         "employee", "employee__company", "created_by", "decided_by",
     ).all()
@@ -872,6 +910,9 @@ class EmployeeDisciplinaryActionViewSet(EmployeeScopedViewSet):
         return self._decide(request, False)
 
 class EmployeeLeaveBalanceViewSet(EmployeeScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "hr_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = EmployeeLeaveBalance.objects.select_related("employee", "employee__company", "updated_by").all()
     serializer_class = EmployeeLeaveBalanceSerializer
     filterset_fields = ("employee", "employee__company", "kind", "year")
@@ -895,6 +936,9 @@ class EmployeeLeaveBalanceViewSet(EmployeeScopedViewSet):
 
 
 class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "payroll_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = EmployeeBusinessTrip.objects.select_related(
         "employee", "employee__company", "employee__branch", "currency",
         "created_by", "decided_by", "settled_by",
@@ -1257,6 +1301,9 @@ class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
 
 
 class EmployeeLoanViewSet(EmployeeScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = EmployeeLoan.objects.select_related("employee", "employee__company").all()
     serializer_class = EmployeeLoanSerializer
     filterset_fields = ("employee", "employee__company", "status")
@@ -1403,6 +1450,9 @@ class EmployeeLoanViewSet(EmployeeScopedViewSet):
 
 
 class EmployeeSalaryHistoryViewSet(EmployeeScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = EmployeeSalaryHistory.objects.select_related("employee", "employee__company", "changed_by").all()
     serializer_class = EmployeeSalaryHistorySerializer
     filterset_fields = ("employee", "employee__company", "change_type", "effective_date")
@@ -1432,6 +1482,8 @@ class EmployeeSalaryHistoryViewSet(EmployeeScopedViewSet):
 
 
 class PayrollRuleSetViewSet(CompanyScopedViewSet):
+    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = PayrollRuleSet.objects.select_related("company").all()
     serializer_class = PayrollRuleSetSerializer
     filterset_fields = ("company", "country", "is_active")
@@ -1454,6 +1506,8 @@ class PayrollRuleSetViewSet(CompanyScopedViewSet):
 
 
 class PayrollCycleViewSet(CompanyScopedViewSet):
+    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    admin_roles = ("admin",)
     queryset = PayrollCycle.objects.select_related("company", "rule_set", "journal_entry").prefetch_related("results").all()
     serializer_class = PayrollCycleSerializer
     filterset_fields = ("company", "status", "period_start", "period_end")
@@ -1471,8 +1525,9 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
             qs = qs.filter(company_id__in=company_ids)
         return qs
 
-    def check_company_write(self, company_id, roles=("admin", "accountant")):
+    def check_company_write(self, company_id, roles=None):
         """التحقق من دور المستخدم قبل تعديل بيانات الشركة أو المرتبات."""
+        roles = roles or self.write_roles
         super().check_company_write(company_id, roles=roles)
         if not self.request.user.is_superuser or is_platform_owner(self.request.user):
             from companies.models import CompanyMembership
@@ -1889,7 +1944,7 @@ class LoanInstallmentViewSet(viewsets.ModelViewSet):
         loan = serializer.validated_data["loan"]
         if not can_access_company(self.request.user, loan.employee.company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة.")
-        if not has_company_role(self.request.user, loan.employee.company_id, ("admin", "accountant")):
+        if not has_company_role(self.request.user, loan.employee.company_id, ("admin", "accountant", "hr_manager", "payroll_officer")):
             raise PermissionDenied("لا تملك صلاحية إنشاء جدول أقساط السلفة.")
         if not can_access_branch(self.request.user, loan.employee.branch_id, loan.employee.company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع الموظف.")
@@ -1899,6 +1954,8 @@ class LoanInstallmentViewSet(viewsets.ModelViewSet):
 
 
 class EndOfServiceRuleSetViewSet(CompanyScopedViewSet):
+    write_roles = ("admin", "hr_manager", "payroll_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = EndOfServiceRuleSet.objects.select_related("company").all()
     serializer_class = EndOfServiceRuleSetSerializer
     filterset_fields = ("company", "is_active")
@@ -1922,6 +1979,7 @@ class EndOfServiceRuleSetViewSet(CompanyScopedViewSet):
 
 
 class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
     queryset = EndOfServiceSettlement.objects.select_related(
         "employee", "employee__company", "employee__branch", "rule_set",
         "currency", "created_by", "approved_by", "paid_by",
@@ -2392,6 +2450,9 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
 
 
 class EmployeeInsuranceEventViewSet(EmployeeScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = EmployeeInsuranceEvent.objects.select_related("employee", "employee__company", "employee__branch").all()
     serializer_class = EmployeeInsuranceEventSerializer
     filterset_fields = ("employee", "action", "effective_date")
@@ -2429,6 +2490,9 @@ class EmployeeInsuranceEventViewSet(EmployeeScopedViewSet):
 
 
 class EmployeeBenefitViewSet(EmployeeScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    admin_roles = ("admin", "hr_manager")
     queryset = EmployeeBenefit.objects.select_related("employee", "employee__company", "employee__branch", "employee__currency").all()
     serializer_class = EmployeeBenefitSerializer
     filterset_fields = ("employee", "benefit_type", "status")
