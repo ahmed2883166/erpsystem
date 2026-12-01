@@ -71,10 +71,17 @@ function Read-AdminPassword {
 }
 function Invoke-Psql([string]$Sql,[string]$Db="postgres") {
     $c = Read-Config; $psql = Get-PgTool "psql"
+    $previousPassword = $env:PGPASSWORD
     $env:PGPASSWORD = $script:AdminPassword
-    $o = & $psql -X -q -v ON_ERROR_STOP=1 -h $c.POSTGRES_HOST -p $c.POSTGRES_PORT -U postgres -d $Db -Atc $Sql 2>&1
-    if ($LASTEXITCODE -ne 0) { throw ("PostgreSQL command failed: " + ($o -join " ")) }
-    return (($o | Out-String).Trim())
+    try {
+        $o = & $psql -X -q -v ON_ERROR_STOP=1 -h $c.POSTGRES_HOST -p $c.POSTGRES_PORT -U postgres -d $Db -Atc $Sql 2>&1
+        $exitCode = $LASTEXITCODE
+        if ($exitCode -ne 0) { throw ("PostgreSQL command failed: " + ($o -join " ")) }
+        return (($o | Out-String).Trim())
+    } finally {
+        if ($null -eq $previousPassword) { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+        else { $env:PGPASSWORD = $previousPassword }
+    }
 }
 function Quote-Name([string]$n) { return '"' + $n.Replace('"','""') + '"' }
 function New-DbPassword {
