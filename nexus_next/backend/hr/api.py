@@ -410,6 +410,10 @@ class RecruitmentOfferViewSet(RecruitmentScopedViewSet):
         self.check_recruitment_write(offer.candidate.request.company_id, offer.candidate.request.branch_id, admin_only=True)
         if offer.status != RecruitmentOffer.Status.SENT:
             raise ValidationError("لا يمكن قبول إلا عرض تم إرساله.")
+        if offer.expires_on and offer.expires_on < timezone.localdate():
+            offer.status = RecruitmentOffer.Status.EXPIRED
+            offer.save(update_fields=("status",))
+            return response.Response(self.get_serializer(offer).data, status=status.HTTP_409_CONFLICT)
         offer.status = RecruitmentOffer.Status.ACCEPTED
         offer.accepted_at = timezone.now()
         offer.save(update_fields=("status", "accepted_at"))
