@@ -67,6 +67,25 @@ class HRRoleAPIPermissionTests(TestCase):
         }, format="json")
         self.assertEqual(response.status_code, 201, response.data)
 
+    def test_hr_officer_employee_response_hides_compensation_and_bank_fields(self):
+        client = self.client_for(CompanyMembership.Role.HR_OFFICER)
+        response = client.get(f"/api/hr/employees/{self.employee.pk}/")
+        self.assertEqual(response.status_code, 200, response.data)
+        for field in ("basic_salary", "insurance_wage", "payment_method", "bank_name", "bank_account"):
+            self.assertNotIn(field, response.data)
+
+    def test_payroll_officer_can_read_salary_but_cannot_edit_employee_master_data(self):
+        client = self.client_for(CompanyMembership.Role.PAYROLL_OFFICER)
+        read_response = client.get(f"/api/hr/employees/{self.employee.pk}/")
+        self.assertEqual(read_response.status_code, 200, read_response.data)
+        self.assertIn("basic_salary", read_response.data)
+        write_response = client.patch(
+            f"/api/hr/employees/{self.employee.pk}/",
+            {"phone": "01000000000"},
+            format="json",
+        )
+        self.assertEqual(write_response.status_code, 403)
+
     def test_attendance_officer_cannot_edit_employee_master_data(self):
         client = self.client_for(CompanyMembership.Role.ATTENDANCE_OFFICER)
         response = client.patch(
