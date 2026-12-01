@@ -6,13 +6,14 @@ from django.db import connection
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from companies.models import Branch, Company, CompanyMembership, Currency
+from companies.models import Branch, Company, CompanyMembership, Currency, FiscalYear
+from accounting.models import ChartOfAccount, JournalEntry
 from accounts.models import User
 from rest_framework.test import APIClient
 from hr.models import Employee, EmployeeEmploymentEvent, EmployeeFamilyMember, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeLeaveBalance, LeaveRequest, EmployeeLoan, PayrollRuleSet
 from hr.serializers import EmployeeContractSerializer, EmployeeFamilyMemberSerializer, EmployeeSerializer, EndOfServiceSettlementSerializer
 from hr.api import EndOfServiceSettlementViewSet
-from treasury.models import TreasuryTransaction
+from treasury.models import TreasuryAccount, TreasuryTransaction
 
 
 @override_settings(
@@ -324,3 +325,83 @@ class EmployeeProfileHistoryTests(TestCase):
         self.assertEqual(settlement.status, EndOfServiceSettlement.Status.PENDING)
         self.assertIsNone(settlement.treasury_transaction_id)
         self.assertFalse(TreasuryTransaction.objects.filter(reference=f"EOS:{settlement.pk}").exists())
+
+
+    def test_end_of_service_posts_expense_payable_then_pays_liability_once(self):
+        self.employee.status = Employee.Status.RESIGNED
+        self.employee.termination_date = date(2026, 12, 1)
+        self.employee.save(update_fields=("status", "termination_date"))
+        rule = EndOfServiceRuleSet.objects.create(
+            company=self.company, name="قاعدة القيد المحاسبي لنهاية الخدمة",
+            effective_from=date(2026, 1, 1), max_service_months=20,
+        )
+        fiscal_year = FiscalYear.objects.create(
+            company=self.company, name="2026",
+            start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+        )
+        expense = ChartOfAccount.objects.create(
+            company=self.company, code="EOS-EXP", name_ar="مصروف نهاية الخدمة",
+            nature=ChartOfAccount.Nature.EXPENSE, is_group=False, allow_posting=True,
+        )
+        payable = ChartOfAccount.objects.create(
+            company=self.company, code="EOS-PAY", name_ar="مستحقات نهاية الخدمة",
+            nature=ChartOfAccount.Nature.LIABILITY, is_group=False, allow_posting=True,
+        )
+        cash_account = ChartOfAccount.objects.create(
+            company=self.company, code="EOS-CASH", name_ar="خزينة نهاية الخدمة",
+            nature=ChartOfAccount.Nature.ASSET, is_group=False, allow_posting=True,
+        )
+        treasury = TreasuryAccount.objects.create(
+            company=self.company, branch=self.branch, account=cash_account,
+            kind=TreasuryAccount.Kind.CASH, code="EOS-CASH", name_ar="خزينة نهاية الخدمة",
+            currency_code="EGP", opening_balance=Decimal("300000"),
+        )
+        creator = User.objects.create_user(username="eos_accrual_creator", password="test-password")
+        approver = User.objects.create_user(username="eos_accrual_approver", password="test-password")
+        CompanyMembership.objects.create(user=creator, company=self.company, role="admin", all_branches=True)
+        CompanyMembership.objects.create(user=approver, company=self.company, role="admin", all_branches=True)
+
+        creator_client = APIClient()
+        creator_client.force_authenticate(user=creator)
+        created = creator_client.post("/api/hr/end-of-service-settlements/", {
+            "employee": self.employee.pk, "rule_set": rule.pk,
+            "service_end_date": "2026-12-01", "reason": "استقالة",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        settlement_id = created.data["id"]
+        submitted = creator_client.post(
+            f"/api/hr/end-of-service-settlements/{settlement_id}/submit/", {}, format="json",
+        )
+        self.assertEqual(submitted.status_code, 200, submitted.data)
+
+        approver_client = APIClient()
+        approver_client.force_authenticate(user=approver)
+        approved = approver_client.post(
+            f"/api/hr/end-of-service-settlements/{settlement_id}/approve/", {}, format="json",
+        )
+        self.assertEqual(approved.status_code, 200, approved.data)
+
+        payload = {
+            "treasury_account_id": treasury.pk,
+            "expense_account_id": expense.pk,
+            "payable_account_id": payable.pk,
+            "transaction_date": "2026-12-01",
+        }
+        paid = creator_client.post(
+            f"/api/hr/end-of-service-settlements/{settlement_id}/pay/", payload, format="json",
+        )
+        self.assertEqual(paid.status_code, 200, paid.data)
+        settlement = EndOfServiceSettlement.objects.get(pk=settlement_id)
+        self.assertEqual(settlement.status, EndOfServiceSettlement.Status.PAID)
+        self.assertEqual(settlement.settlement_journal_entry.status, JournalEntry.Status.POSTED)
+        self.assertEqual(settlement.settlement_journal_entry.lines.filter(account=expense).aggregate(total=Sum("debit"))["total"], Decimal("240000.0000"))
+        self.assertEqual(settlement.settlement_journal_entry.lines.filter(account=payable).aggregate(total=Sum("credit"))["total"], Decimal("240000.0000"))
+        self.assertEqual(settlement.treasury_transaction.counter_account_id, payable.pk)
+        self.assertEqual(settlement.treasury_transaction.status, TreasuryTransaction.Status.POSTED)
+
+        retried = creator_client.post(
+            f"/api/hr/end-of-service-settlements/{settlement_id}/pay/", payload, format="json",
+        )
+        self.assertEqual(retried.status_code, 200, retried.data)
+        self.assertEqual(JournalEntry.objects.filter(company=self.company, entry_number=f"EOS-ACCR-{settlement_id}").count(), 1)
+        self.assertEqual(TreasuryTransaction.objects.filter(company=self.company, reference=f"EOS:{settlement_id}").count(), 1)
