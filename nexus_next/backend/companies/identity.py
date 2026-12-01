@@ -1,5 +1,6 @@
 """Company-aware employee identity fields for document attribution."""
 
+from django.db import DatabaseError
 from rest_framework import serializers
 
 
@@ -33,7 +34,7 @@ class EmployeeActorNameField(serializers.Field):
             employee_name = employees.values_list("full_name_ar", flat=True).first()
             if employee_name:
                 return employee_name
-        except Exception:
+        except (ImportError, DatabaseError):
             # Identity display must not make a document unreadable if HR is unavailable.
             pass
         return getattr(user, "display_name", "") or user.get_full_name() or user.get_username()
