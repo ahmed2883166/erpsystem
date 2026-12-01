@@ -281,10 +281,17 @@ class EmployeeSerializer(serializers.ModelSerializer):
         if company and currency and currency.pk != company.base_currency_id:
             raise serializers.ValidationError({"currency": "عملة راتب الموظف يجب أن تطابق العملة الأساسية للشركة."})
         employee_user = attrs.get("user")
-        if "user" in attrs and employee_user and company and not CompanyMembership.objects.filter(
-            user=employee_user, company=company, is_active=True,
-        ).exists():
-            raise serializers.ValidationError({"user": "حساب الموظف يجب أن يمتلك عضوية نشطة في نفس الشركة."})
+        if "user" in attrs and employee_user and company:
+            if not CompanyMembership.objects.filter(
+                user=employee_user, company=company, is_active=True,
+                role=CompanyMembership.Role.EMPLOYEE,
+            ).exists():
+                raise serializers.ValidationError({"user": "اربط حسابًا له عضوية نشطة بدور موظف في نفس الشركة."})
+            linked_profiles = Employee.objects.filter(company=company, user=employee_user)
+            if self.instance:
+                linked_profiles = linked_profiles.exclude(pk=self.instance.pk)
+            if linked_profiles.exists():
+                raise serializers.ValidationError({"user": "حساب الدخول مرتبط بالفعل بملف موظف آخر في الشركة."})
         branch = attrs.get("branch", getattr(self.instance, "branch", None))
         if branch and company and branch.company_id != company.pk:
             raise serializers.ValidationError({"branch": "الفرع لا يتبع الشركة المحددة."})
