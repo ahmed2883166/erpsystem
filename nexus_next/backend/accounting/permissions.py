@@ -123,24 +123,34 @@ class CompanyRolePermission(BasePermission):
         if operational_memberships.exists():
             if company_id is None:
                 return False
-            company_roles = set(operational_memberships.filter(company_id=company_id).values_list('role', flat=True))
-            module = view.__class__.__module__
-            is_inventory = module.startswith('inventory.')
-            is_purchasing = module.startswith('purchasing.')
-            is_sales = module.startswith('sales.')
-            is_suppliers = module.startswith('suppliers.')
-            is_customers = module.startswith('customers.')
-            allowed = False
-            if (is_purchasing or is_suppliers) and company_roles.intersection({'purchasing_manager', 'purchasing_officer'}):
-                allowed = True
-            if (is_sales or is_customers) and company_roles.intersection({'sales_manager', 'sales_officer'}):
-                allowed = True
-            if is_inventory and request.method in SAFE_METHODS:
-                allowed = bool(company_roles.intersection({'purchasing_manager', 'purchasing_officer', 'sales_manager', 'sales_officer', 'warehouse_manager', 'warehouse_clerk'}))
-            elif is_inventory:
-                allowed = bool(company_roles.intersection({'warehouse_manager', 'warehouse_clerk'}))
-            if not allowed:
-                return False
+            company_roles = set(CompanyMembership.objects.filter(
+                user=request.user, company_id=company_id, is_active=True, company__is_active=True,
+            ).values_list("role", flat=True))
+            operational_company_roles = company_roles.intersection({
+                "purchasing_manager", "purchasing_officer", "sales_manager", "sales_officer",
+                "warehouse_manager", "warehouse_clerk",
+            })
+            if operational_company_roles:
+                module = view.__class__.__module__
+                is_inventory = module.startswith("inventory.")
+                is_purchasing = module.startswith("purchasing.")
+                is_sales = module.startswith("sales.")
+                is_suppliers = module.startswith("suppliers.")
+                is_customers = module.startswith("customers.")
+                allowed = False
+                if (is_purchasing or is_suppliers) and operational_company_roles.intersection({"purchasing_manager", "purchasing_officer"}):
+                    allowed = True
+                if (is_sales or is_customers) and operational_company_roles.intersection({"sales_manager", "sales_officer"}):
+                    allowed = True
+                if is_inventory and request.method in SAFE_METHODS:
+                    allowed = bool(operational_company_roles.intersection({
+                        "purchasing_manager", "purchasing_officer", "sales_manager", "sales_officer",
+                        "warehouse_manager", "warehouse_clerk",
+                    }))
+                elif is_inventory:
+                    allowed = bool(operational_company_roles.intersection({"warehouse_manager", "warehouse_clerk"}))
+                if not allowed:
+                    return False
         # Warehouse clerks are restricted to inventory endpoints, including read-only APIs.
         from companies.models import CompanyMembership
         warehouse_clerk_memberships = CompanyMembership.objects.filter(
