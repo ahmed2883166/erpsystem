@@ -333,6 +333,7 @@ class AuditTrailMiddleware:
                        if is_global_superuser_read else {}),
                     **({"before": prior_snapshot} if prior_snapshot else {}),
                     **({"after": after_snapshot} if after_snapshot else {}),
+                    **({"document_type": target_model._meta.label_lower} if target_model is not None else {}),
                 },
             )
         except Exception:
