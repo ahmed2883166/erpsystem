@@ -29,8 +29,15 @@ class DepartmentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"branch": "الفرع يجب أن يتبع نفس الشركة."})
         if parent and company and parent.company_id != company.pk:
             raise serializers.ValidationError({"parent": "الإدارة الأعلى يجب أن تتبع نفس الشركة."})
-        if parent and self.instance and parent.pk == self.instance.pk:
-            raise serializers.ValidationError({"parent": "لا يمكن اختيار الإدارة نفسها كإدارة أعلى."})
+        ancestor = parent
+        visited = set()
+        while ancestor:
+            if ancestor.pk in visited:
+                raise serializers.ValidationError({"parent": "يوجد تسلسل إداري دائري بالفعل."})
+            visited.add(ancestor.pk)
+            if self.instance and ancestor.pk == self.instance.pk:
+                raise serializers.ValidationError({"parent": "لا يمكن تكوين دورة في التسلسل الإداري."})
+            ancestor = ancestor.parent
         return attrs
 
 
