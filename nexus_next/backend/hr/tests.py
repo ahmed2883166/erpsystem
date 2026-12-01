@@ -12,7 +12,7 @@ from accounting.models import AccountRole, ChartOfAccount, JournalEntry
 from treasury.models import TreasuryAccount, TreasuryTransaction
 from hr.services import post_payroll_cycle, complete_payroll_payment, cancel_payroll_payment_preparation, prepare_payroll_payment
 
-from hr.models import Department, Employee, EmployeeDisciplinaryAction, EmployeeSalaryHistory, PayrollCycle, PayrollResult, PayrollResultLine, PayrollComponent, LeaveRequest, EmployeeLeaveBalance, AttendanceRecord, EmployeeLoan, LoanInstallment, PayrollRuleSet, EmployeeComponent
+from hr.models import Department, Employee, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeSalaryHistory, PayrollCycle, PayrollResult, PayrollResultLine, PayrollComponent, LeaveRequest, EmployeeLeaveBalance, AttendanceRecord, EmployeeLoan, LoanInstallment, PayrollRuleSet, EmployeeComponent
 from hr.services import calculate_component, calculate_payroll_cycle, money, salary_for_date
 
 # Egypt salary-tax tables under Law 7/2024, effective for salaries from 2024-03-01.
@@ -1007,6 +1007,118 @@ class PayrollTaxPostingTests(TestCase):
             posting.payment_treasury_transaction.document_number,
             document.document_number,
         )
+
+
+class EmployeeBusinessTripWorkflowTests(TestCase):
+    def setUp(self):
+        self.currency = Currency.objects.get_or_create(
+            code="EGP", defaults={"name_ar": "جنيه مصري"},
+        )[0]
+        self.company = Company.objects.create(
+            code="HR-BIZ-TRIP", name_ar="شركة اختبار المأموريات",
+            country="EG", activity="commercial", base_currency=self.currency,
+        )
+        self.branch = Branch.objects.create(
+            company=self.company, code="HQ", name_ar="الرئيسي", is_head_office=True,
+        )
+        self.employee = Employee.objects.create(
+            company=self.company, code="TRIP-EMP", full_name_ar="موظف مأموريات",
+            branch=self.branch, hire_date=date(2026, 1, 1),
+            basic_salary=Decimal("10000"), currency=self.currency,
+        )
+        self.creator = User.objects.create_user(username="trip_creator", password="test-password")
+        self.approver = User.objects.create_user(username="trip_approver", password="test-password")
+        self.accountant = User.objects.create_user(username="trip_accountant", password="test-password")
+        for user, role in (
+            (self.creator, "admin"), (self.approver, "admin"), (self.accountant, "accountant"),
+        ):
+            CompanyMembership.objects.create(
+                user=user, company=self.company, role=role, all_branches=True,
+            )
+        self.client = APIClient()
+
+    def _create_trip(self):
+        self.client.force_authenticate(user=self.creator)
+        return self.client.post("/api/hr/business-trips/", {
+            "employee": self.employee.pk,
+            "destination": "الإسكندرية",
+            "purpose": "زيارة عميل ومراجعة موقع",
+            "start_date": "2026-12-10",
+            "end_date": "2026-12-12",
+            "currency": self.currency.pk,
+            "exchange_rate": "1",
+            "per_diem_rate": "500",
+            "per_diem_days": "3",
+            "expected_expenses": "700",
+            "advance_amount": "1000",
+        }, format="json")
+
+    def test_trip_approval_and_settlement_workflow(self):
+        created = self._create_trip()
+        self.assertEqual(created.status_code, 201, created.data)
+        trip_id = created.data["id"]
+        self.assertEqual(created.data["status"], EmployeeBusinessTrip.Status.PENDING)
+        self.assertEqual(created.data["expected_total"], "2200.0000")
+
+        self.client.force_authenticate(user=self.approver)
+        approved = self.client.post(
+            f"/api/hr/business-trips/{trip_id}/approve/", {}, format="json",
+        )
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.assertEqual(approved.data["status"], EmployeeBusinessTrip.Status.APPROVED)
+
+        self.client.force_authenticate(user=self.accountant)
+        settled = self.client.post(
+            f"/api/hr/business-trips/{trip_id}/settle/",
+            {
+                "actual_expenses": "850",
+                "settlement_date": "2026-12-13",
+                "settlement_note": "إرفاق إيصالات المصروفات",
+            },
+            format="json",
+        )
+        self.assertEqual(settled.status_code, 200, settled.data)
+        self.assertEqual(settled.data["status"], EmployeeBusinessTrip.Status.SETTLED)
+        self.assertEqual(settled.data["settlement_difference"], "150.0000")
+
+        repeated = self.client.post(
+            f"/api/hr/business-trips/{trip_id}/settle/",
+            {"actual_expenses": "850", "settlement_date": "2026-12-13"},
+            format="json",
+        )
+        self.assertEqual(repeated.status_code, 400, repeated.data)
+
+    def test_trip_creator_cannot_approve_own_request(self):
+        created = self._create_trip()
+        self.assertEqual(created.status_code, 201, created.data)
+        result = self.client.post(
+            f"/api/hr/business-trips/{created.data['id']}/approve/", {}, format="json",
+        )
+        self.assertEqual(result.status_code, 403, result.data)
+
+    def test_trip_dates_and_amounts_are_validated(self):
+        self.client.force_authenticate(user=self.creator)
+        payload = {
+            "employee": self.employee.pk, "destination": "القاهرة",
+            "purpose": "اجتماع", "start_date": "2026-12-12",
+            "end_date": "2026-12-10", "currency": self.currency.pk,
+            "exchange_rate": "0", "per_diem_rate": "-1",
+            "per_diem_days": "2", "expected_expenses": "0", "advance_amount": "0",
+        }
+        result = self.client.post("/api/hr/business-trips/", payload, format="json")
+        self.assertEqual(result.status_code, 400, result.data)
+
+    def test_viewer_cannot_read_business_trips(self):
+        viewer = User.objects.create_user(username="trip_viewer", password="test-password")
+        CompanyMembership.objects.create(
+            user=viewer, company=self.company, role="viewer", all_branches=True,
+        )
+        self._create_trip()
+        self.client.force_authenticate(user=viewer)
+        result = self.client.get("/api/hr/business-trips/")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(len(result.data), 0)
+
 
 
 class HRSensitiveRecordAccessTests(TestCase):
