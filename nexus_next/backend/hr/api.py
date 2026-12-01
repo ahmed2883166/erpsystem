@@ -2000,6 +2000,7 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
                 if not account or (
                     account.company_id != employee.company_id
                     or account.nature != ChartOfAccount.Nature.ASSET
+                    or account.pk in (treasury_account.account_id, payable_account.pk)
                     or not account.is_active or account.is_group or not account.allow_posting
                 ):
                     raise ValidationError(
