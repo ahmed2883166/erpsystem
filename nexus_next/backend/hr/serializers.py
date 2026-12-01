@@ -112,6 +112,8 @@ class RecruitmentRequestSerializer(serializers.ModelSerializer):
         position = attrs.get("position", getattr(self.instance, "position", None))
         if branch and company and branch.company_id != company.pk:
             raise serializers.ValidationError({"branch": "الفرع لا يتبع الشركة المحددة."})
+        if employee_membership and branch and not employee_membership.all_branches and not employee_membership.branches.filter(pk=branch.pk).exists():
+            raise serializers.ValidationError({"user": "نطاق حساب الموظف يجب أن يشمل فرع ملفه الوظيفي."})
         if department and company and department.company_id != company.pk:
             raise serializers.ValidationError({"department": "الإدارة لا تتبع الشركة المحددة."})
         if position and company and position.company_id != company.pk:
@@ -281,11 +283,13 @@ class EmployeeSerializer(serializers.ModelSerializer):
         if company and currency and currency.pk != company.base_currency_id:
             raise serializers.ValidationError({"currency": "عملة راتب الموظف يجب أن تطابق العملة الأساسية للشركة."})
         employee_user = attrs.get("user")
+        employee_membership = None
         if "user" in attrs and employee_user and company:
-            if not CompanyMembership.objects.filter(
+            employee_membership = CompanyMembership.objects.filter(
                 user=employee_user, company=company, is_active=True,
                 role=CompanyMembership.Role.EMPLOYEE,
-            ).exists():
+            ).first()
+            if not employee_membership:
                 raise serializers.ValidationError({"user": "اربط حسابًا له عضوية نشطة بدور موظف في نفس الشركة."})
             linked_profiles = Employee.objects.filter(company=company, user=employee_user)
             if self.instance:
