@@ -8,7 +8,7 @@ import AdmIcon, { type AdmIconName } from "./AdmIcon";
 import OwnerPortalPanel from "./OwnerPortalPanel";
 import AboutPanel from "./AboutPanel";
 import { formatMoney, sumDecimalToFixed } from "./formatters";
-import { api, authApi, salesApi, purchasingApi, treasuryApi, type Account, type Branch, type Company, type FiscalYear, type Journal, type TrialBalance, type CustomerAging, type SupplierAging, type CashFlowReport, type DirectCashFlowReport, type IndirectCashFlowReport, type BalanceSheetReport, type IncomeStatementReport, type GeneralLedgerReport, type EquityChangesReport, type TaxCode, type ThemePreference, type CostCenter } from "./api";
+import { api, authApi, salesApi, purchasingApi, treasuryApi, type Account, type Branch, type Company, type FiscalYear, type Journal, type TrialBalance, type CustomerAging, type SupplierAging, type CashFlowReport, type DirectCashFlowReport, type IndirectCashFlowReport, type BalanceSheetReport, type IncomeStatementReport, type GeneralLedgerReport, type EquityChangesReport, type TaxCode, type ThemePreference, type CostCenter, type CompanyMembership } from "./api";
 const BackupPanel = lazy(() => import("./BackupPanel"));
 const CustomersPanel = lazy(() => import("./CustomersPanel"));
 const SuppliersPanel = lazy(() => import("./SuppliersPanel"));
@@ -674,6 +674,7 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [companyId, setCompanyId] = useState<number | null>(null);
+  const [membershipRole, setMembershipRole] = useState<CompanyMembership["role"] | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [costCenters, setCostCenters] = useState<CostCenter[]>([]);
   const [journals, setJournals] = useState<Journal[]>([]);
@@ -704,7 +705,13 @@ export default function App() {
   const [journalError, setJournalError] = useState("");
   const [draft, setDraft] = useState({ branch: "", fiscal_year: "", entry_number: "", entry_date: localISODate(), description: "", source_type: "manual" as "manual" | "opening" | "closing" });
   const [journalLines, setJournalLines] = useState<DraftLine[]>([{ account: "", debit: "", credit: "", description: "", cost_center: "" }, { account: "", debit: "", credit: "", description: "", cost_center: "" }]);
-  const current = useMemo(() => navigation.find((item) => item.id === active), [active]);
+  const visibleNavigation = useMemo(
+    () => membershipRole === "warehouse_clerk"
+      ? navigation.filter((item) => item.id === "inventory" || item.id === "about")
+      : navigation,
+    [membershipRole],
+  );
+  const current = useMemo(() => visibleNavigation.find((item) => item.id === active), [active, visibleNavigation]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -748,7 +755,24 @@ export default function App() {
   }, [authRefresh]);
 
   useEffect(() => {
-    if (!companyId) return;
+    if (!companyId) { setMembershipRole(null); return; }
+    let cancelled = false;
+    setMembershipRole(null);
+    api.currentMembership(companyId).then((membership) => {
+      if (cancelled) return;
+      setMembershipRole(membership.role);
+      if (membership.role === "warehouse_clerk") setActive("inventory");
+    }).catch((reason: Error) => {
+      if (!cancelled) setError(reason.message || "تعذر تحميل صلاحيات المستخدم.");
+    });
+    return () => { cancelled = true; };
+  }, [companyId]);
+
+  useEffect(() => {
+    if (!companyId || !membershipRole || membershipRole === "warehouse_clerk") {
+      if (membershipRole === "warehouse_clerk") { setAccounts([]); setCostCenters([]); }
+      return;
+    }
     setJournalPage(1);
     setSearch("");
     let cancelled = false;
@@ -764,7 +788,7 @@ export default function App() {
   }, [companyId]);
 
   useEffect(() => {
-    if (!companyId) { setJournals([]); setJournalCount(0); return; }
+    if (!companyId || !membershipRole || membershipRole === "warehouse_clerk") { setJournals([]); setJournalCount(0); return; }
     let cancelled = false;
     setJournalLoading(true);
     api.journals(companyId, journalPage, search).then((page) => {
@@ -773,7 +797,7 @@ export default function App() {
       if (!cancelled) setJournalError(reason.message);
     }).finally(() => { if (!cancelled) setJournalLoading(false); });
     return () => { cancelled = true; };
-  }, [companyId, journalPage, search]);
+  }, [companyId, journalPage, search, membershipRole]);
 
   useEffect(() => {
     if (!companyId) { setBranches([]); setFiscalYears([]); return; }
@@ -784,7 +808,7 @@ export default function App() {
   }, [companyId]);
 
   useEffect(() => {
-    if (active !== "overview" || !companyId) return;
+    if (active !== "overview" || !companyId || !membershipRole || membershipRole === "warehouse_clerk") return;
     let cancelled = false;
     setAgingLoading(true); setAgingError("");
     Promise.all([
@@ -796,7 +820,7 @@ export default function App() {
       if (!cancelled) setAgingError(reason.message || "تعذر تحميل أرصدة العملاء والموردين.");
     }).finally(() => { if (!cancelled) setAgingLoading(false); });
     return () => { cancelled = true; };
-  }, [active, companyId]);
+  }, [active, companyId, membershipRole]);
 
   const debitTotal = journalLines.reduce((sum, line) => sum + (Number(line.debit) || 0), 0);
   const creditTotal = journalLines.reduce((sum, line) => sum + (Number(line.credit) || 0), 0);
@@ -918,7 +942,7 @@ const postDraft = async (entry: Journal) => {
           </select></div>
         <nav className="navigation">
           {["الرئيسية", "المحاسبة", "المبيعات", "المشتريات", "المخزون", "المالية", "الموارد البشرية", "التقارير", "الإدارة"].map((group) => <div className="nav-group" key={group}><p>{group}</p>
-            {navigation.filter((item) => item.group === group).map((item) => <button key={item.id} className={`nav-item ${active === item.id ? "nav-active" : ""}`} title={item.label} aria-label={item.label}
+            {visibleNavigation.filter((item) => item.group === group).map((item) => <button key={item.id} className={`nav-item ${active === item.id ? "nav-active" : ""}`} title={item.label} aria-label={item.label}
               onClick={() => { setActive(item.id); setSearch(""); setSidebarOpen(false); }}><span className="nav-icon"><AdmIcon name={item.icon as AdmIconName} size={18} /></span><span>{item.label}</span>{active === item.id && <i />}</button>)}
           </div>)}
         </nav>
@@ -936,7 +960,7 @@ const postDraft = async (entry: Journal) => {
         <div className="page-content">
           <section className="welcome-row"><div><p className="eyebrow">{today} · Admrail ERP v2</p><h1>{active === "overview" ? "أهلاً بك في Admrail ERP v2" : current?.label}</h1>
             <p className="welcome-copy">{active === "overview" ? "نظرة موحدة على أعمال شركتك وبياناتها." : "بيانات مباشرة من خدمات النظام المحاسبية."}</p></div>
-            {companyId !== null && active !== "customers" && active !== "suppliers" && active !== "purchasing" && active !== "inventory" && <button className="primary-button" onClick={() => { setActive("journals"); setReviewingJournal(false); setJournalLines([{ account: "", debit: "", credit: "", description: "", cost_center: "" }, { account: "", debit: "", credit: "", description: "", cost_center: "" }]); setJournalModal(true); setJournalError(""); }}><span>＋</span> قيد جديد</button>}</section>
+            {companyId !== null && membershipRole !== null && membershipRole !== "warehouse_clerk" && active !== "customers" && active !== "suppliers" && active !== "purchasing" && active !== "inventory" && <button className="primary-button" onClick={() => { setActive("journals"); setReviewingJournal(false); setJournalLines([{ account: "", debit: "", credit: "", description: "", cost_center: "" }, { account: "", debit: "", credit: "", description: "", cost_center: "" }]); setJournalModal(true); setJournalError(""); }}><span>＋</span> قيد جديد</button>}</section>
 
           {error && <div className="error-banner"><strong>تعذر تحميل البيانات</strong><span>{error}</span></div>}
           {active === "overview" && <Suspense fallback={panelFallback}><DashboardPanel key={companyId ?? "none"} companyId={companyId} currency={selectedCompany?.base_currency_code || ""} branches={branches} onNavigate={(section) => setActive(section)} /></Suspense>}
