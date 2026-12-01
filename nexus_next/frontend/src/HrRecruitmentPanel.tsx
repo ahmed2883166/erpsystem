@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { hrApi, type Branch, type HrDepartment, type HrPosition, type HrRecruitmentRequest, type HrRecruitmentCandidate } from "./api";
+import { hrApi, type Branch, type HrDepartment, type HrPosition, type HrRecruitmentRequest, type HrRecruitmentCandidate, type HrRecruitmentOffer } from "./api";
 
 const requestStatus: Record<string,string> = {draft:"مسودة",pending:"بانتظار الاعتماد",approved:"معتمد",rejected:"مرفوض",closed:"مغلق"};
 const stageLabel: Record<string,string> = {applied:"تقديم",screening:"فرز أولي",interview:"مقابلة",offer:"عرض وظيفي",hired:"تم التعيين",rejected:"مرفوض",withdrawn:"انسحب"};
@@ -9,6 +9,7 @@ export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{
   const [positions,setPositions] = useState<HrPosition[]>([]);
   const [requests,setRequests] = useState<HrRecruitmentRequest[]>([]);
   const [candidates,setCandidates] = useState<HrRecruitmentCandidate[]>([]);
+  const [offers,setOffers] = useState<HrRecruitmentOffer[]>([]);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
@@ -22,21 +23,21 @@ export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{
   const candidateMap = useMemo(()=>new Map(candidates.map(c=>[c.id,c])),[candidates]);
 
   async function load() {
-    const [structure,requestRows,candidateRows] = await Promise.all([
-      hrApi.recruitmentStructure(companyId),hrApi.recruitmentRequests(companyId),hrApi.recruitmentCandidates(companyId),
+    const [structure,requestRows,candidateRows,offerRows] = await Promise.all([
+      hrApi.recruitmentStructure(companyId),hrApi.recruitmentRequests(companyId),hrApi.recruitmentCandidates(companyId),hrApi.recruitmentOffers(companyId),
     ]);
-    setDepartments(structure[0]); setPositions(structure[1]); setRequests(requestRows); setCandidates(candidateRows);
+    setDepartments(structure[0]); setPositions(structure[1]); setRequests(requestRows); setCandidates(candidateRows); setOffers(offerRows);
   }
   useEffect(()=>{let active=true; setBusy(true); setError(""); Promise.all([
-    hrApi.recruitmentStructure(companyId),hrApi.recruitmentRequests(companyId),hrApi.recruitmentCandidates(companyId),
-  ]).then(([structure,requestRows,candidateRows])=>{if(!active)return;setDepartments(structure[0]);setPositions(structure[1]);setRequests(requestRows);setCandidates(candidateRows);})
+    hrApi.recruitmentStructure(companyId),hrApi.recruitmentRequests(companyId),hrApi.recruitmentCandidates(companyId),hrApi.recruitmentOffers(companyId),
+  ]).then(([structure,requestRows,candidateRows,offerRows])=>{if(!active)return;setDepartments(structure[0]);setPositions(structure[1]);setRequests(requestRows);setCandidates(candidateRows);setOffers(offerRows);})
     .catch((reason:unknown)=>{if(active)setError(reason instanceof Error?reason.message:"تعذر تحميل بيانات الهيكل والتوظيف.");})
     .finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[companyId]);
 
-  async function run(action:()=>Promise<unknown>,success:string) {
+  async function run(action:()=>Promise<unknown>,success:string):Promise<boolean> {
     setBusy(true);setError("");setNotice("");
-    try {await action();await load();setNotice(success);}
-    catch(reason){setError(reason instanceof Error?reason.message:"تعذر تنفيذ العملية.");}
+    try {await action();await load();setNotice(success);return true;}
+    catch(reason){setError(reason instanceof Error?reason.message:"تعذر تنفيذ العملية.");return false;}
     finally{setBusy(false);}
   }
   async function submitDepartment(e:FormEvent<HTMLFormElement>){e.preventDefault();await run(()=>hrApi.createHrDepartment({company:companyId,code:departmentDraft.code.trim(),name_ar:departmentDraft.name_ar.trim(),branch:departmentDraft.branch?Number(departmentDraft.branch):null,is_active:true}),"تم إنشاء الإدارة.");setDepartmentDraft({code:"",name_ar:"",branch:""});}
@@ -92,7 +93,7 @@ export default function HrRecruitmentPanel({companyId,baseCurrencyId,branches}:{
       <label className="form-wide">ملاحظات<input value={candidateDraft.notes} onChange={e=>setCandidateDraft({...candidateDraft,notes:e.target.value})}/></label>
       <div className="form-actions form-wide"><button className="primary-button" disabled={busy||!requests.some(r=>r.status==="approved")}>تسجيل المرشح</button></div>
     </form>
-    <div className="data-table-wrap"><table><thead><tr><th>المرشح</th><th>طلب</th><th>الهاتف</th><th>المرحلة</th><th>تحديث المرحلة</th></tr></thead><tbody>{candidates.map(c=><tr key={c.id}><td>{c.full_name}</td><td>#{c.request}</td><td>{c.phone||"—"}</td><td>{stageLabel[c.stage]}</td><td><select value={c.stage} disabled={busy||c.stage==="hired"} onChange={e=>void run(()=>hrApi.updateRecruitmentCandidate(c.id,{stage:e.target.value as HrRecruitmentCandidate["stage"]}),"تم تحديث مرحلة المرشح.")}>{Object.entries(stageLabel).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></td></tr>)}</tbody></table>{!candidates.length&&<div className="table-empty">لا يوجد مرشحون مسجلون.</div>}</div>
+    <div className="data-table-wrap"><table><thead><tr><th>المرشح</th><th>طلب</th><th>الهاتف</th><th>المرحلة</th><th>تحديث المرحلة</th></tr></thead><tbody>{candidates.map(c=><tr key={c.id}><td>{c.full_name}</td><td>#{c.request}</td><td>{c.phone||"—"}</td><td>{stageLabel[c.stage]}</td><td><select value={c.stage} disabled={busy||c.stage==="hired"} onChange={e=>void run(()=>hrApi.advanceRecruitmentCandidate(c.id,e.target.value as HrRecruitmentCandidate["stage"]),"تم تحديث مرحلة المرشح.")}>{Object.entries(stageLabel).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></td></tr>)}</tbody></table>{!candidates.length&&<div className="table-empty">لا يوجد مرشحون مسجلون.</div>}</div>
 
     <div className="section-heading"><div><h3>المقابلات والعروض الوظيفية</h3><p>العرض المالي يستخدم العملة الأساسية للشركة، ولا ينشئ موظفًا أو راتبًا تلقائيًا قبل قبول العرض واستكمال إجراءات التعيين.</p></div></div>
     <form className="form-grid" onSubmit={submitInterview}>
