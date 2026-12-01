@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from django.db.models import Q
+from django.db.models import Q, Sum
 from rest_framework import serializers
 
 from companies.models import CompanyMembership
@@ -458,8 +458,19 @@ class EmployeeLeaveBalanceSerializer(serializers.ModelSerializer):
         opening = attrs.get("opening_days", getattr(self.instance, "opening_days", 0))
         accrued = attrs.get("accrued_days", getattr(self.instance, "accrued_days", 0))
         carryover = attrs.get("carryover_days", getattr(self.instance, "carryover_days", 0))
+        adjustment = attrs.get("adjustment_days", getattr(self.instance, "adjustment_days", 0))
         if min(opening, accrued, carryover) < 0:
             raise serializers.ValidationError("رصيد أول المدة والاستحقاق والترحيل لا يمكن أن يكون سالبًا.")
+        notes = attrs.get("notes", getattr(self.instance, "notes", ""))
+        if adjustment != 0 and not (notes or "").strip():
+            raise serializers.ValidationError({"notes": "سبب تسوية رصيد الإجازة مطلوب."})
+        if employee and year:
+            used = LeaveRequest.objects.filter(
+                employee=employee, kind=kind, status=LeaveRequest.Status.APPROVED,
+                start_date__year=year,
+            ).aggregate(total=Sum("days"))["total"] or Decimal("0")
+            if opening + accrued + carryover + adjustment - used < 0:
+                raise serializers.ValidationError("الرصيد المتاح لا يمكن أن يصبح سالبًا بعد احتساب الإجازات المعتمدة.")
         if employee and year and EmployeeLeaveBalance.objects.filter(
             employee=employee, kind=kind, year=year
         ).exclude(pk=self.instance.pk if self.instance else None).exists():
