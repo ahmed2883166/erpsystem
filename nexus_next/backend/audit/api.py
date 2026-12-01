@@ -49,7 +49,7 @@ def _scoped_audit_events(user):
         role__in=(CompanyMembership.Role.HR_MANAGER, CompanyMembership.Role.HR_AUDITOR)
     ).values_list("company_id", flat=True)
     authentication_company_ids = memberships.filter(
-        role__in=(CompanyMembership.Role.ADMIN, CompanyMembership.Role.ACCOUNTANT)
+        role__in=(CompanyMembership.Role.ADMIN, CompanyMembership.Role.ACCOUNTANT, CompanyMembership.Role.INTERNAL_AUDITOR)
     ).values_list("company_id", flat=True)
 
     scope = (
