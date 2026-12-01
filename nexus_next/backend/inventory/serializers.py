@@ -66,6 +66,8 @@ class ProductSerializer(serializers.ModelSerializer):
         if request and has_company_role(request.user, instance.company_id, ("sales_manager", "sales_officer")):
             data.pop("purchase_price", None)
             data.pop("costing_method", None)
+        if request and has_company_role(request.user, instance.company_id, ("purchasing_manager", "purchasing_officer")):
+            data.pop("sale_price", None)
         return data
 
     def validate(self, attrs):
