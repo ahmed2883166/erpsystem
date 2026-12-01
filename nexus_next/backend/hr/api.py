@@ -949,7 +949,7 @@ class EmployeeLeaveBalanceViewSet(EmployeeScopedViewSet):
 
 class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
     read_roles = ("admin", "accountant", "hr_manager", "hr_officer", "payroll_officer", "hr_auditor")
-    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    write_roles = ("admin", "accountant", "hr_manager")
     admin_roles = ("admin", "hr_manager")
     queryset = EmployeeBusinessTrip.objects.select_related(
         "employee", "employee__company", "employee__branch", "currency",
@@ -2001,7 +2001,7 @@ class EndOfServiceRuleSetViewSet(CompanyScopedViewSet):
 
 class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
     read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
-    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    write_roles = ("admin", "accountant", "hr_manager")
     admin_roles = ("admin", "accountant", "hr_manager")
     queryset = EndOfServiceSettlement.objects.select_related(
         "employee", "employee__company", "employee__branch", "rule_set",
