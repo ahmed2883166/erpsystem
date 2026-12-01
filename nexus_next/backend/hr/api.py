@@ -871,6 +871,129 @@ class EmployeeDisciplinaryActionViewSet(EmployeeScopedViewSet):
     def reject(self, request, pk=None):
         return self._decide(request, False)
 
+    @decorators.action(detail=True, methods=("post",), url_path="pay")
+    @transaction.atomic
+    def pay(self, request, pk=None):
+        """إنشاء سند صرف نهاية الخدمة وترحيله مرة واحدة بعد الاعتماد."""
+        settlement = EndOfServiceSettlement.objects.select_for_update(of=("self",)).select_related(
+            "employee", "employee__company__base_currency", "employee__branch",
+            "treasury_transaction", "treasury_transaction__source_account",
+            "treasury_transaction__counter_account",
+        ).get(pk=self.get_object().pk)
+        employee = settlement.employee
+        self.check_employee_write(employee, admin_only=True)
+
+        if settlement.status == EndOfServiceSettlement.Status.PAID:
+            return response.Response(self.get_serializer(settlement).data)
+
+        if settlement.status != EndOfServiceSettlement.Status.APPROVED:
+            raise ValidationError("لا يمكن صرف التسوية قبل اعتمادها.")
+
+        if employee.currency_id != employee.company.base_currency_id:
+            raise ValidationError("صرف نهاية الخدمة يتطلب أن تكون عملة الموظف هي العملة الأساسية للشركة.")
+
+        treasury_doc = settlement.treasury_transaction
+        if treasury_doc and treasury_doc.status == TreasuryTransaction.Status.POSTED:
+            settlement.status = EndOfServiceSettlement.Status.PAID
+            settlement.paid_by = request.user
+            settlement.paid_at = timezone.now()
+            settlement.save(update_fields=("status", "paid_by", "paid_at", "updated_at"))
+            return response.Response(self.get_serializer(settlement).data)
+
+        transaction_date = parse_date(str(request.data.get("transaction_date", ""))) if request.data.get("transaction_date") else timezone.localdate()
+        if not transaction_date:
+            raise ValidationError({"transaction_date": "تاريخ الصرف غير صحيح؛ استخدم YYYY-MM-DD."})
+        fiscal_year = FiscalYear.objects.filter(
+            company_id=employee.company_id,
+            start_date__lte=transaction_date,
+            end_date__gte=transaction_date,
+            status=FiscalYear.Status.OPEN,
+        ).first()
+        if not fiscal_year:
+            raise ValidationError({"transaction_date": "لا توجد سنة مالية مفتوحة تغطي تاريخ صرف التسوية."})
+
+        try:
+            treasury_account_id = int(request.data.get("treasury_account_id"))
+            expense_account_id = int(request.data.get("expense_account_id"))
+        except (TypeError, ValueError):
+            raise ValidationError("حدد حساب الخزينة وحساب مصروفات نهاية الخدمة.") from None
+
+        treasury_account = TreasuryAccount.objects.select_for_update(of=("self",)).select_related(
+            "account", "company__base_currency", "branch",
+        ).filter(pk=treasury_account_id, company_id=employee.company_id).first()
+        if not treasury_account or not treasury_account.is_active:
+            raise ValidationError({"treasury_account_id": "حساب الخزينة غير موجود أو غير نشط."})
+        if treasury_account.currency_code != employee.company.base_currency.code:
+            raise ValidationError({"treasury_account_id": "اختر خزينة بالعملة الأساسية للشركة."})
+        if treasury_account.branch_id and treasury_account.branch_id != employee.branch_id:
+            raise ValidationError({"treasury_account_id": "حساب الخزينة لا يتبع فرع الموظف."})
+        if not can_access_branch(request.user, employee.branch_id, employee.company_id):
+            raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع الموظف.")
+
+        expense_account = ChartOfAccount.objects.select_for_update(of=("self",)).filter(
+            pk=expense_account_id, company_id=employee.company_id,
+            nature=ChartOfAccount.Nature.EXPENSE, is_active=True,
+            is_group=False, allow_posting=True,
+        ).first()
+        if not expense_account:
+            raise ValidationError({"expense_account_id": "اختر حساب مصروف نهاية خدمة نشطًا وتفصيليًا وقابلًا للترحيل."})
+        if expense_account.pk == treasury_account.account_id:
+            raise ValidationError({"expense_account_id": "حساب المصروف يجب أن يختلف عن حساب الخزينة."})
+
+        if treasury_doc is None:
+            treasury_doc = TreasuryTransaction.objects.create(
+                company=employee.company,
+                branch=employee.branch,
+                fiscal_year=fiscal_year,
+                source_account=treasury_account,
+                counter_account=expense_account,
+                kind=TreasuryTransaction.Kind.PAYMENT,
+                document_number=f"EOS-{settlement.pk}",
+                transaction_date=transaction_date,
+                amount=settlement.net_amount,
+                description=f"صرف تسوية نهاية خدمة الموظف {employee.full_name_ar}"[:500],
+                reference=f"EOS:{settlement.pk}",
+                cash_flow_category=TreasuryTransaction.CashFlowCategory.OPERATING,
+                created_by=request.user,
+            )
+            settlement.treasury_transaction = treasury_doc
+            settlement.save(update_fields=("treasury_transaction", "updated_at"))
+            refresh_financial_approval(
+                FinancialApprovalRequest.DocumentType.TREASURY_PAYMENT,
+                treasury_doc, request.user,
+            )
+        else:
+            if treasury_doc.status != TreasuryTransaction.Status.DRAFT:
+                raise ValidationError("سند صرف التسوية ليس مسودة؛ راجع حالة سند الخزينة قبل المتابعة.")
+            if (
+                treasury_doc.amount != settlement.net_amount
+                or treasury_doc.company_id != employee.company_id
+                or treasury_doc.kind != TreasuryTransaction.Kind.PAYMENT
+            ):
+                raise ValidationError("بيانات سند الصرف لا تطابق التسوية المعتمدة؛ أوقف الصرف وراجع المستند.")
+
+        try:
+            post_treasury_transaction(treasury_doc.pk, request.user)
+        except DjangoValidationError as exc:
+            detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
+            if getattr(exc, "code", None) == "approval_required":
+                return response.Response({
+                    **self.get_serializer(settlement).data,
+                    "approval_pending": True,
+                    "detail": "تم إعداد سند صرف نهاية الخدمة؛ يلزم استكمال الاعتماد المالي قبل إعادة تنفيذ الصرف.",
+                }, status=status.HTTP_202_ACCEPTED)
+            raise ValidationError(detail) from exc
+
+        treasury_doc.refresh_from_db()
+        if treasury_doc.status != TreasuryTransaction.Status.POSTED:
+            raise ValidationError("لم يكتمل ترحيل سند الصرف؛ لم يتم تسجيل التسوية كمدفوعة.")
+
+        settlement.status = EndOfServiceSettlement.Status.PAID
+        settlement.paid_by = request.user
+        settlement.paid_at = timezone.now()
+        settlement.save(update_fields=("status", "paid_by", "paid_at", "updated_at"))
+        return response.Response(self.get_serializer(settlement).data, status=status.HTTP_200_OK)
+
     @decorators.action(detail=True, methods=("post",))
     @transaction.atomic
     def pay(self, request, pk=None):
