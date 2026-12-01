@@ -402,6 +402,12 @@ class EmployeeProfileHistoryTests(TestCase):
         }, format="json")
         self.assertEqual(created.status_code, 201, created.data)
         settlement_id = created.data["id"]
+        custody = creator_client.post(
+            f"/api/hr/end-of-service-settlements/{settlement_id}/clear-custody/",
+            {"notes": "تمت مراجعة العهدة والأصول والمستندات ولا توجد أصول ثابتة مسجلة باسم الموظف."},
+            format="json",
+        )
+        self.assertEqual(custody.status_code, 200, custody.data)
         submitted = creator_client.post(
             f"/api/hr/end-of-service-settlements/{settlement_id}/submit/", {}, format="json",
         )
@@ -472,6 +478,12 @@ class EmployeeProfileHistoryTests(TestCase):
         }, format="json")
         self.assertEqual(created.status_code, 201, created.data)
         settlement_id = created.data["id"]
+        custody = client.post(
+            f"/api/hr/end-of-service-settlements/{settlement_id}/clear-custody/",
+            {"notes": "تمت مراجعة العهدة والأصول والمستندات ولا توجد أصول ثابتة مسجلة باسم الموظف."},
+            format="json",
+        )
+        self.assertEqual(custody.status_code, 200, custody.data)
         submitted = client.post(
             f"/api/hr/end-of-service-settlements/{settlement_id}/submit/", {}, format="json",
         )
