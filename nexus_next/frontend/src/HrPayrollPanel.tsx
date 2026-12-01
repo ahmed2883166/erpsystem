@@ -128,7 +128,7 @@ const load = async () => {
     event.preventDefault(); if(!companyId) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const payload={...leaveBalanceDraft,company:companyId,employee:Number(leaveBalanceDraft.employee),year:Number(leaveBalanceDraft.year)};
+      const payload={...leaveBalanceDraft,employee:Number(leaveBalanceDraft.employee),year:Number(leaveBalanceDraft.year)};
       const existing=leaveBalances.find(x=>x.employee===Number(leaveBalanceDraft.employee)&&x.kind===leaveBalanceDraft.kind&&x.year===Number(leaveBalanceDraft.year));
       if(existing) await hrApi.updateLeaveBalance(existing.id,payload); else await hrApi.createLeaveBalance(payload);
       setNotice("تم حفظ رصيد الإجازة. الأيام المستخدمة محسوبة تلقائيًا من الطلبات المعتمدة.");
