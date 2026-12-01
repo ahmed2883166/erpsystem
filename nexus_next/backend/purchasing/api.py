@@ -943,6 +943,9 @@ class PurchaseInvoiceViewSet(PurchaseBaseViewSet):
         except (TypeError, ValueError):
             raise ValidationError({"detail": "حدد الشركة والمورد لعرض كشف الحساب."}) from None
 
+        if not can_access_company(request.user, company_id):
+            raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة المحددة.")
+
         date_from_raw = request.query_params.get("date_from")
         date_to_raw = request.query_params.get("date_to")
         date_from = parse_date(date_from_raw) if date_from_raw else None
@@ -954,10 +957,24 @@ class PurchaseInvoiceViewSet(PurchaseBaseViewSet):
         if date_from and date_to and date_from > date_to:
             raise ValidationError({"date_to": "تاريخ النهاية يجب ألا يسبق تاريخ البداية."})
 
+        branch_id_raw = request.query_params.get("branch")
+        branch_id = None
+        if branch_id_raw:
+            try:
+                branch_id = int(branch_id_raw)
+            except (TypeError, ValueError):
+                raise ValidationError({"branch": "معرّف الفرع غير صالح."}) from None
+            if not can_access_branch(request.user, branch_id, company_id):
+                raise PermissionDenied("لا تملك صلاحية الوصول إلى الفرع المحدد.")
+
         invoices = self.get_queryset().filter(
             company_id=company_id, supplier_id=supplier_id,
             status=PurchaseInvoice.Status.POSTED,
-        ).select_related("supplier")
+        ).select_related("supplier", "branch", "receipt__warehouse")
+        if branch_id:
+            invoices = invoices.filter(
+                Q(branch_id=branch_id) | Q(receipt__warehouse__branch_id=branch_id)
+            )
         supplier = invoices.first()
         if supplier is None:
             # Distinguish an accessible supplier with no posted invoices from an inaccessible one.
@@ -985,7 +1002,9 @@ class PurchaseInvoiceViewSet(PurchaseBaseViewSet):
             status=AssetPurchaseInvoice.Status.POSTED,
         ).select_related("asset")
         if not request.user.is_superuser or is_platform_owner(request.user):
-            asset_invoices = asset_invoices.filter(branch__in=accessible_branches(request.user))
+            asset_invoices = asset_invoices.filter(branch__in=accessible_branches(request.user, company_id))
+        if branch_id:
+            asset_invoices = asset_invoices.filter(branch_id=branch_id)
         for invoice in asset_invoices:
             events.append({
                 "date": invoice.invoice_date, "kind": "asset_invoice",
@@ -998,7 +1017,9 @@ class PurchaseInvoiceViewSet(PurchaseBaseViewSet):
             status=AssetSupplierPayment.Status.POSTED,
         ).select_related("invoice")
         if not request.user.is_superuser or is_platform_owner(request.user):
-            asset_payments = asset_payments.filter(branch__in=accessible_branches(request.user))
+            asset_payments = asset_payments.filter(branch__in=accessible_branches(request.user, company_id))
+        if branch_id:
+            asset_payments = asset_payments.filter(branch_id=branch_id)
         for payment in asset_payments:
             events.append({
                 "date": payment.payment_date, "kind": "asset_payment",
