@@ -785,7 +785,7 @@ export default function App() {
       .catch((reason: Error) => { if (!cancelled) setError(reason.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [companyId]);
+  }, [companyId, membershipRole]);
 
   useEffect(() => {
     if (!companyId || !membershipRole || membershipRole === "warehouse_clerk") { setJournals([]); setJournalCount(0); return; }
@@ -941,7 +941,7 @@ const postDraft = async (entry: Journal) => {
             <option value="">—</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.name_ar}</option>)}
           </select></div>
         <nav className="navigation">
-          {["الرئيسية", "المحاسبة", "المبيعات", "المشتريات", "المخزون", "المالية", "الموارد البشرية", "التقارير", "الإدارة"].map((group) => <div className="nav-group" key={group}><p>{group}</p>
+          {["الرئيسية", "المحاسبة", "المبيعات", "المشتريات", "المخزون", "المالية", "الموارد البشرية", "التقارير", "الإدارة"].filter((group) => visibleNavigation.some((item) => item.group === group)).map((group) => <div className="nav-group" key={group}><p>{group}</p>
             {visibleNavigation.filter((item) => item.group === group).map((item) => <button key={item.id} className={`nav-item ${active === item.id ? "nav-active" : ""}`} title={item.label} aria-label={item.label}
               onClick={() => { setActive(item.id); setSearch(""); setSidebarOpen(false); }}><span className="nav-icon"><AdmIcon name={item.icon as AdmIconName} size={18} /></span><span>{item.label}</span>{active === item.id && <i />}</button>)}
           </div>)}
