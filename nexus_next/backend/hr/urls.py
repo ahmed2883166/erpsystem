@@ -1,7 +1,7 @@
 from rest_framework.routers import DefaultRouter
 
 from .api import (
-    AttendanceViewSet, DepartmentViewSet, EmployeeComponentViewSet, EmployeeFamilyMemberViewSet, EmployeeContractViewSet, EmployeeEmploymentEventViewSet,
+    AttendanceViewSet, DepartmentViewSet, JobGradeViewSet, EmployeeComponentViewSet, EmployeeFamilyMemberViewSet, EmployeeContractViewSet, EmployeeEmploymentEventViewSet,
     EmployeeLoanViewSet, EmployeeViewSet, JobPositionViewSet, LoanInstallmentViewSet,
     LeaveRequestViewSet, EmployeeSalaryHistoryViewSet, PayrollComponentViewSet, PayrollCycleViewSet,
     PayrollRuleSetViewSet, RecruitmentRequestViewSet, RecruitmentCandidateViewSet,
@@ -11,6 +11,7 @@ from .api import (
 router = DefaultRouter()
 router.register("departments", DepartmentViewSet, basename="hr-department")
 router.register("positions", JobPositionViewSet, basename="hr-position")
+router.register("job-grades", JobGradeViewSet, basename="hr-job-grade")
 router.register("recruitment-requests", RecruitmentRequestViewSet, basename="hr-recruitment-request")
 router.register("recruitment-candidates", RecruitmentCandidateViewSet, basename="hr-recruitment-candidate")
 router.register("recruitment-interviews", RecruitmentInterviewViewSet, basename="hr-recruitment-interview")
