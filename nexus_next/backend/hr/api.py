@@ -2048,6 +2048,36 @@ class EndOfServiceSettlementViewSet(EmployeeScopedViewSet):
             except DjangoValidationError as exc:
                 detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
                 raise ValidationError(detail) from exc
+
+            # The journal has now offset each employee-loan receivable. Keep the
+            # HR subledger and its installment schedule in sync in the same
+            # transaction; otherwise the same loan would be deducted again later.
+            for loan in loans:
+                installments = list(
+                    LoanInstallment.objects.select_for_update()
+                    .filter(loan=loan)
+                    .exclude(status__in=(LoanInstallment.Status.PAID, LoanInstallment.Status.WAIVED))
+                    .order_by("due_date", "pk")
+                )
+                if installments:
+                    scheduled_remaining = sum(
+                        (item.amount - item.paid_amount for item in installments),
+                        Decimal("0"),
+                    ).quantize(Decimal("0.0001"))
+                    if scheduled_remaining != loan.outstanding_balance:
+                        raise ValidationError(
+                            f"جدول أقساط السلفة {loan.reference} لا يطابق رصيدها المتبقي؛ "
+                            "تم إيقاف التسوية حتى تتم مطابقة الأقساط والرصيد."
+                        )
+                    for installment in installments:
+                        installment.paid_amount = installment.amount
+                        installment.status = LoanInstallment.Status.PAID
+                        installment.paid_date = transaction_date
+                        installment.save(update_fields=("paid_amount", "status", "paid_date"))
+                loan.outstanding_balance = Decimal("0")
+                loan.status = EmployeeLoan.Status.SETTLED
+                loan.save(update_fields=("outstanding_balance", "status"))
+
             settlement.settlement_expense_account = expense_account
             settlement.settlement_payable_account = payable_account
             settlement.settlement_journal_entry = entry
