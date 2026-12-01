@@ -1181,7 +1181,7 @@ class EndOfServiceSettlement(models.Model):
                 & Q(base_entitlement__gte=0)
                 & Q(additional_entitlements__gte=0)
                 & Q(deductions__gte=0)
-                & Q(net_amount__gte=0),
+                & Q(net_amount__gt=0),
                 name="ck_hr_eos_amounts_nonnegative",
             ),
         ]
@@ -1204,8 +1204,8 @@ class EndOfServiceSettlement(models.Model):
             raise ValidationError({"base_entitlement": "قيمة الاستحقاق الأساسي لا تطابق لقطات الراتب والأشهر ومعامل القاعدة."})
         if self.net_amount != self.base_entitlement + self.additional_entitlements - self.deductions:
             raise ValidationError({"net_amount": "صافي التسوية لا يساوي الاستحقاقات بعد خصم المستحقات."})
-        if self.net_amount < 0:
-            raise ValidationError({"net_amount": "صافي التسوية لا يمكن أن يكون سالبًا."})
+        if self.net_amount <= 0:
+            raise ValidationError({"net_amount": "صافي التسوية يجب أن يكون أكبر من صفر حتى يمكن صرفها."})
 
     def save(self, *args, **kwargs):
         if self.pk:
