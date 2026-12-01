@@ -86,10 +86,10 @@ export const authApi = {
       method: "PATCH", body: JSON.stringify({ theme_preference }),
     });
   },
-  login: async (username: string, password: string) => {
+  login: async (username: string, password: string, enable_mfa = false) => {
     await request<{ detail: string }>("/api/csrf/");
     return request<LoginResponse>("/api/auth/login/", {
-      method: "POST", body: JSON.stringify({ username, password }),
+      method: "POST", body: JSON.stringify({ username, password, enable_mfa }),
     });
   },
   verifyMfa: async (token: string, recovery_code = "") => {
