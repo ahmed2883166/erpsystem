@@ -21,6 +21,58 @@ AUDIT_READ_ROLES = (
 )
 HR_RESOURCE_PREFIX = "hr/"
 
+DOCUMENT_AUDIT_ROLE_MAP = {
+    "hr": (
+        CompanyMembership.Role.ADMIN,
+        CompanyMembership.Role.HR_MANAGER,
+        CompanyMembership.Role.HR_AUDITOR,
+        CompanyMembership.Role.HR_OFFICER,
+        CompanyMembership.Role.PAYROLL_OFFICER,
+        CompanyMembership.Role.ATTENDANCE_OFFICER,
+    ),
+    "sales": (
+        CompanyMembership.Role.ADMIN,
+        CompanyMembership.Role.ACCOUNTANT,
+        CompanyMembership.Role.INTERNAL_AUDITOR,
+        CompanyMembership.Role.SALES_MANAGER,
+        CompanyMembership.Role.SALES_OFFICER,
+    ),
+    "purchasing": (
+        CompanyMembership.Role.ADMIN,
+        CompanyMembership.Role.ACCOUNTANT,
+        CompanyMembership.Role.INTERNAL_AUDITOR,
+        CompanyMembership.Role.PURCHASING_MANAGER,
+        CompanyMembership.Role.PURCHASING_OFFICER,
+    ),
+    "inventory": (
+        CompanyMembership.Role.ADMIN,
+        CompanyMembership.Role.ACCOUNTANT,
+        CompanyMembership.Role.INTERNAL_AUDITOR,
+        CompanyMembership.Role.WAREHOUSE_MANAGER,
+        CompanyMembership.Role.WAREHOUSE_CLERK,
+    ),
+    "treasury": (
+        CompanyMembership.Role.ADMIN,
+        CompanyMembership.Role.ACCOUNTANT,
+        CompanyMembership.Role.INTERNAL_AUDITOR,
+    ),
+    "accounting": (
+        CompanyMembership.Role.ADMIN,
+        CompanyMembership.Role.ACCOUNTANT,
+        CompanyMembership.Role.INTERNAL_AUDITOR,
+    ),
+    "assets": (
+        CompanyMembership.Role.ADMIN,
+        CompanyMembership.Role.ACCOUNTANT,
+        CompanyMembership.Role.INTERNAL_AUDITOR,
+    ),
+    "companies": (
+        CompanyMembership.Role.ADMIN,
+        CompanyMembership.Role.ACCOUNTANT,
+        CompanyMembership.Role.INTERNAL_AUDITOR,
+    ),
+}
+
 
 def _scoped_audit_events(user):
     """إرجاع أحداث التدقيق التي يسمح بها دور المستخدم داخل كل شركة."""
@@ -248,23 +300,16 @@ class DocumentAuditHistoryView(APIView):
             ).first()
             if membership is None:
                 raise PermissionDenied("لا تملك صلاحية عرض مستندات هذه الشركة.")
-            if document_type.startswith("hr.") and membership.role not in (
-                CompanyMembership.Role.ADMIN,
-                CompanyMembership.Role.HR_MANAGER,
-                CompanyMembership.Role.HR_AUDITOR,
-                CompanyMembership.Role.HR_OFFICER,
-                CompanyMembership.Role.PAYROLL_OFFICER,
-                CompanyMembership.Role.ATTENDANCE_OFFICER,
-            ):
-                raise PermissionDenied("سجل مستندات الموارد البشرية متاح لمسؤولي الموارد البشرية المخولين فقط.")
-            if not document_type.startswith("hr.") and membership.role in (
-                CompanyMembership.Role.HR_MANAGER,
-                CompanyMembership.Role.HR_AUDITOR,
-                CompanyMembership.Role.HR_OFFICER,
-                CompanyMembership.Role.PAYROLL_OFFICER,
-                CompanyMembership.Role.ATTENDANCE_OFFICER,
-                CompanyMembership.Role.EMPLOYEE,
-            ):
+            document_area = document_type.split(".", 1)[0]
+            allowed_roles = DOCUMENT_AUDIT_ROLE_MAP.get(
+                document_area,
+                (
+                    CompanyMembership.Role.ADMIN,
+                    CompanyMembership.Role.ACCOUNTANT,
+                    CompanyMembership.Role.INTERNAL_AUDITOR,
+                ),
+            )
+            if membership.role not in allowed_roles:
                 raise PermissionDenied("لا تملك صلاحية عرض سجل هذا النوع من المستندات.")
 
         events = AuditEvent.objects.select_related("actor", "company", "branch").filter(
