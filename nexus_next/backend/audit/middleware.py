@@ -90,7 +90,7 @@ def _target_before_request(request):
         return object_id, None, None, None, model
     instance = model._default_manager.filter(pk=object_id).first()
     if instance is None:
-        return object_id, None, None
+        return object_id, None, None, None, model
     if isinstance(instance, Company):
         return object_id, instance.pk, None, _safe_model_snapshot(instance), model
     company_id = getattr(instance, "company_id", None)
