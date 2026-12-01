@@ -935,6 +935,8 @@ class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
         ).first()
         if not receivable:
             raise ValidationError({"receivable_account_id": "اختر حساب عهدة تفصيليًا ونشطًا من الأصول وقابلًا للترحيل."})
+        if receivable.pk == treasury_account.account_id:
+            raise ValidationError({"receivable_account_id": "حساب العهدة يجب أن يكون مستقلًا عن حساب الخزينة."})
         transaction_date = parse_date(str(request.data.get("transaction_date", ""))) if request.data.get("transaction_date") else timezone.localdate()
         if not transaction_date:
             raise ValidationError({"transaction_date": "تاريخ الصرف غير صحيح."})
@@ -1086,6 +1088,8 @@ class EmployeeBusinessTripViewSet(EmployeeScopedViewSet):
                 raise ValidationError({"settlement_treasury_account_id": "يجب أن تكون خزينة التسوية بالعملة الأساسية للشركة."})
             if treasury_account.branch_id and treasury_account.branch_id != trip.employee.branch_id:
                 raise ValidationError({"settlement_treasury_account_id": "خزينة التسوية لا تتبع فرع الموظف."})
+            if refund_amount > 0 and trip.advance_receivable_account_id == treasury_account.account_id:
+                raise ValidationError({"settlement_treasury_account_id": "خزينة رد السلفة يجب أن تختلف عن حساب عهدة الموظف."})
             if not can_access_branch(request.user, trip.employee.branch_id, trip.employee.company_id):
                 raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع الموظف.")
 
