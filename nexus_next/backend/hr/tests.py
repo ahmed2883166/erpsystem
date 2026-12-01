@@ -1143,7 +1143,6 @@ class EmployeeBusinessTripWorkflowTests(TestCase):
         self.assertEqual(settled.data["settlement_difference"], "150.0000")
         self.assertEqual(settled.data["settlement_journal_number"], f"TRIPSET-{trip_id}")
         self.assertEqual(settled.data["settlement_cash_transaction_status"], TreasuryTransaction.Status.DRAFT)
-        cash_id = settled.data["settlement_cash_transaction_id"]
 
         def mark_refund_posted(document_id, actor):
             document = TreasuryTransaction.objects.get(pk=document_id)
