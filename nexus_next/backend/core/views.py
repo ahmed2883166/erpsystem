@@ -31,6 +31,24 @@ def csrf_token(request):
     return JsonResponse({"detail": "CSRF cookie initialized."})
 
 
+def _employee_profiles_for_session(user):
+    """Return only non-sensitive employee identity fields for the signed-in user."""
+    from hr.models import Employee
+
+    return list(
+        Employee.objects.filter(user_id=user.pk)
+        .select_related("branch")
+        .order_by("company_id", "pk")
+        .values(
+            "id",
+            "company_id",
+            "code",
+            "full_name_ar",
+            "branch__name_ar",
+        )
+    )
+
+
 @require_GET
 def session_status(request):
     user = request.user
@@ -43,6 +61,7 @@ def session_status(request):
             "id": user.pk,
             "username": user.get_username(),
             "display_name": getattr(user, "display_name", "") or user.get_username(),
+            "employee_profiles": _employee_profiles_for_session(user),
             "is_staff": user.is_staff,
             "is_superuser": user.is_superuser,
             "is_platform_owner": is_platform_owner(user),
@@ -114,6 +133,7 @@ def session_user_payload(user):
             "id": user.pk,
             "username": user.get_username(),
             "display_name": getattr(user, "display_name", "") or user.get_username(),
+            "employee_profiles": _employee_profiles_for_session(user),
             "is_staff": user.is_staff,
             "is_superuser": user.is_superuser,
             "is_platform_owner": is_platform_owner(user),
