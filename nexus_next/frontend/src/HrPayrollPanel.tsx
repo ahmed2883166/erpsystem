@@ -388,21 +388,21 @@ const exportEmployeePayReport = () => {
   return <section className="work-panel hr-payroll-panel">
     <div className="work-panel-head"><div><h2>الموارد البشرية والمرتبات</h2><p>إدارة الموظفين وعناصر الأجر ودورات المرتبات — تشغيل هجين بإدخال يدوي واحتساب تلقائي</p></div><div className="table-actions">{tab === "employees" && <CustomExcelExportButton resource="employees" companyId={companyId} />}<span className="coming-soon">مرحلة التأسيس</span></div></div>
     <div className="hr-tabs" role="tablist" style={{display:"flex",gap:8,margin:"18px 0"}}>
-      <button type="button" className={tab==="employees"?"primary-button":"subtle-button"} onClick={()=>setTab("employees")}>ملفات الموظفين</button>
-      <button type="button" className={tab==="profile"?"primary-button":"subtle-button"} onClick={()=>setTab("profile")}>الملف الوظيفي</button>
-      <button type="button" className={tab==="recruitment"?"primary-button":"subtle-button"} onClick={()=>setTab("recruitment")}>الهيكل والتوظيف</button>
-      <button type="button" className={tab==="components"?"primary-button":"subtle-button"} onClick={()=>setTab("components")}>عناصر المرتب</button>
-      <button type="button" className={tab==="attendance"?"primary-button":"subtle-button"} onClick={()=>setTab("attendance")}>الحضور</button>
-      <button type="button" className={tab==="assignments"?"primary-button":"subtle-button"} onClick={()=>setTab("assignments")}>عناصر الموظفين</button>
-      <button type="button" className={tab==="leaves"?"primary-button":"subtle-button"} onClick={()=>setTab("leaves")}>الإجازات</button>
-      <button type="button" className={tab==="discipline"?"primary-button":"subtle-button"} onClick={()=>setTab("discipline")}>الجزاءات والتحقيقات</button>
-      <button type="button" className={tab==="businessTrips"?"primary-button":"subtle-button"} onClick={()=>setTab("businessTrips")}>مأموريات العمل</button>
-      <button type="button" className={tab==="loans"?"primary-button":"subtle-button"} onClick={()=>setTab("loans")}>السلف</button>
-      <button type="button" className={tab==="rules"?"primary-button":"subtle-button"} onClick={()=>setTab("rules")}>القواعد القانونية</button>
-      <button type="button" className={tab==="payroll"?"primary-button":"subtle-button"} onClick={()=>setTab("payroll")}>دورات المرتبات</button>
-      <button type="button" className={tab==="endOfService"?"primary-button":"subtle-button"} onClick={()=>setTab("endOfService")}>نهاية الخدمة</button>
-      <button type="button" className={tab==="insuranceBenefits"?"primary-button":"subtle-button"} onClick={()=>setTab("insuranceBenefits")}>التأمينات والمزايا</button>
-      <button type="button" className={tab==="payrollReports"?"primary-button":"subtle-button"} onClick={()=>setTab("payrollReports")}>تقارير الرواتب والضرائب</button>
+      <button type="button" className={tab==="employees"?"primary-button":"subtle-button"} onClick={()=>setTab("employees")}><AdmIcon name="users" size={16} /> ملفات الموظفين</button>
+      <button type="button" className={tab==="profile"?"primary-button":"subtle-button"} onClick={()=>setTab("profile")}><AdmIcon name="hr" size={16} /> الملف الوظيفي</button>
+      <button type="button" className={tab==="recruitment"?"primary-button":"subtle-button"} onClick={()=>setTab("recruitment")}><AdmIcon name="users" size={16} /> الهيكل والتوظيف</button>
+      <button type="button" className={tab==="components"?"primary-button":"subtle-button"} onClick={()=>setTab("components")}><AdmIcon name="settings" size={16} /> عناصر المرتب</button>
+      <button type="button" className={tab==="attendance"?"primary-button":"subtle-button"} onClick={()=>setTab("attendance")}><AdmIcon name="calendar" size={16} /> الحضور</button>
+      <button type="button" className={tab==="assignments"?"primary-button":"subtle-button"} onClick={()=>setTab("assignments")}><AdmIcon name="users" size={16} /> عناصر الموظفين</button>
+      <button type="button" className={tab==="leaves"?"primary-button":"subtle-button"} onClick={()=>setTab("leaves")}><AdmIcon name="calendar" size={16} /> الإجازات</button>
+      <button type="button" className={tab==="discipline"?"primary-button":"subtle-button"} onClick={()=>setTab("discipline")}><AdmIcon name="reports" size={16} /> الجزاءات والتحقيقات</button>
+      <button type="button" className={tab==="businessTrips"?"primary-button":"subtle-button"} onClick={()=>setTab("businessTrips")}><AdmIcon name="reports" size={16} /> مأموريات العمل</button>
+      <button type="button" className={tab==="loans"?"primary-button":"subtle-button"} onClick={()=>setTab("loans")}><AdmIcon name="treasury" size={16} /> السلف</button>
+      <button type="button" className={tab==="rules"?"primary-button":"subtle-button"} onClick={()=>setTab("rules")}><AdmIcon name="settings" size={16} /> القواعد القانونية</button>
+      <button type="button" className={tab==="payroll"?"primary-button":"subtle-button"} onClick={()=>setTab("payroll")}><AdmIcon name="calendar" size={16} /> دورات المرتبات</button>
+      <button type="button" className={tab==="endOfService"?"primary-button":"subtle-button"} onClick={()=>setTab("endOfService")}><AdmIcon name="hr" size={16} /> نهاية الخدمة</button>
+      <button type="button" className={tab==="insuranceBenefits"?"primary-button":"subtle-button"} onClick={()=>setTab("insuranceBenefits")}><AdmIcon name="tax" size={16} /> التأمينات والمزايا</button>
+      <button type="button" className={tab==="payrollReports"?"primary-button":"subtle-button"} onClick={()=>setTab("payrollReports")}><AdmIcon name="reports" size={16} /> تقارير الرواتب والضرائب</button>
       <button type="button" className="subtle-button" onClick={()=>void load()} disabled={busy}><AdmIcon name="refresh" size={16} /> تحديث البيانات</button>
     </div>
     {error&&<div className="error-banner">{error}</div>}{notice&&<div className="success-banner">{notice}</div>}
