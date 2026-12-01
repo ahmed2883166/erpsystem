@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 from hr.models import Employee, Department, JobGrade, JobPosition, RecruitmentRequest, RecruitmentCandidate
 from hr.serializers import (
     JobPositionSerializer, RecruitmentRequestSerializer,
-    RecruitmentCandidateSerializer, RecruitmentOfferSerializer,
+    RecruitmentCandidateSerializer, RecruitmentInterviewSerializer, RecruitmentOfferSerializer,
 )
 
 
@@ -120,6 +120,20 @@ class RecruitmentWorkflowTests(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
         candidate = serializer.save()
         self.assertEqual(candidate.request_id, request.pk)
+
+    def test_interview_score_must_be_between_zero_and_one_hundred(self):
+        request = RecruitmentRequest.objects.create(
+            company=self.company, branch=self.branch, department=self.department,
+            position=self.position, headcount=1, justification="احتياج تشغيلي",
+            status=RecruitmentRequest.Status.APPROVED,
+        )
+        candidate = RecruitmentCandidate.objects.create(request=request, full_name="مرشح مقابلة")
+        serializer = RecruitmentInterviewSerializer(data={
+            "candidate": candidate.pk, "scheduled_at": "2027-01-01T10:00:00Z",
+            "score": "101", "result": "passed",
+        })
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("score", serializer.errors)
 
     def test_offer_must_use_company_base_currency(self):
         request = RecruitmentRequest.objects.create(
