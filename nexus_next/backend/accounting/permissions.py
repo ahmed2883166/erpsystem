@@ -91,16 +91,23 @@ class WarehouseClerkExcludedPermission(BasePermission):
         memberships = CompanyMembership.objects.filter(
             user=request.user, is_active=True, company__is_active=True,
         )
-        if memberships.filter(role=CompanyMembership.Role.WAREHOUSE_CLERK).exists():
+        # Roles are scoped to a company. Resolve the target for both list and
+        # detail requests before excluding warehouse clerks from other modules.
+        company_id = _requested_company_id(request)
+        if company_id is None:
+            object_id = getattr(view, "kwargs", {}).get("pk")
+            queryset = getattr(view, "queryset", None)
+            if object_id is not None and queryset is not None:
+                target = queryset.filter(pk=object_id).first()
+                company_id = _resolve_object_company_id(target) if target is not None else None
+
+        warehouse_clerks = memberships.filter(role=CompanyMembership.Role.WAREHOUSE_CLERK)
+        if company_id is not None:
+            warehouse_clerks = warehouse_clerks.filter(company_id=company_id)
+        if warehouse_clerks.exists():
             return False
+
         if request.method not in SAFE_METHODS:
-            company_id = _requested_company_id(request)
-            if company_id is None:
-                object_id = getattr(view, "kwargs", {}).get("pk")
-                queryset = getattr(view, "queryset", None)
-                if object_id is not None and queryset is not None:
-                    target = queryset.filter(pk=object_id).first()
-                    company_id = _resolve_object_company_id(target) if target is not None else None
             auditors = memberships.filter(role=CompanyMembership.Role.INTERNAL_AUDITOR)
             if company_id is None and auditors.exists():
                 return False
