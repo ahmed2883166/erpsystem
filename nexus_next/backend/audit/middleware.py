@@ -5,6 +5,7 @@ import json
 import logging
 import uuid
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.urls import Resolver404, resolve
 
 from companies.access import is_platform_owner
@@ -78,7 +79,7 @@ def _safe_model_snapshot(instance):
             continue
         try:
             value = getattr(instance, name, None)
-        except Exception:
+        except (AttributeError, ObjectDoesNotExist):
             continue
         if value is None or isinstance(value, (str, int, float, bool)):
             values[name] = value
