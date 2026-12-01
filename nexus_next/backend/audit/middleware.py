@@ -178,8 +178,12 @@ def _target_before_request(request):
         getattr(serializer_class, "Meta", None), "model", None
     )
     object_id = _numeric_id(match.kwargs.get("pk") or match.kwargs.get("id"))
-    if model is None or object_id is None:
-        return object_id, None, None, None, model
+    if model is None:
+        return object_id, None, None, None, None
+    # Collection POST routes have no URL object ID. Keep the resolved model so
+    # the response ID can be tied to its concrete document type after creation.
+    if object_id is None:
+        return None, None, None, None, model
     instance = model._default_manager.filter(pk=object_id).first()
     if instance is None:
         return object_id, None, None, None, model
