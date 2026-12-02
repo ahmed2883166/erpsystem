@@ -563,6 +563,37 @@ class EmployeePayrollReportApiTests(TestCase):
         )
         self.assertEqual(period["journal_entries"], [])
 
+    def test_employee_pay_report_excludes_cycles_crossing_selected_year_boundaries(self):
+        crossing_cycle = PayrollCycle.objects.create(
+            company=self.company,
+            period_start=date(2025, 12, 15),
+            period_end=date(2026, 1, 15),
+            payment_date=date(2026, 1, 15),
+            status=PayrollCycle.Status.PAID,
+        )
+        PayrollResult.objects.create(
+            cycle=crossing_cycle, employee=self.employee,
+            basic_salary_snapshot=Decimal("20000"),
+            earnings_total=Decimal("20000"),
+            employee_deductions_total=Decimal("0"),
+            employer_share_total=Decimal("0"),
+            net_pay=Decimal("20000"),
+            company_cost=Decimal("20000"),
+        )
+
+        response = self.client.get(
+            f"/api/hr/payroll-cycles/employee-pay-report/?company={self.company.pk}"
+            "&date_from=2026-01-01&date_to=2026-12-31&employee={self.employee.pk}"
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        employee = response.data["employees"][0]
+        self.assertEqual(employee["cycle_count"], 1)
+        self.assertEqual(employee["earnings"], Decimal("12000"))
+        self.assertEqual(
+            [period["cycle_id"] for period in employee["periods"]],
+            [self.cycle.pk],
+        )
+
     def test_bonus_batch_calculates_per_employee_and_requires_approval_before_payroll(self):
         component = PayrollComponent.objects.create(
             company=self.company, code="BONUS-ONE", name_ar="مكافأة أداء",
