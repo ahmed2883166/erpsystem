@@ -37,7 +37,9 @@ foreach ($Key in @("MFA_ENCRYPTION_KEY", "FIELD_ENCRYPTION_KEY", "FIELD_HASH_KEY
 }
 
 $env:DJANGO_SETTINGS_MODULE = "config.settings"
-$env:DJANGO_ENV = "production"
+# This runner is localhost-only HTTP (127.0.0.1). HTTPS is provided separately
+# by the LAN runner/reverse proxy, so do not enable Django's HTTPS redirect here.
+$env:DJANGO_ENV = "development"
 $env:DJANGO_DEBUG = "False"
 Remove-Item Env:\DJANGO_HTTPS_TERMINATED_BY_PROXY -ErrorAction SilentlyContinue
 
