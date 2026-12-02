@@ -1662,3 +1662,120 @@ class HRSensitiveRecordAccessTests(TestCase):
         self.assertEqual(result.status_code, 200, result.data)
         self.assertEqual(len(result.data), 1)
         self.assertEqual(result.data[0]["available_days"], "31.00")
+
+
+class PayrollEmploymentEligibilityTests(TestCase):
+    def setUp(self):
+        self.currency = Currency.objects.get_or_create(
+            code="EGP", defaults={"name_ar": "جنيه مصري"},
+        )[0]
+        self.company = Company.objects.create(
+            code="HR-EMPLOYMENT-GUARD", name_ar="شركة اختبار استحقاق المرتبات",
+            country="EG", activity="commercial", base_currency=self.currency,
+        )
+        self.branch = Branch.objects.create(
+            company=self.company, code="MAIN", name_ar="الرئيسي", is_head_office=True,
+        )
+
+    def employee(self, code, **overrides):
+        values = {
+            "company": self.company, "code": code, "full_name_ar": code,
+            "branch": self.branch, "hire_date": date(2025, 1, 1),
+            "basic_salary": Decimal("10000"), "currency": self.currency,
+        }
+        values.update(overrides)
+        return Employee.objects.create(**values)
+
+    def cycle(self, month):
+        start = date(month.year, month.month, 1)
+        end = (start.replace(day=28) + __import__("datetime").timedelta(days=4)).replace(day=1) - __import__("datetime").timedelta(days=1)
+        return PayrollCycle.objects.create(
+            company=self.company, period_start=start, period_end=end,
+            payment_date=end,
+        )
+
+    def test_unpaid_leave_pauses_all_deductions_and_statutory_components(self):
+        employee = self.employee(
+            "EMP-UNPAID-GUARD",
+            status=Employee.Status.ACTIVE,
+            employment_status=Employee.EmploymentStatus.UNPAID_LEAVE,
+        )
+        LeaveRequest.objects.create(
+            employee=employee, kind=LeaveRequest.Kind.UNPAID,
+            start_date=date(2026, 1, 1), end_date=date(2026, 1, 31),
+            days=Decimal("31"), reason="إجازة بدون راتب",
+            status=LeaveRequest.Status.APPROVED,
+        )
+        cycle = self.cycle(date(2026, 1, 1))
+        components = [
+            ("ALLOW", PayrollComponent.Kind.EARNING, PayrollComponent.Method.FIXED, False),
+            ("ALLOW-OK", PayrollComponent.Kind.EARNING, PayrollComponent.Method.FIXED, True),
+            ("DEDUCT", PayrollComponent.Kind.DEDUCTION, PayrollComponent.Method.FIXED, True),
+            ("INS", PayrollComponent.Kind.DEDUCTION, PayrollComponent.Method.EMPLOYEE_INSURANCE, True),
+            ("ER-INS", PayrollComponent.Kind.EMPLOYER_SHARE, PayrollComponent.Method.EMPLOYER_INSURANCE, True),
+        ]
+        for code, kind, method, allowed in components:
+            component = PayrollComponent.objects.create(
+                company=self.company, code=code, name_ar=code,
+                kind=kind, method=method, pay_during_unpaid_leave=allowed,
+            )
+            EmployeeComponent.objects.create(
+                employee=employee, component=component,
+                value=Decimal("100"), effective_from=date(2026, 1, 1),
+            )
+
+        calculate_payroll_cycle(cycle.pk)
+        result = cycle.results.get(employee=employee)
+
+        self.assertEqual(result.basic_salary_snapshot, Decimal("10000.0000"))
+        self.assertEqual(result.earnings_total, Decimal("100.00"))
+        self.assertEqual(result.employee_deductions_total, Decimal("0.00"))
+        self.assertEqual(result.employer_share_total, Decimal("0.00"))
+        self.assertTrue(result.lines.filter(code_snapshot="ALLOW-OK").exists())
+        self.assertFalse(result.lines.filter(code_snapshot__in=("ALLOW", "DEDUCT", "INS", "ER-INS")).exists())
+
+    def test_unpaid_leave_ends_on_approved_return_date_and_payroll_resumes_next_cycle(self):
+        employee = self.employee(
+            "EMP-UNPAID-RETURN",
+            status=Employee.Status.ACTIVE,
+            employment_status=Employee.EmploymentStatus.UNPAID_LEAVE,
+        )
+        LeaveRequest.objects.create(
+            employee=employee, kind=LeaveRequest.Kind.UNPAID,
+            start_date=date(2026, 1, 1), end_date=date(2026, 1, 31),
+            days=Decimal("31"), reason="إجازة بدون راتب",
+            status=LeaveRequest.Status.APPROVED,
+        )
+        january = self.cycle(date(2026, 1, 1))
+        february = self.cycle(date(2026, 2, 1))
+
+        calculate_payroll_cycle(january.pk)
+        calculate_payroll_cycle(february.pk)
+
+        self.assertEqual(january.results.get(employee=employee).net_pay, Decimal("0.00"))
+        self.assertEqual(february.results.get(employee=employee).net_pay, Decimal("10000.00"))
+
+    def test_resigned_and_retired_employees_stop_after_their_service_end_even_if_status_fields_conflict(self):
+        resigned = self.employee(
+            "EMP-RESIGNED-MISMATCH",
+            status=Employee.Status.ACTIVE,
+            employment_status=Employee.EmploymentStatus.RESIGNED,
+            termination_date=date(2026, 1, 15),
+        )
+        retired = self.employee(
+            "EMP-RETIRED-MISMATCH",
+            status=Employee.Status.ACTIVE,
+            employment_status=Employee.EmploymentStatus.RETIRED,
+            pension_date=date(2026, 1, 15),
+        )
+        january = self.cycle(date(2026, 1, 1))
+        february = self.cycle(date(2026, 2, 1))
+
+        calculate_payroll_cycle(january.pk)
+        calculate_payroll_cycle(february.pk)
+
+        self.assertEqual(january.results.count(), 2)
+        self.assertEqual(january.results.get(employee=resigned).net_pay, Decimal("5000.00"))
+        self.assertEqual(january.results.get(employee=retired).net_pay, Decimal("5000.00"))
+        self.assertFalse(february.results.filter(employee__in=(resigned, retired)).exists())
+        self.assertTrue(Employee.objects.filter(pk__in=(resigned.pk, retired.pk)).exists())
