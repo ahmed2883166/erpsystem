@@ -57,7 +57,9 @@ function Test-AppReady {
         $response = $request.GetResponse()
         try {
             $code = [int]$response.StatusCode
-            return ($code -ge 200 -and $code -lt 500)
+            $location = [string]$response.Headers["Location"]
+            if ($location -match '^https://') { return $false }
+            return ($code -ge 200 -and $code -lt 400)
         } finally {
             $response.Close()
         }
@@ -65,7 +67,9 @@ function Test-AppReady {
         if ($_.Exception.Response) {
             try {
                 $code = [int]$_.Exception.Response.StatusCode
-                return ($code -ge 200 -and $code -lt 500)
+                $location = [string]$_.Exception.Response.Headers["Location"]
+                if ($location -match '^https://') { return $false }
+                return ($code -ge 200 -and $code -lt 400)
             } finally {
                 $_.Exception.Response.Close()
             }
