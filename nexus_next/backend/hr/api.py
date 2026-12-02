@@ -2645,6 +2645,7 @@ class SalaryIncreaseDecisionViewSet(CompanyScopedViewSet):
             if isinstance(exc, DjangoValidationError):
                 raise ValidationError(exc.messages) from exc
             raise
+        decision.refresh_from_db()
         return response.Response({"decision": self.get_serializer(decision).data, "preview": result})
 
     @decorators.action(detail=True, methods=("post",))
