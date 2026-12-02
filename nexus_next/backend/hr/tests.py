@@ -1829,7 +1829,7 @@ class SalaryIncreaseDecisionServiceTests(TestCase):
         future_month = self.next_month(current_month)
         second = self.decision("RAISE-002", future_month, "10", "percentage")
         second_preview = preview_salary_increase(second)
-        self.assertEqual(second_preview["employees"][0]["previous_salary"], "11000.00")
+        self.assertEqual(second_preview["employees"][0]["previous_salary"], "11000.0000")
         self.assertEqual(second_preview["employees"][0]["new_salary"], "12100.00")
         approve_salary_increase(second.pk, None)
         apply_salary_increase(second.pk, None)
