@@ -1779,3 +1779,77 @@ class PayrollEmploymentEligibilityTests(TestCase):
         self.assertEqual(january.results.get(employee=retired).net_pay, Decimal("5000.00"))
         self.assertFalse(february.results.filter(employee__in=(resigned, retired)).exists())
         self.assertTrue(Employee.objects.filter(pk__in=(resigned.pk, retired.pk)).exists())
+
+
+class SalaryIncreaseDecisionServiceTests(TestCase):
+    def setUp(self):
+        from hr.models import SalaryIncreaseDecision
+        self.Decision = SalaryIncreaseDecision
+        self.currency = Currency.objects.get_or_create(
+            code="EGP", defaults={"name_ar": "جنيه مصري"},
+        )[0]
+        self.company = Company.objects.create(
+            code="HR-SALARY-DECISION", name_ar="شركة اختبار قرارات الزيادة",
+            country="EG", activity="commercial", base_currency=self.currency,
+        )
+        self.branch = Branch.objects.create(
+            company=self.company, code="MAIN", name_ar="الرئيسي", is_head_office=True,
+        )
+        self.employee = Employee.objects.create(
+            company=self.company, code="EMP-RAISE", full_name_ar="موظف الزيادة",
+            branch=self.branch, hire_date=date(2025, 1, 1),
+            basic_salary=Decimal("10000"), currency=self.currency,
+        )
+
+    def next_month(self, value):
+        return (value.replace(day=28) + __import__("datetime").timedelta(days=4)).replace(day=1)
+
+    def decision(self, number, effective_month, value="10", method="percentage"):
+        return self.Decision.objects.create(
+            company=self.company, number=number, issued_on=date.today(),
+            effective_month=effective_month, method=method, value=Decimal(value),
+            scope=self.Decision.Scope.ALL, reason="زيادة دورية معتمدة",
+        )
+
+    def test_percentage_increases_compound_and_future_salary_history_does_not_rewrite_current_salary(self):
+        from hr.salary_increase_services import (
+            approve_salary_increase, apply_salary_increase, preview_salary_increase,
+        )
+        current_month = date.today().replace(day=1)
+        first = self.decision("RAISE-001", current_month, "10", "percentage")
+
+        preview = preview_salary_increase(first)
+        self.assertEqual(preview["employees"][0]["previous_salary"], "10000.0000")
+        self.assertEqual(preview["employees"][0]["new_salary"], "11000.00")
+        approve_salary_increase(first.pk, None)
+        apply_salary_increase(first.pk, None)
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.basic_salary, Decimal("11000.00"))
+
+        future_month = self.next_month(current_month)
+        second = self.decision("RAISE-002", future_month, "10", "percentage")
+        second_preview = preview_salary_increase(second)
+        self.assertEqual(second_preview["employees"][0]["previous_salary"], "11000.00")
+        self.assertEqual(second_preview["employees"][0]["new_salary"], "12100.00")
+        approve_salary_increase(second.pk, None)
+        apply_salary_increase(second.pk, None)
+
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.basic_salary, Decimal("11000.00"))
+        self.assertEqual(salary_for_date(self.employee, future_month), Decimal("12100.00"))
+        self.assertEqual(EmployeeSalaryHistory.objects.filter(employee=self.employee).count(), 2)
+
+    def test_fixed_increase_is_blocked_when_payroll_period_is_already_approved(self):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from hr.salary_increase_services import preview_salary_increase
+        effective_month = date.today().replace(day=1)
+        end = (effective_month.replace(day=28) + __import__("datetime").timedelta(days=4)).replace(day=1) - __import__("datetime").timedelta(days=1)
+        PayrollCycle.objects.create(
+            company=self.company, period_start=effective_month, period_end=end,
+            payment_date=end, status=PayrollCycle.Status.APPROVED,
+        )
+        decision = self.decision("RAISE-003", effective_month, "500", "fixed")
+
+        with self.assertRaises(DjangoValidationError):
+            preview_salary_increase(decision)
+        self.assertFalse(EmployeeSalaryHistory.objects.filter(employee=self.employee).exists())
