@@ -38,6 +38,15 @@ function Invoke-Psql([string]$Database, [string]$Sql) {
     if ($LASTEXITCODE -ne 0) { throw "PostgreSQL rejected a setup command: $($Output -join ' ')" }
     return ($Output -join [Environment]::NewLine).Trim()
 }
+function Read-DatabaseName([string]$Prompt) {
+    $value = (Read-Host $Prompt).Trim()
+    if ([string]::IsNullOrWhiteSpace($value)) { $value = "admrail_db" }
+    if ($value -notmatch '^[a-z][a-z0-9_]{2,62}$') {
+        throw "Database name must start with a lowercase English letter and contain only lowercase letters, numbers, and underscores (3-63 characters)."
+    }
+    if ($value -in @("postgres","template0","template1")) { throw "This PostgreSQL system database name cannot be used for AdmRail." }
+    return $value
+}
 
 try {
     Write-Host "Admrail ERP - guided first-time setup" -ForegroundColor Cyan
@@ -83,12 +92,18 @@ try {
             }
         }
         if ([int]$SetupState.version -ne 1) { throw "Unsupported first-time setup checkpoint version. Keep the file and contact support." }
+        if ([string]::IsNullOrWhiteSpace([string]$SetupState.DatabaseName)) {
+            $SetupState | Add-Member -NotePropertyName DatabaseName -NotePropertyValue (Read-DatabaseName "Enter the NEW AdmRail database name [admrail_db]") -Force
+            [IO.File]::WriteAllText($StateFile, ($SetupState | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
+        }
+        $DatabaseName = [string]$SetupState.DatabaseName
+        if ($DatabaseName -notmatch '^[a-z][a-z0-9_]{2,62}$' -or $DatabaseName -in @("postgres","template0","template1")) { throw "The database name in the setup checkpoint is invalid. Keep the checkpoint and contact support." }
         Write-Host "A previous first-time setup was interrupted. Resuming with its protected checkpoint; existing credentials and data will not be replaced." -ForegroundColor Yellow
     } else {
         $ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = 'admrail_app';"
-        $ExistingDb = Invoke-Psql "postgres" "SELECT 1 FROM pg_database WHERE datname = 'admrail_db';"
+        $DatabaseName = Read-DatabaseName "Enter the NEW AdmRail database name [admrail_db]"
         if ($ExistingRole -or $ExistingDb) {
-            throw "admrail_app or admrail_db already exists but there is no first-time setup checkpoint. Nothing was changed. Use Existing Client diagnostics/repair or contact support; do not delete the database or role."
+            throw "The AdmRail application role or requested database ($DatabaseName) already exists. Nothing was changed. Choose a different database name or use Existing Client; do not delete existing data."
         }
 
         $Bytes = New-Object byte[] 36
@@ -103,6 +118,7 @@ try {
         if ($LASTEXITCODE -ne 0 -or $GeneratedKeys.Count -ne 3) { throw "Could not generate independent encryption and HMAC keys." }
         $SetupState = [ordered]@{
             version = 1
+            DatabaseName = $DatabaseName
             DbPassword = $DbPassword
             DjangoSecret = $DjangoSecret
             MfaKey = [string]$GeneratedKeys[0]
@@ -124,6 +140,8 @@ try {
     $DbPassword = [string]$SetupState.DbPassword
     $DjangoSecret = [string]$SetupState.DjangoSecret
     $GeneratedKeys = @([string]$SetupState.MfaKey,[string]$SetupState.FieldKey,[string]$SetupState.FieldHashKey)
+    if ([string]::IsNullOrWhiteSpace($DatabaseName)) { $DatabaseName = [string]$SetupState.DatabaseName }
+    if ($DatabaseName -notmatch '^[a-z][a-z0-9_]{2,62}$' -or $DatabaseName -in @("postgres","template0","template1")) { throw "The requested AdmRail database name is invalid." }
     $SqlPassword = $DbPassword.Replace("'","''")
     $ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = 'admrail_app';"
     if ($ExistingRole) {
@@ -132,22 +150,22 @@ try {
         $null = Invoke-AdminSqlFile "CREATE ROLE admrail_app LOGIN PASSWORD '$SqlPassword';"
     }
 
-    $ExistingDb = Invoke-Psql "postgres" "SELECT 1 FROM pg_database WHERE datname = 'admrail_db';"
+    $ExistingDb = Invoke-Psql "postgres" "SELECT 1 FROM pg_database WHERE datname = '$DatabaseName';"
     if ($ExistingDb) {
-        $DatabaseOwner = Invoke-Psql "postgres" "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'admrail_db';"
+        $DatabaseOwner = Invoke-Psql "postgres" "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '$DatabaseName';"
         if ($DatabaseOwner -ne "admrail_app") {
-            throw "admrail_db exists but is not owned by admrail_app. No database changes were made; keep the checkpoint and contact support."
+            throw "$DatabaseName exists but
         }
         # Resume only into the empty database created by this interrupted setup.
         # Check every non-system schema and relation, not just public base tables:
         # an unknown schema, view, sequence, or materialized view must stop setup.
-        $DatabaseObjects = Invoke-Psql "admrail_db" "SELECT (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%') + (SELECT count(*) FROM pg_namespace WHERE nspname NOT IN ('pg_catalog','information_schema') AND nspname NOT LIKE 'pg_toast%' AND nspname <> 'public');"
+        $DatabaseObjects = Invoke-Psql $DatabaseName "SELECT (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%') + (SELECT count(*) FROM pg_namespace WHERE nspname NOT IN ('pg_catalog','information_schema') AND nspname NOT LIKE 'pg_toast%' AND nspname <> 'public');"
         if ([int]$DatabaseObjects -gt 0) {
-            throw "admrail_db contains database objects or custom schemas while backend\.env is missing. Setup will not run migrations against an unknown database. Keep the database and checkpoint; contact support."
+            throw "$DatabaseName contains
         }
         Write-Host "The database created by the interrupted setup already exists and is empty; reusing it." -ForegroundColor Yellow
     } else {
-        $null = Invoke-AdminSqlFile "CREATE DATABASE admrail_db OWNER admrail_app ENCODING 'UTF8';"
+        $null = Invoke-AdminSqlFile "CREATE DATABASE `"$DatabaseName`" OWNER admrail_app ENCODING 'UTF8';"
     }
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
 
@@ -159,7 +177,7 @@ try {
         "FIELD_HASH_KEY" = $GeneratedKeys[2]
         "DJANGO_DEBUG" = "False"
         "DJANGO_ALLOWED_HOSTS" = "127.0.0.1,localhost"
-        "POSTGRES_DB" = "admrail_db"
+        "POSTGRES_DB" = $DatabaseName
         "POSTGRES_USER" = "admrail_app"
         "POSTGRES_PASSWORD" = $DbPassword
         "POSTGRES_HOST" = "127.0.0.1"
@@ -256,7 +274,7 @@ catch {
     Remove-Item Env:DJANGO_SUPERUSER_PASSWORD -ErrorAction SilentlyContinue
     Write-Host ""
     Write-Host "SETUP STOPPED: $($_.Exception.Message)" -ForegroundColor Red
-    Write-Host "No existing database was dropped or overwritten. Do not delete admrail_db or backend\.env to retry." -ForegroundColor Yellow
+    Write-Host "No existing database was dropped or overwritten. Do not delete the selected database or backend\.env to retry." -ForegroundColor Yellow
     if (Test-Path -LiteralPath $EnvFile) {
         Write-Host "Recovery: backend\\.env exists. Keep it and choose Existing Client > Repair in Owner Toolkit; do not run New Client again." -ForegroundColor Yellow
     } elseif (Test-Path -LiteralPath $StateFile) {
