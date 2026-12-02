@@ -10,7 +10,7 @@ from companies.models import CompanyMembership
 from .security import sensitive_value_hash
 
 from .models import (
-    AttendanceRecord, Department, Employee, EmployeeBonusRun, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, EmployeeBonusLine, LoanInstallment,
+    AttendanceRecord, Department, Employee, EmployeeBonusRun, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobGrade, JobPosition, LeaveRequest, EmployeeLeaveBalance, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer, EmployeeInsuranceEvent, EmployeeBenefit,
     SalaryIncreaseDecision,
@@ -522,6 +522,15 @@ class PayrollComponentSerializer(serializers.ModelSerializer):
         payable = attrs.get("payable_account", getattr(self.instance, "payable_account", None))
         kind = attrs.get("kind", getattr(self.instance, "kind", None))
         method = attrs.get("method", getattr(self.instance, "method", None))
+        is_bonus = attrs.get("is_bonus", getattr(self.instance, "is_bonus", False))
+        default_value = attrs.get("default_value", getattr(self.instance, "default_value", Decimal("0")))
+        if is_bonus and (
+            kind != PayrollComponent.Kind.EARNING
+            or method not in (PayrollComponent.Method.FIXED, PayrollComponent.Method.PERCENT_BASIC, PayrollComponent.Method.PER_DAY)
+        ):
+            raise serializers.ValidationError({"is_bonus": "المكافأة يجب أن تكون استحقاقًا بطريقة مبلغ ثابت أو نسبة من الأساسي أو عدد أيام."})
+        if is_bonus and default_value <= 0:
+            raise serializers.ValidationError({"default_value": "قيمة تعريف المكافأة يجب أن تكون أكبر من صفر."})
         if company and company.country == "SA" and method == PayrollComponent.Method.PROGRESSIVE_TAX:
             raise serializers.ValidationError({"method": "لا توجد ضريبة دخل على رواتب الموظفين في السعودية؛ لا تضف عنصر ضريبة شرائح."})
         if company and company.country == "SA" and attrs.get("affects_taxable_base", getattr(self.instance, "affects_taxable_base", False)):
