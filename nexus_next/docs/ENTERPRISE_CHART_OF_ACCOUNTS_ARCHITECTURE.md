@@ -84,3 +84,35 @@ The branch remains on the journal header because every line in the current journ
 - Phase A UI improvements are committed on `admrail-v2`.
 - Phases B–E are not yet implemented or approved by tests.
 - This document does not authorize changing financial data or activating new dimensions in posting/reporting.
+
+## Implementation audit — 2026-12-02
+
+The following facts were re-checked against the current `admrail-v2` source:
+
+- `JournalEntry.branch` is the current branch context; the journal-line model does not duplicate it.
+- `JournalLine.cost_center` is the only analytical assignment currently present on journal lines in the accounting model inspected.
+- `CostCenter` is company-scoped and hierarchical. Its serializer validates company ownership, and the journal-line serializer checks that a selected center belongs to the journal company.
+- `JournalLine` also stores the transaction-currency snapshot; analytical dimensions must not be conflated with currency or alter base-currency debit/credit.
+- No generic `AnalyticalDimension` / `DimensionValue` model or per-account dimension-policy model was found in the inspected accounting model, serializer, and API files.
+- The existing cost-center reporting path groups by account, branch, and cost center. This is a useful precedent, not proof that every source-posting workflow supports future dimensions.
+
+### Required source-path audit before Phase C
+
+The integration audit must explicitly enumerate and test each writer of journal lines, not merely the manual journal endpoint:
+
+1. Manual journal create/update and draft validation.
+2. Sales invoices, receipts, credit notes, and sales returns.
+3. Purchase invoices, supplier payments, debit notes, and purchase returns.
+4. Inventory receipts, issues, adjustments, transfers, and inter-branch clearing.
+5. Payroll, employee advances/loans, and payroll reversals.
+6. Treasury, bank transactions, cheques, and bank reconciliation adjustments.
+7. Fixed-asset acquisition, depreciation, disposal, and revaluation.
+8. Accrual schedules, period-end adjustments, closing entries, and opening entries.
+9. Imports, bulk operations, API integrations, and administrative correction flows.
+10. Journal reversal and any source-document cancellation/reversal flow.
+
+For each path, record whether it creates lines directly or delegates to a shared posting service, whether it can carry cost center today, how future dimensions would be copied, and which permissions/validation apply. A path is not considered covered until a test proves the persisted journal-line assignments.
+
+### Safe next implementation boundary
+
+Do not introduce a generic dimension schema or alter journal posting in this audit step. First complete the writer inventory and test-coverage map. Then implement a non-posting configuration foundation behind a feature flag, followed by draft-only line assignments. Posting remains blocked for accounts with required dimensions until every writer listed above enforces the same policy. Existing accounts default to the current behavior, and existing cost-center values remain untouched.
