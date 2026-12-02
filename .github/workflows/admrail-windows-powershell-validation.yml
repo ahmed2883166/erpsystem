@@ -73,6 +73,9 @@ jobs:
           if ($setup -notmatch '\[switch\]\$OwnerToolkitLaunch' -or $setup -notmatch '\.first-setup-state\.json' -or $setup -notmatch 'ALTER ROLE.*LOGIN PASSWORD' -or $setup -notmatch 'CREATE ROLE') {
             throw "First-time setup must require the Owner Toolkit, persist a protected resume checkpoint, and reuse an existing app role safely."
           }
+          if ($setup -notmatch 'if \(\$DbRole -eq "admrail_app"\)' -or $setup -match 'NotePropertyValue "admrail_app"') {
+            throw "Setup recovery must reject the shared legacy role and must never assign it to a new checkpoint."
+          }
           if ($setup -notmatch 'DatabaseOwner -ne \$DbRole' -or $setup -notmatch 'DatabaseObjects -gt 0' -or $setup -notmatch 'pg_class' -or $setup -notmatch 'pg_namespace') {
             throw "Resumed first-time setup must verify database ownership and reject unknown relations or custom schemas, not only public tables."
           }
