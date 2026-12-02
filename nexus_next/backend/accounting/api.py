@@ -1960,7 +1960,10 @@ class JournalEntryViewSet(AccountingViewSet):
                 .order_by("entry__entry_date", "entry_id", "id")[offset:offset + page_size]
             )
             prior_movement = Decimal("0")
-            if page_lines:
+            # Page one starts at the first eligible movement in period_scope,
+            # so it has no in-period movement before its first row to aggregate.
+            # Avoid a full-ledger SUM for the common first-page request.
+            if page_lines and offset > 0:
                 first_line = page_lines[0]
                 first_page_month = first_line.entry.entry_date.replace(day=1)
                 first_rollup_month = (
