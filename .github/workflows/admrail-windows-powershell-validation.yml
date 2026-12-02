@@ -1,3 +1,4 @@
+# Re-run after aligning assertions with per-database role provisioning.
 # Keep Windows validation aligned with per-database generated application roles.
 name: AdmRail Windows PowerShell validation
 
