@@ -100,6 +100,9 @@ jobs:
           if ($builder -notmatch 'run-admrail-local\.ps1' -or $builder -notmatch 'run-admrail-local\.ps1.*Stage') {
             throw "Portable package builder must include the local Waitress runner required by Control Center."
           }
+          if ($builder -notmatch '(?s)ExecutionPolicy Bypass.*run-admrail-local\.ps1' -or $builder -match 'runtime\\python\.exe" -m waitress') {
+            throw "The portable run-admrail.cmd launcher must invoke the validated local runner through Windows PowerShell with ExecutionPolicy Bypass."
+          }
           foreach ($setting in @('SECURE_SSL_REDIRECT = "False"', 'SECURE_HSTS_SECONDS = "0"', 'SESSION_COOKIE_SECURE = "False"', 'CSRF_COOKIE_SECURE = "False"')) {
             if ($runner -notmatch [regex]::Escape($setting)) { throw "Local HTTP runner is missing required loopback security override: $setting" }
           }
