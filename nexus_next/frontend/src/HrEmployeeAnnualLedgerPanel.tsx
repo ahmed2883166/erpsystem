@@ -33,7 +33,7 @@ export default function HrEmployeeAnnualLedgerPanel({companyId,employees}:{compa
     setBusy(true); setError("");
     try {
       const [nextReport,nextHistory] = await Promise.all([
-        hrApi.employeePayReport(companyId,start,end),
+        hrApi.employeePayReport(companyId,start,end,undefined,Number(employeeId)),
         hrApi.salaryHistory(Number(employeeId)),
       ]);
       setReport(nextReport);
@@ -74,7 +74,7 @@ export default function HrEmployeeAnnualLedgerPanel({companyId,employees}:{compa
       <label>الموظف<select value={employeeId} onChange={event=>{setEmployeeId(event.target.value);setReport(null);setSalaryHistory([]);setLoadedEmployeeId(null);}}><option value="">اختر الموظف</option>{employees.map(item=><option key={item.id} value={item.id}>{item.code} — {item.full_name_ar}</option>)}</select></label>
       <label>السنة المالية<select value={year} onChange={event=>{setYear(event.target.value);setReport(null);setLoadedEmployeeId(null);}}>{yearOptions.map(item=><option key={item} value={item}>{item}</option>)}</select></label>
       <button type="button" className="primary-button" disabled={busy||!employeeId} onClick={()=>void loadLedger()}>{busy?"جارٍ التحميل…":<><AdmIcon name="reports" size={16}/> عرض السجل</>}</button>
-      <button type="button" className="subtle-button" disabled={!employeeReport} onClick={exportLedger}><AdmIcon name="export" size={16}/> تصدير Excel (CSV)</button>
+      <button type="button" className="subtle-button" disabled={!employeeReport} onClick={exportLedger}><AdmIcon name="export" size={16}/> تصدير CSV</button>
       <button type="button" className="subtle-button" disabled={!employeeReport} onClick={()=>window.print()}><AdmIcon name="print" size={16}/> طباعة / PDF</button>
     </div>
     {error&&<p className="form-error" role="alert">{error}</p>}
