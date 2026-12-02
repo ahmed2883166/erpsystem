@@ -7,6 +7,7 @@ $EnvExample = Join-Path $Backend ".env.example"
 $EnvFile = Join-Path $Backend ".env"
 $Python = Join-Path $AppRoot "runtime\python.exe"
 $ProtectScript = Join-Path $AppRoot "scripts\Protect-Admrail-SecretFile.ps1"
+$CreatedEnv = $false
 
 function Read-SecretText([string]$Prompt) {
     $secure = Read-Host $Prompt -AsSecureString
@@ -98,6 +99,7 @@ try {
         if (-not $?) { throw "Could not secure temporary environment file." }
         [IO.File]::WriteAllText($temp, $envText, (New-Object System.Text.UTF8Encoding($false)))
         Move-Item -LiteralPath $temp -Destination $EnvFile -ErrorAction Stop
+        $CreatedEnv = $true
     } finally {
         if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
     }
@@ -123,6 +125,9 @@ try {
 }
 catch {
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+    if ($CreatedEnv -and (Test-Path -LiteralPath $EnvFile -PathType Leaf)) {
+        Remove-Item -LiteralPath $EnvFile -Force -ErrorAction SilentlyContinue
+    }
     Write-Host "CONNECTION STOPPED: $($_.Exception.Message)" -ForegroundColor Red
     Write-Host "No existing database was dropped, recreated, or migrated." -ForegroundColor Yellow
     Read-Host "Press Enter to close"
