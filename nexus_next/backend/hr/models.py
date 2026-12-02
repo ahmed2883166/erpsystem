@@ -395,6 +395,8 @@ class PayrollComponent(CompanyScopedModel):
             or self.method not in (self.Method.FIXED, self.Method.PERCENT_BASIC, self.Method.PER_DAY)
         ):
             raise ValidationError({"is_bonus": "المكافأة يجب أن تكون استحقاقًا بطريقة مبلغ ثابت أو نسبة من الأساسي أو عدد أيام."})
+        if self.is_bonus and self.default_value <= 0:
+            raise ValidationError({"default_value": "قيمة تعريف المكافأة يجب أن تكون أكبر من صفر."})
         if (
             self.company_id
             and self.company.country == Company.Country.SAUDI_ARABIA
