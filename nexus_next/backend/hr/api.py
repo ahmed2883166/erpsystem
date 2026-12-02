@@ -728,7 +728,7 @@ class PayrollComponentViewSet(CompanyScopedViewSet):
     admin_roles = ("admin", "hr_manager")
     queryset = PayrollComponent.objects.select_related("company", "expense_account", "payable_account").all()
     serializer_class = PayrollComponentSerializer
-    filterset_fields = ("company", "kind", "method", "is_active")
+    filterset_fields = ("company", "kind", "method", "is_active", "is_bonus")
     search_fields = ("code", "name_ar")
 
 
