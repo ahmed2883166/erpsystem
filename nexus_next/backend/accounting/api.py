@@ -1962,7 +1962,40 @@ class JournalEntryViewSet(AccountingViewSet):
             prior_movement = Decimal("0")
             if page_lines:
                 first_line = page_lines[0]
-                prior_scope = period_scope.filter(
+                first_page_month = first_line.entry.entry_date.replace(day=1)
+                first_rollup_month = (
+                    date_from.replace(day=1) if date_from.day == 1 else
+                    (date_from.replace(day=monthrange(date_from.year, date_from.month)[1]) + timedelta(days=1)).replace(day=1)
+                )
+                rollups_ready = AccountPeriodBalanceBuildState.objects.filter(
+                    company_id=company_id, is_complete=True,
+                ).exists()
+                direct_start = date_from
+                if rollups_ready and first_rollup_month < first_page_month:
+                    prior_rollups = AccountPeriodBalance.objects.filter(
+                        company_id=company_id,
+                        branch_id__in=branch_ids,
+                        account_id=account_id,
+                        period_start__gte=first_rollup_month,
+                        period_start__lt=first_page_month,
+                    )
+                    if not include_closing:
+                        prior_rollups = prior_rollups.exclude(source_type=JournalEntry.Source.CLOSING)
+                    if date_from.day == 1:
+                        prior_rollups = prior_rollups.exclude(
+                            source_type=JournalEntry.Source.OPENING,
+                            period_start=date_from,
+                        )
+                    prior_totals = prior_rollups.order_by().aggregate(
+                        debit=Sum("debit_total"), credit=Sum("credit_total"),
+                    )
+                    prior_movement += (
+                        (prior_totals["debit"] or Decimal("0"))
+                        - (prior_totals["credit"] or Decimal("0"))
+                    )
+                    direct_start = first_page_month
+
+                prior_scope = period_scope.filter(entry__entry_date__gte=direct_start).filter(
                     Q(entry__entry_date__lt=first_line.entry.entry_date)
                     | Q(entry__entry_date=first_line.entry.entry_date, entry_id__lt=first_line.entry_id)
                     | Q(
@@ -1977,7 +2010,7 @@ class JournalEntryViewSet(AccountingViewSet):
                         output_field=DecimalField(max_digits=20, decimal_places=4),
                     ))
                 )
-                prior_movement = prior_total["total"] or Decimal("0")
+                prior_movement += prior_total["total"] or Decimal("0")
 
         rows = []
         running_movement = prior_movement
