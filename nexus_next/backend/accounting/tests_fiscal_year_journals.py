@@ -1530,3 +1530,90 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
             any("accounting_accountperiodbalance" in query["sql"].lower() for query in ledger_queries),
             "General ledger did not read the verified January rollup.",
         )
+
+    def test_partial_month_income_statement_and_balance_sheet_match_direct_after_rollup(self):
+        from accounting.models import AccountPeriodBalanceBuildState, AccountRole
+        from accounting.services import post_journal
+        from django.core.management import call_command
+
+        revenue = ChartOfAccount.objects.create(
+            company=self.company, code="4100", name_ar="إيراد اختبار الفترات", nature="revenue",
+            is_group=False, allow_posting=True,
+        )
+        cogs = ChartOfAccount.objects.create(
+            company=self.company, code="5100", name_ar="تكلفة اختبار الفترات", nature="expense",
+            is_group=False, allow_posting=True,
+        )
+        operating_expense = ChartOfAccount.objects.create(
+            company=self.company, code="5200", name_ar="مصروف اختبار الفترات", nature="expense",
+            is_group=False, allow_posting=True,
+        )
+        AccountRole.objects.create(
+            company=self.company, role=AccountRole.Role.COGS, account=cogs,
+        )
+
+        def post_lines(number, entry_date, lines, source=JournalEntry.Source.MANUAL):
+            entry = JournalEntry.objects.create(
+                company=self.company, branch=self.branch, fiscal_year=self.year,
+                entry_number=number, entry_date=entry_date, description=number,
+                source_type=source,
+            )
+            for account, debit, credit in lines:
+                self.JournalLine.objects.create(
+                    entry=entry, account=account, debit=debit, credit=credit,
+                )
+            return post_journal(entry.pk)
+
+        post_lines(
+            "PARTIAL-OPENING", "2026-01-01",
+            [(self.debit_account, "1000.0000", "0"), (self.credit_account, "0", "1000.0000")],
+            source=JournalEntry.Source.OPENING,
+        )
+        for number, entry_date, revenue_amount, cogs_amount, expense_amount in (
+            ("PARTIAL-BEFORE", "2026-02-10", "100.0000", "10.0000", "5.0000"),
+            ("PARTIAL-START", "2026-02-20", "200.0000", "20.0000", "15.0000"),
+            ("PARTIAL-MIDDLE", "2026-03-15", "300.0000", "30.0000", "25.0000"),
+            ("PARTIAL-END", "2026-04-15", "400.0000", "40.0000", "35.0000"),
+            ("PARTIAL-AFTER", "2026-04-16", "500.0000", "50.0000", "45.0000"),
+        ):
+            post_lines(number, entry_date, [
+                (self.debit_account, revenue_amount, "0"),
+                (revenue, "0", revenue_amount),
+                (cogs, cogs_amount, "0"),
+                (self.debit_account, "0", cogs_amount),
+                (operating_expense, expense_amount, "0"),
+                (self.debit_account, "0", expense_amount),
+            ])
+
+        income_url = (
+            f"/api/accounting/journal-entries/income-statement/?company={self.company.pk}"
+            "&date_from=2026-02-15&date_to=2026-04-15"
+        )
+        balance_url = (
+            f"/api/accounting/journal-entries/balance-sheet/?company={self.company.pk}"
+            "&as_of=2026-03-15"
+        )
+        direct_income = self.client.get(income_url)
+        direct_balance = self.client.get(balance_url)
+        self.assertEqual(direct_income.status_code, 200, direct_income.data)
+        self.assertEqual(direct_balance.status_code, 200, direct_balance.data)
+        self.assertEqual(direct_income.data["revenue_total"], Decimal("900.0000"))
+        self.assertEqual(direct_income.data["cost_of_sales_total"], Decimal("90.0000"))
+        self.assertEqual(direct_income.data["expenses_total"], Decimal("75.0000"))
+        self.assertEqual(direct_income.data["net_profit"], Decimal("735.0000"))
+        self.assertEqual(direct_balance.data["current_year_profit"], Decimal("495.0000"))
+        self.assertEqual(direct_balance.data["difference"], Decimal("0.0000"))
+
+        call_command("rebuild_account_period_balances", company=self.company.pk, verbosity=0)
+        call_command("verify_account_period_balances", company=self.company.pk, verbosity=0)
+        state = AccountPeriodBalanceBuildState.objects.get(company=self.company)
+        self.assertTrue(state.is_complete)
+        self.assertIsNotNone(state.verified_at)
+
+        rolled_income = self.client.get(income_url)
+        rolled_balance = self.client.get(balance_url)
+        self.assertEqual(rolled_income.status_code, 200, rolled_income.data)
+        self.assertEqual(rolled_balance.status_code, 200, rolled_balance.data)
+        self.assertEqual(rolled_income.data, direct_income.data)
+        self.assertEqual(rolled_balance.data, direct_balance.data)
+
