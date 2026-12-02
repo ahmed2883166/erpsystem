@@ -45,11 +45,11 @@ export default function HrEmployeeAnnualLedgerPanel({companyId,employees}:{compa
   }
 
   function exportLedger() {
-    if(!employeeReport) return;
+    if(!employeeReport && !salaryHistory.length) return;
     const rows: (string|number)[][] = [
-      ["الفترة","تاريخ الصرف","البند","النوع","القيمة","حالة الدورة","رقم القيد"],
+      ["الفترة / تاريخ السريان","تاريخ الصرف","البند","النوع","القيمة","حالة الدورة","تفاصيل / رقم القيد"],
     ];
-    for(const period of employeeReport.periods) {
+    for(const period of employeeReport?.periods ?? []) {
       if(period.lines.length) {
         for(const line of period.lines) rows.push([
           `${period.period_start} - ${period.period_end}`,period.payment_date,line.name,
@@ -60,10 +60,16 @@ export default function HrEmployeeAnnualLedgerPanel({companyId,employees}:{compa
         rows.push([`${period.period_start} - ${period.period_end}`,period.payment_date,"إجمالي الدورة","",period.net_pay,statusLabels[period.status]||period.status,""]);
       }
     }
+    for(const item of salaryHistory) rows.push([
+      item.effective_date,"","تغيير الراتب",
+      {{annual_raise:"زيادة سنوية",promotion:"ترقية",adjustment:"تعديل"}[item.change_type]||item.change_type},
+      item.new_salary,"سجل تاريخي",
+      `السابق: ${item.previous_salary} · الفرق: ${Number(item.new_salary)-Number(item.previous_salary)} · السبب: ${item.reason||"—"}`,
+    ]);
     const csv="\uFEFF"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n");
     const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
     const url=URL.createObjectURL(blob); const anchor=document.createElement("a");
-    anchor.href=url; anchor.download=`employee-${employeeReport.employee_code}-ledger-${year}.csv`;
+    anchor.href=url; anchor.download=`employee-${selected?.code||employeeId}-ledger-${year}.csv`;
     anchor.click(); URL.revokeObjectURL(url);
   }
 
@@ -74,7 +80,7 @@ export default function HrEmployeeAnnualLedgerPanel({companyId,employees}:{compa
       <label>الموظف<select value={employeeId} onChange={event=>{setEmployeeId(event.target.value);setReport(null);setSalaryHistory([]);setLoadedEmployeeId(null);}}><option value="">اختر الموظف</option>{employees.map(item=><option key={item.id} value={item.id}>{item.code} — {item.full_name_ar}</option>)}</select></label>
       <label>السنة المالية<select value={year} onChange={event=>{setYear(event.target.value);setReport(null);setLoadedEmployeeId(null);}}>{yearOptions.map(item=><option key={item} value={item}>{item}</option>)}</select></label>
       <button type="button" className="primary-button" disabled={busy||!employeeId} onClick={()=>void loadLedger()}>{busy?"جارٍ التحميل…":<><AdmIcon name="reports" size={16}/> عرض السجل</>}</button>
-      <button type="button" className="subtle-button" disabled={!employeeReport} onClick={exportLedger}><AdmIcon name="export" size={16}/> تصدير CSV</button>
+      <button type="button" className="subtle-button" disabled={!employeeReport&&!salaryHistory.length} onClick={exportLedger}><AdmIcon name="export" size={16}/> تصدير CSV</button>
       <button type="button" className="subtle-button" disabled={!employeeReport} onClick={()=>window.print()}><AdmIcon name="print" size={16}/> طباعة / PDF</button>
     </div>
     {error&&<p className="form-error" role="alert">{error}</p>}
