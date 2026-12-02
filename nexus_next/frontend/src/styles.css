@@ -2666,3 +2666,41 @@ body { font-variant-numeric: lining-nums; }
   background: #493722;
   color: #f2c58a;
 }
+
+
+/* Keyboard, contrast and compact-screen finishing rules. */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #2f80ed;
+  outline-offset: 2px;
+}
+.sidebar :where(button, a, select):focus-visible {
+  outline-color: #9bc5ff;
+  outline-offset: 3px;
+}
+.sidebar .nav-group > p { color: #9babc1; }
+.sidebar .user-profile small,
+.sidebar .workspace small,
+.sidebar .help-card small { font-size: 11px; color: #aab9cd; }
+.sidebar .nav-group > p,
+.sidebar .workspace strong,
+.sidebar .user-profile strong { font-size: 12px; }
+.data-table-wrap td,
+.data-table-wrap th,
+.account-tree-code,
+.metric-value { font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .sidebar { overflow-y: auto; overscroll-behavior: contain; }
+  .topbar { min-width: 0; }
+  .report-actions { gap: 7px; }
+  .report-actions button { min-height: 40px; }
+}
+@media (prefers-contrast: more) {
+  .module-count,
+  .theme-preference,
+  .welcome-copy,
+  .section-heading p { color: #42536a; }
+  [data-theme="dark"] .module-count,
+  [data-theme="dark"] .theme-preference,
+  [data-theme="dark"] .welcome-copy,
+  [data-theme="dark"] .section-heading p { color: #d1dced; }
+}
