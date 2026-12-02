@@ -9,7 +9,7 @@ const statusLabels:Record<string,string> = {
 const methodLabels:Record<string,string> = {fixed:"مبلغ ثابت لكل موظف",percent_basic:"نسبة من الأساسي",per_day:"عدد أيام من اليومية"};
 const csvSafe = (value:unknown) => {
   const raw=String(value??"");
-  const safe=/^\\s*[=+@-]/.test(raw)?"'"+raw:raw;
+  const safe=/^\s*[=+@-]/.test(raw)?"'"+raw:raw;
   return '"'+safe.replace(/"/g,'""')+'"';
 };
 
@@ -99,7 +99,7 @@ export default function HrBonusManagementPanel({companyId,employees,canManage}:{
       ["رقم الدفعة","تاريخ الاستحقاق","الموظف","القسم","العملة","الراتب الأساسي وقت الاحتساب","قيمة المكافأة","طريقة الحساب","الحالة"],
       ...run.lines.map(line=>[run.number,run.effective_date,`${line.employee_code} — ${line.employee_name}`,line.department,line.currency,line.basic_salary_snapshot,line.amount,methodLabels[definitions.find(item=>item.id===run.component)?.method||""]||"",statusLabels[run.status]||run.status]),
     ];
-    const csv="\\uFEFF"+rows.map(row=>row.map(csvSafe).join(",")).join("\\r\\n");
+    const csv="\uFEFF"+rows.map(row=>row.map(csvSafe).join(",")).join("\r\n");
     const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
     const url=URL.createObjectURL(blob);const anchor=document.createElement("a");
     anchor.href=url;anchor.download=`bonus-${run.number}.csv`;anchor.click();URL.revokeObjectURL(url);
