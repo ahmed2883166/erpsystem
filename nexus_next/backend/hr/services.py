@@ -16,7 +16,7 @@ from approvals.services import refresh_financial_approval
 from treasury.models import TreasuryAccount, TreasuryTransaction
 from treasury.services import post_treasury_transaction
 
-from .models import AttendanceRecord, Employee, EmployeeComponent, EmployeeDisciplinaryAction, EmployeeLoan, LoanInstallment, LeaveRequest, PayrollCycle, PayrollPosting, PayrollResult, PayrollResultLine
+from .models import AttendanceRecord, Employee, EmployeeBonusLine, EmployeeBonusRun, EmployeeComponent, EmployeeDisciplinaryAction, EmployeeLoan, LoanInstallment, LeaveRequest, PayrollCycle, PayrollPosting, PayrollResult, PayrollResultLine
 
 
 CENT = Decimal("0.01")
@@ -168,6 +168,29 @@ def calculate_payroll_cycle(cycle_id, actor=None):
     ).filter(active_employee | resigned_in_period | retired_in_period).select_related(
         "currency", "branch", "department",
     )
+    eligible_employee_ids = set(employees.values_list("pk", flat=True))
+    bonus_lines = list(
+        EmployeeBonusLine.objects.select_for_update().filter(
+            run__company=cycle.company,
+            run__status=EmployeeBonusRun.Status.APPROVED,
+            run__effective_date__range=(cycle.period_start, cycle.period_end),
+        ).filter(
+            Q(run__payroll_cycle__isnull=True) | Q(run__payroll_cycle=cycle)
+        ).select_related("run", "run__component", "employee")
+    )
+    ineligible_bonus_employees = sorted({
+        line.employee_id for line in bonus_lines
+        if line.employee_id not in eligible_employee_ids
+    })
+    if ineligible_bonus_employees:
+        raise ValidationError(
+            "توجد مكافآت معتمدة لموظفين غير مشمولين بدورة المرتبات الحالية؛ راجع المستفيدين أو تاريخ الاستحقاق قبل الاحتساب."
+        )
+    bonus_by_employee = {}
+    for bonus_line in bonus_lines:
+        if not bonus_line.run.component.is_bonus or bonus_line.run.component.kind != PayrollComponent.Kind.EARNING:
+            raise ValidationError("تعريف مكافأة مرتبط بدفعة غير صالح؛ راجع إعداد المكافأة قبل احتساب المرتبات.")
+        bonus_by_employee.setdefault(bonus_line.employee_id, []).append(bonus_line)
     PayrollResultLine.objects.filter(result__cycle=cycle).delete()
     cycle.results.all().delete()
     totals = {"earnings": Decimal("0"), "employee_deductions": Decimal("0"), "employer_share": Decimal("0"), "net": Decimal("0"), "company_cost": Decimal("0")}
@@ -301,6 +324,28 @@ def calculate_payroll_cycle(cycle_id, actor=None):
             else:
                 employer_share += amount
             lines.append((component, component.code, component.name_ar, component.kind, amount, component.kind == component.Kind.EMPLOYER_SHARE, {"method": component.method, "assigned_value": str(assignment.value), "overtime_hours": str(overtime_hours)}))
+        # Approved one-off bonus batches are included exactly once in the payroll cycle
+        # whose date range contains their effective date.
+        for bonus_line in bonus_by_employee.get(employee.pk, []):
+            component = bonus_line.run.component
+            amount = money(bonus_line.amount)
+            earnings += amount
+            if component.affects_taxable_base:
+                taxable_base += amount
+            if component.affects_insurance_base:
+                insurance_base += amount
+            lines.append((
+                component, f"BONUS-{bonus_line.run_id}", component.name_ar, "earning",
+                amount, False,
+                {
+                    "method": component.method,
+                    "bonus_run_id": bonus_line.run_id,
+                    "bonus_run_number": bonus_line.run.number,
+                    "effective_date": bonus_line.run.effective_date.isoformat(),
+                    "basic_salary_snapshot": str(bonus_line.basic_salary_snapshot),
+                    **bonus_line.calculation_snapshot,
+                },
+            ))
         # Employee social-insurance contributions reduce the Egyptian annual
         # salary-tax base. Calculate them before progressive tax regardless of
         # the order in which statutory components were assigned to the employee.
@@ -426,6 +471,11 @@ def calculate_payroll_cycle(cycle_id, actor=None):
     cycle.reviewed_by = None
     cycle.reviewed_at = None
     cycle.save(update_fields=("status", "calculated_by", "calculated_at", "reviewed_by", "reviewed_at", "updated_at"))
+    if bonus_lines:
+        EmployeeBonusRun.objects.filter(
+            pk__in={line.run_id for line in bonus_lines},
+            payroll_cycle__isnull=True,
+        ).update(payroll_cycle=cycle)
     return {"cycle_id": cycle.pk, "employee_count": len(employees), **{key: str(money(value)) for key, value in totals.items()}}
 
 @transaction.atomic
@@ -547,6 +597,9 @@ def post_payroll_cycle(cycle_id, actor=None):
     cycle.journal_entry = JournalEntry.objects.get(pk=posted[0]["journal_entry_id"])
     cycle.status = PayrollCycle.Status.POSTED
     cycle.save(update_fields=("journal_entry", "status", "updated_at"))
+    EmployeeBonusRun.objects.filter(
+        payroll_cycle=cycle, status=EmployeeBonusRun.Status.APPROVED,
+    ).update(status=EmployeeBonusRun.Status.INCLUDED)
     return {"cycle_id": cycle.pk, "status": cycle.status, "postings": posted}
 
 @transaction.atomic
