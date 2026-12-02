@@ -203,10 +203,7 @@ def calculate_payroll_cycle(cycle_id, actor=None):
                 unpaid_dates.add(day)
                 approved_unpaid_dates.add(day)
                 day += timedelta(days=1)
-        if not attendance_count and employee.status == Employee.Status.UNPAID_LEAVE and not approved_unpaid:
-            payable_days = Decimal("0")
-        else:
-            payable_days = max(Decimal("0"), base_payable_days - Decimal(len(unpaid_dates)))
+        payable_days = max(Decimal("0"), base_payable_days - Decimal(len(unpaid_dates)))
         try:
             daily_divisor = Decimal(str((cycle.rule_set.configuration if cycle.rule_set_id else {}).get("monthly_daily_divisor", 30)))
         except (InvalidOperation, TypeError, ValueError) as exc:
