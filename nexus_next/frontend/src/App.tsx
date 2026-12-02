@@ -709,6 +709,21 @@ export default function App() {
   const [active, setActive] = useState<Section>("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  // Keep the mobile drawer modal to touch and keyboard users while it is open.
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSidebarOpen(false);
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [sidebarOpen]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [companyId, setCompanyId] = useState<number | null>(null);
   const [membershipRole, setMembershipRole] = useState<CompanyMembership["role"] | null>(null);
@@ -1008,7 +1023,7 @@ const postDraft = async (entry: Journal) => {
   return (
     <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`} dir="rtl" data-theme={effectiveTheme}>
       {sidebarOpen && <button className="mobile-scrim" aria-label="إغلاق القائمة" onClick={() => setSidebarOpen(false)} />}
-      <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
+      <aside id="app-sidebar" className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`} aria-label="القائمة الرئيسية">
         <div className="brand-lockup"><div className="brand-symbol">A</div><div><strong>ADMRAIL</strong><span>ENTERPRISE PLATFORM</span></div>
           <button className="sidebar-collapse-toggle" type="button" onClick={() => setSidebarCollapsed(value => !value)} aria-label={sidebarCollapsed ? "توسيع القائمة" : "طي القائمة"} title={sidebarCollapsed ? "توسيع القائمة" : "طي القائمة"}>{sidebarCollapsed ? "⟨" : "⟩"}</button><button className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="إغلاق القائمة">×</button></div>
         <div className="workspace"><div className="workspace-avatar">AE</div><div><strong>مساحة العمل</strong><small>{selectedCompany?.name_ar || "اختر الشركة"}</small></div>
@@ -1025,7 +1040,7 @@ const postDraft = async (entry: Journal) => {
           <div className="user-profile"><div className="user-avatar">{(currentEmployeeProfile?.full_name_ar || currentUser?.display_name || "م").slice(0, 1)}</div><div><strong>{currentEmployeeProfile?.full_name_ar || currentUser?.display_name || "مستخدم النظام"}</strong><small>{currentEmployeeProfile ? `رقم وظيفي: ${currentEmployeeProfile.code}` : currentUser?.username || "حساب النظام"}</small></div><span>•••</span></div></div>
       </aside>
       <main className="main-area">
-        <header className="topbar"><div className="topbar-start"><button className="menu-toggle" onClick={() => setSidebarOpen(true)} aria-label="فتح القائمة">☰</button>
+        <header className="topbar"><div className="topbar-start"><button className="menu-toggle" type="button" onClick={() => setSidebarOpen(true)} aria-label="فتح القائمة" aria-expanded={sidebarOpen} aria-controls="app-sidebar">☰</button>
           <div className="breadcrumb"><span>Admrail ERP v2</span><b>/</b>{current?.label}</div></div>
           <div className="topbar-actions"><div className="period-select"><span className="period-dot" /> {selectedCompany?.name_ar || "لا توجد شركة"} <span>⌄</span></div>
             <div className="user-identity" title={currentUser?.username || ""}><strong>{currentEmployeeProfile?.full_name_ar || currentUser?.display_name || currentUser?.username || "مستخدم النظام"}</strong><small>{currentEmployeeProfile?.branch__name_ar || currentUser?.username || ""}</small></div>

@@ -314,7 +314,7 @@ const renderNode = (item: Account, depth = 0, ancestors: ReadonlySet<number> = n
   return <section className="work-panel accounts-premium-panel">
     <div className="accounts-hero">
       <div className="accounts-hero-copy">
-        <span className="accounts-eyebrow">FINANCIAL STRUCTURE · NEXUS ERP</span>
+        <span className="accounts-eyebrow">FINANCIAL STRUCTURE · ADMRAIL ERP V2</span>
         <h2>دليل الحسابات</h2>
         <p>شجرة مالية موحدة، مرنة حسب النشاط، وأرقام حسابات مستقلة عن منطق الترحيل المحاسبي.</p>
         <div className="accounts-company-line"><strong>{companyName || "الشركة"}</strong>{template?.activity_label && <span>{template.activity_label}</span>}</div>
@@ -422,7 +422,7 @@ const renderNode = (item: Account, depth = 0, ancestors: ReadonlySet<number> = n
     </div>
 
     <div className="account-tree-shell">
-      <div className="account-tree-columns"><span>الحساب</span><span>الاسم / الدور المحاسبي</span><span>التصنيف</span><span>الحالة</span></div>
+      <div className="account-tree-columns" aria-hidden="true"><span></span><span></span><span>كود الحساب</span><span>اسم الحساب</span><span>التفاصيل</span><span>الدور المحاسبي</span><span>التصنيف</span><span>الحالة</span></div>
       {roots.length ? <ul className="account-tree-root">{roots.map(item => renderNode(item))}</ul> :
         <div className="account-tree-empty"><span>⌕</span><strong>{accounts.length ? "لا توجد نتائج مطابقة" : "دليل الحسابات لم يُجهز بعد"}</strong><p>{accounts.length ? "غيّر كلمات البحث أو الفلتر المختار." : "استخدم قالب النشاط بالأعلى لإنشاء الهيكل المحاسبي الأولي."}</p></div>}
     </div>

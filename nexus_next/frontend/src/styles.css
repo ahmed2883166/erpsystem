@@ -2489,3 +2489,75 @@ body { color:var(--ui-text); font-family:"Segoe UI",Tahoma,Arial,sans-serif; lin
 .account-tree-node.is-selected>.account-tree-row{background:#edf5ff;box-shadow:inset -3px 0 #3978bc}
 @media(max-width:1000px){.account-tree-row{grid-template-columns:22px 22px 75px minmax(120px,1.5fr) auto minmax(90px,auto) 68px 52px}}
 @media(max-width:700px){.account-tree-columns{min-width:650px}.account-tree-root{min-width:650px}.account-tree-row{grid-template-columns:22px 22px 78px minmax(145px,1fr) auto minmax(90px,auto) 65px 50px}}
+
+
+/* AdmRail v2 UI consistency pass: readable data, stable tables and accessible drawer. */
+:root {
+  font-family: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+  font-synthesis: none;
+}
+body { font-variant-numeric: lining-nums; }
+.data-table-wrap { min-width: 0; max-width: 100%; }
+.data-table-wrap table { font-size: 13px; }
+.data-table-wrap th { font-size: 12px; }
+.data-table-wrap td { font-size: 13px; }
+.data-table-wrap th, .data-table-wrap td { line-height: 1.55; }
+.report-actions { position: static !important; inset: auto !important; z-index: auto; }
+.report-actions button { flex: 0 0 auto; }
+.account-tree-shell { min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+.account-tree-columns,
+.account-tree-row { min-width: 790px; }
+.account-tree-columns {
+  grid-template-columns: 22px 22px minmax(92px,.55fr) minmax(150px,1.4fr) 66px minmax(150px,1fr) 76px 68px;
+  align-items: center;
+}
+.account-tree-row {
+  grid-template-columns: 22px 22px minmax(92px,.55fr) minmax(150px,1.4fr) 66px minmax(150px,1fr) 76px 68px;
+}
+.account-tree-code { font-size: 12px; font-variant-numeric: tabular-nums; }
+.account-tree-name { font-size: 12px; line-height: 1.5; }
+.account-role-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.account-role-chip { font-size: 10px; white-space: normal; line-height: 1.4; }
+.account-tree-type, .account-tree-status { font-size: 10px; }
+.account-tree-columns { font-size: 11px; }
+.account-tree-details-button { white-space: nowrap; padding: 6px 8px; font-size: 11px; }
+.account-tree-toolbar-title p,
+.account-tree-legend { font-size: 11px; line-height: 1.6; }
+.accounts-stat-grid article span,
+.accounts-stat-grid article small { font-size: 11px; }
+.template-copy p { font-size: 12px; line-height: 1.6; }
+.template-copy small { font-size: 11px; }
+.mobile-scrim { touch-action: none; }
+@media (max-width: 760px) {
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    width: min(85vw, 300px);
+    height: 100dvh;
+    max-height: 100dvh;
+    overscroll-behavior: contain;
+    z-index: 30;
+  }
+  .sidebar-open { transform: translateX(0); }
+  .mobile-scrim { z-index: 29; }
+  .topbar-actions { min-width: 0; }
+  .theme-preference > span { display: none; }
+  .theme-select { max-width: 112px; }
+  .report-actions { position: static !important; flex-wrap: wrap; }
+  .account-tree-shell { margin-inline: 12px; }
+  .account-tree-toolbar { padding-inline: 14px; }
+}
+@media (max-width: 430px) {
+  .topbar { gap: 8px; }
+  .topbar-start { min-width: 0; }
+  .breadcrumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar-actions { gap: 5px; }
+  .user-identity { display: none; }
+  .theme-select { max-width: 96px; padding-inline: 5px; }
+  .account-tree-columns, .account-tree-row { min-width: 790px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar { transition: none !important; }
+}
