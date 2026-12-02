@@ -22,7 +22,7 @@ export default function HrBonusManagementPanel({companyId,employees,canManage}:{
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
   const [definitionDraft,setDefinitionDraft]=useState({code:"",name_ar:"",method:"fixed" as "fixed"|"percent_basic"|"per_day",default_value:"",affects_taxable_base:false,affects_insurance_base:false});
-  const [runDraft,setRunDraft]=useState({component:"",effective_date:new Date().toISOString().slice(0,10),scope:"all" as "all"|"permanent"|"comprehensive_reward"|"temporary"|"department"|"selected",department:"",employee_ids:[] as number[],excluded_employee_ids:[] as number[]});
+  const [runDraft,setRunDraft]=useState({component:"",effective_date:(()=>{const today=new Date();return `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;})(),scope:"all" as "all"|"permanent"|"comprehensive_reward"|"temporary"|"department"|"selected",department:"",employee_ids:[] as number[],excluded_employee_ids:[] as number[]});
   const departments=useMemo(()=>{
     const values=new Map<number,string>();
     employees.forEach(employee=>{if(employee.department&&employee.department_name)values.set(employee.department,employee.department_name);});
