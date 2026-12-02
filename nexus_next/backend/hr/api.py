@@ -783,12 +783,33 @@ class EmployeeBonusRunViewSet(CompanyScopedViewSet):
         component = run.component
         if not component.is_active or not component.is_bonus or component.kind != PayrollComponent.Kind.EARNING:
             raise ValidationError("تعريف المكافأة غير نشط أو غير صالح.")
+        no_exit_date_before_effective = (
+            (Q(termination_date__isnull=True) | Q(termination_date__gte=run.effective_date))
+            & (Q(pension_date__isnull=True) | Q(pension_date__gte=run.effective_date))
+        )
+        active_on_effective_date = (
+            Q(status__in=(Employee.Status.ACTIVE, Employee.Status.LEAVE, Employee.Status.UNPAID_LEAVE))
+            & ~Q(employment_status__in=(Employee.EmploymentStatus.RESIGNED, Employee.EmploymentStatus.RETIRED))
+            & no_exit_date_before_effective
+        )
+        resigned_on_effective_date = (
+            (Q(status=Employee.Status.RESIGNED) | Q(employment_status=Employee.EmploymentStatus.RESIGNED))
+            & Q(termination_date__gte=run.effective_date)
+            & no_exit_date_before_effective
+        )
+        retired_on_effective_date = (
+            (Q(status=Employee.Status.RETIRED) | Q(employment_status=Employee.EmploymentStatus.RETIRED))
+            & (
+                Q(pension_date__gte=run.effective_date)
+                | Q(pension_date__isnull=True, termination_date__gte=run.effective_date)
+            )
+            & no_exit_date_before_effective
+        )
         employees = Employee.objects.filter(
             company_id=run.company_id,
             hire_date__lte=run.effective_date,
         ).filter(
-            Q(termination_date__isnull=True) | Q(termination_date__gte=run.effective_date),
-            Q(pension_date__isnull=True) | Q(pension_date__gte=run.effective_date),
+            active_on_effective_date | resigned_on_effective_date | retired_on_effective_date
         ).select_related("currency", "branch", "department").select_for_update(of=("self",)).order_by("code")
         if run.scope == EmployeeBonusRun.Scope.DEPARTMENT:
             employees = employees.filter(department_id=run.department_id)
