@@ -105,7 +105,206 @@ try {
             [IO.File]::WriteAllText($StateFile, ($SetupState | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
         }
         $DbRole = [string]$SetupState.DbRole
-        if ($DbRole -notmatch '^[a-z][a-z0-9_]{2,62}$') { throw "The application database role in the checkpoint is invalid." }
+        if ($DbRole -notmatch '^[a-z][a-z0-9_]{2,62}
+        if ($DatabaseName -notmatch '^[a-z][a-z0-9_]{2,62}$' -or $DatabaseName -in @("postgres","template0","template1")) { throw "The database name in the setup checkpoint is invalid. Keep the checkpoint and contact support." }
+    } else {
+        $DatabaseName = Read-DatabaseName "Enter the NEW AdmRail database name [admrail_db]"
+        $ExistingDb = Invoke-Psql "postgres" "SELECT 1 FROM pg_database WHERE datname = '$DatabaseName';"
+        $DbRole = "ar_" + $DatabaseName.Substring(0, [Math]::Min(40, $DatabaseName.Length)) + "_" + ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($DatabaseName))).Replace("-", "").Substring(0,8).ToLowerInvariant())
+        $ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = '$DbRole';"
+        if ($ExistingRole -or $ExistingDb) {
+            throw "The application role ($DbRole) or requested database ($DatabaseName) already exists. Nothing was changed. Choose another database name or use Existing Client; do not delete existing data."
+        }
+
+        $Bytes = New-Object byte[] 36
+        $Rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $Rng.GetBytes($Bytes) } finally { $Rng.Dispose() }
+        $DbPassword = [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+','A').Replace('/','B')
+        $SecretBytes = New-Object byte[] 64
+        $Rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $Rng.GetBytes($SecretBytes) } finally { $Rng.Dispose() }
+        $DjangoSecret = [Convert]::ToBase64String($SecretBytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+        $GeneratedKeys = @(& $Python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()); print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()); print(secrets.token_urlsafe(48))")
+        if ($LASTEXITCODE -ne 0 -or $GeneratedKeys.Count -ne 3) { throw "Could not generate independent encryption and HMAC keys." }
+        $SetupState = [ordered]@{
+            version = 1
+            DatabaseName = $DatabaseName
+            DbRole = $DbRole
+            DbPassword = $DbPassword
+            DjangoSecret = $DjangoSecret
+            MfaKey = [string]$GeneratedKeys[0]
+            FieldKey = [string]$GeneratedKeys[1]
+            FieldHashKey = [string]$GeneratedKeys[2]
+        }
+        $StateTemp = "$StateFile.$([guid]::NewGuid().ToString('N')).tmp"
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+        try {
+            [IO.File]::WriteAllText($StateTemp, ($SetupState | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
+            & (Join-Path $env:SystemRoot "System32\icacls.exe") $StateTemp /inheritance:r /grant:r "$($identity):F" "SYSTEM:F" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not restrict access to the first-time setup checkpoint." }
+            Move-Item -LiteralPath $StateTemp -Destination $StateFile -ErrorAction Stop
+        } finally {
+            if (Test-Path -LiteralPath $StateTemp) { Remove-Item -LiteralPath $StateTemp -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
+    $DbPassword = [string]$SetupState.DbPassword
+    $DjangoSecret = [string]$SetupState.DjangoSecret
+    $GeneratedKeys = @([string]$SetupState.MfaKey,[string]$SetupState.FieldKey,[string]$SetupState.FieldHashKey)
+    $DatabaseName = [string]$SetupState.DatabaseName
+    $DbRole = [string]$SetupState.DbRole
+    if ($DatabaseName -notmatch '^[a-z][a-z0-9_]{2,62}$' -or $DatabaseName -in @("postgres","template0","template1")) { throw "The requested AdmRail database name is invalid." }
+    if ($DbRole -notmatch '^[a-z][a-z0-9_]{2,62}$') { throw "The application database role is invalid." }
+    # Inspect any pre-existing database before changing roles or credentials.
+    # Existing databases are never adopted, re-owned, or modified by first-time setup.
+    $ExistingDb = Invoke-Psql "postgres" "SELECT 1 FROM pg_database WHERE datname = '$DatabaseName';"
+    if ($ExistingDb) {
+        $DatabaseOwner = Invoke-Psql "postgres" "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '$DatabaseName';"
+        if ($DatabaseOwner -ne $DbRole) {
+            throw "$DatabaseName already exists and is not owned by this setup's dedicated role. It was not modified. Choose a different database name or use Existing Client."
+        }
+        $DatabaseObjects = Invoke-Psql $DatabaseName "SELECT (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%') + (SELECT count(*) FROM pg_namespace WHERE nspname NOT IN ('pg_catalog','information_schema') AND nspname NOT LIKE 'pg_toast%' AND nspname <> 'public');"
+        if ([int]$DatabaseObjects -gt 0) {
+            throw "$DatabaseName contains database objects while backend\.env is missing. Setup will not run migrations against an unknown database. Keep it and contact support."
+        }
+        Write-Host "The empty database owned by this setup checkpoint is safe to resume." -ForegroundColor Yellow
+    }
+
+    $SqlPassword = $DbPassword.Replace("'", "''")
+    $ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = '$DbRole';"
+    if ($ExistingRole) {
+        # The random role name is stored in the protected checkpoint before role creation.
+        # Reusing it is required when setup was interrupted after CREATE ROLE but before CREATE DATABASE.
+        $null = Invoke-AdminSqlFile "ALTER ROLE `"$DbRole`" LOGIN PASSWORD '$SqlPassword';"
+    } else {
+        $null = Invoke-AdminSqlFile "CREATE ROLE `"$DbRole`" LOGIN PASSWORD '$SqlPassword';"
+    }
+
+    if (-not $ExistingDb) {
+        $null = Invoke-AdminSqlFile "CREATE DATABASE `"$DatabaseName`" OWNER `"$DbRole`" ENCODING 'UTF8';"
+    }
+    Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+
+    $EnvText = Get-Content -LiteralPath $EnvExample -Raw
+    $Replacements = @{
+        "DJANGO_SECRET_KEY" = $DjangoSecret
+        "MFA_ENCRYPTION_KEY" = $GeneratedKeys[0]
+        "FIELD_ENCRYPTION_KEY" = $GeneratedKeys[1]
+        "FIELD_HASH_KEY" = $GeneratedKeys[2]
+        "DJANGO_DEBUG" = "False"
+        "DJANGO_ALLOWED_HOSTS" = "127.0.0.1,localhost"
+        "POSTGRES_DB" = $DatabaseName
+"POSTGRES_USER" = $DbRole
+        "POSTGRES_PASSWORD" = $DbPassword
+        "POSTGRES_HOST" = "127.0.0.1"
+        "POSTGRES_PORT" = "5432"
+    }
+    foreach ($Key in $Replacements.Keys) {
+        $Pattern = "(?m)^" + [regex]::Escape($Key) + "=.*$"
+        $EnvText = [regex]::Replace($EnvText, $Pattern, "$Key=$($Replacements[$Key])")
+    }
+    $ProtectSecretFile = Join-Path $Root "scripts\Protect-Admrail-SecretFile.ps1"
+    if (-not (Test-Path -LiteralPath $ProtectSecretFile)) { throw "Secret-file protection script is missing." }
+    $EnvTemp = Join-Path $Backend (".env.setup-" + [guid]::NewGuid().ToString("N") + ".tmp")
+    try {
+        [IO.File]::WriteAllText($EnvTemp, "", (New-Object System.Text.UTF8Encoding($false)))
+        & $ProtectSecretFile -Path $EnvTemp
+        $protectSucceeded = $?
+        if (-not $protectSucceeded) { throw "Could not protect the temporary environment file. Keep the setup checkpoint and do not delete the database." }
+        [IO.File]::WriteAllText($EnvTemp, $EnvText, (New-Object System.Text.UTF8Encoding($false)))
+        Move-Item -LiteralPath $EnvTemp -Destination $EnvFile -ErrorAction Stop
+    } finally {
+        if (Test-Path -LiteralPath $EnvTemp -PathType Leaf) { Remove-Item -LiteralPath $EnvTemp -Force -ErrorAction SilentlyContinue }
+    }
+    if (Test-Path -LiteralPath $StateFile -PathType Leaf) {
+        Remove-Item -LiteralPath $StateFile -Force -ErrorAction Stop
+    }
+
+    $env:DJANGO_SETTINGS_MODULE = "config.settings"
+    Push-Location $Backend
+    try {
+        Write-Host "Checking application configuration..." -ForegroundColor Cyan
+        & $Python manage.py check
+        if ($LASTEXITCODE -ne 0) { throw "Django configuration check failed." }
+
+        Write-Host "Creating database tables..." -ForegroundColor Cyan
+        & $Python manage.py migrate --noinput
+        if ($LASTEXITCODE -ne 0) { throw "Database migration failed. The new database was not deleted." }
+
+        Write-Host "Preparing default currencies and reference data..." -ForegroundColor Cyan
+        & $Python manage.py seed_reference_data
+        if ($LASTEXITCODE -ne 0) { throw "Could not prepare default currencies and reference data." }
+
+        $Username = Read-Host "Choose the platform owner username (separate from every company manager)"
+        if ([string]::IsNullOrWhiteSpace($Username) -or $Username -notmatch "^[A-Za-z0-9_.@+-]{3,150}$") {
+            throw "Username must be 3-150 characters and use only letters, numbers, . _ @ + -"
+        }
+        $Email = Read-Host "Platform owner email address"
+        if ([string]::IsNullOrWhiteSpace($Email)) { throw "Administrator email is required." }
+        try { $ParsedEmail = [System.Net.Mail.MailAddress]::new($Email.Trim()) }
+        catch { throw "Enter a valid administrator email address." }
+        if ($ParsedEmail.Address -cne $Email.Trim()) { throw "Enter only the email address, without a display name." }
+        $Email = $ParsedEmail.Address
+        $AdminAppPassword = Read-PlainSecret "Choose platform owner password (minimum 12 characters)"
+        if ($AdminAppPassword.Length -lt 12) { throw "Administrator password must be at least 12 characters." }
+
+        $env:DJANGO_SUPERUSER_USERNAME = $Username
+        $env:DJANGO_SUPERUSER_EMAIL = $Email
+        $env:DJANGO_SUPERUSER_PASSWORD = $AdminAppPassword
+        $ValidationCode = @'
+import os
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+candidate = get_user_model()(username=os.environ["DJANGO_SUPERUSER_USERNAME"], email=os.environ["DJANGO_SUPERUSER_EMAIL"])
+validate_password(os.environ["DJANGO_SUPERUSER_PASSWORD"], candidate)
+'@
+        & $Python manage.py shell -c $ValidationCode
+        if ($LASTEXITCODE -ne 0) { throw "Administrator password did not pass the configured Django password validators." }
+        & $Python manage.py createsuperuser --noinput
+        if ($LASTEXITCODE -ne 0) { throw "Could not create the platform owner account." }
+        Remove-Item Env:DJANGO_SUPERUSER_PASSWORD -ErrorAction SilentlyContinue
+        Remove-Item Env:DJANGO_SUPERUSER_USERNAME -ErrorAction SilentlyContinue
+        Remove-Item Env:DJANGO_SUPERUSER_EMAIL -ErrorAction SilentlyContinue
+        $AdminAppPassword = $null
+
+        & $Python manage.py bootstrap_platform_owner --username $Username
+        if ($LASTEXITCODE -ne 0) { throw "Could not register the separate platform owner identity." }
+    }
+    finally {
+        Remove-Item Env:DJANGO_SUPERUSER_PASSWORD -ErrorAction SilentlyContinue
+        Remove-Item Env:DJANGO_SUPERUSER_USERNAME -ErrorAction SilentlyContinue
+        Remove-Item Env:DJANGO_SUPERUSER_EMAIL -ErrorAction SilentlyContinue
+        $AdminAppPassword = $null
+        Pop-Location
+    }
+
+    Write-Host ""
+    Write-Host "Admrail first-time setup completed. The platform owner account is separate from all company manager accounts." -ForegroundColor Green
+    Write-Host "Local-only test: double-click run-admrail.cmd, then open http://127.0.0.1:8000" -ForegroundColor Green
+    Write-Host "For private LAN use: run Configure-Admrail-LAN.cmd, then open Admrail-Control-Center.cmd." -ForegroundColor Green
+    Write-Host "The database password and Django secret are stored in backend\.env. Keep that file private." -ForegroundColor Yellow
+    Read-Host "Press Enter to close"
+}
+catch {
+    Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+    Remove-Item Env:DJANGO_SUPERUSER_PASSWORD -ErrorAction SilentlyContinue
+    Write-Host ""
+    Write-Host "SETUP STOPPED: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "No existing database was dropped or overwritten. Do not delete the selected database or backend\.env to retry." -ForegroundColor Yellow
+    if (Test-Path -LiteralPath $EnvFile) {
+        Write-Host "Recovery: backend\\.env exists. Keep it and choose Existing Client > Repair in Owner Toolkit; do not run New Client again." -ForegroundColor Yellow
+    } elseif (Test-Path -LiteralPath $StateFile) {
+        Write-Host "A protected first-time setup checkpoint was retained. Start Owner Toolkit > New Client and run Initialize/Resume again; it reuses the same generated credentials and checks the existing database before continuing." -ForegroundColor Yellow
+    } else {
+Write-Host "No resumable checkpoint exists. Do not rerun blindly or delete the selected database or its application role; use diagnostics and contact support." -ForegroundColor Yellow
+    }
+    Read-Host "Press Enter to close"
+    exit 1
+}
+) { throw "The application database role in the checkpoint is invalid." }
+        if ($DbRole -eq "admrail_app") {
+            throw "This legacy checkpoint uses the shared admrail_app role. Setup will not rotate that shared password or risk breaking another database. Keep all databases unchanged and contact support for a controlled migration."
+        }
         if ($DatabaseName -notmatch '^[a-z][a-z0-9_]{2,62}$' -or $DatabaseName -in @("postgres","template0","template1")) { throw "The database name in the setup checkpoint is invalid. Keep the checkpoint and contact support." }
     } else {
         $DatabaseName = Read-DatabaseName "Enter the NEW AdmRail database name [admrail_db]"
