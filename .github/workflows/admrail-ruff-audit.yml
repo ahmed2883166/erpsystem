@@ -34,7 +34,7 @@ jobs:
           ruff check . --select F821,B905,S310,S608,S603 --exclude "*tests*" --output-format concise | tee ruff-targeted-audit.txt
       - name: Enforce loop-variable and exception-handling checks
         run: |
-          ruff check . --select B007,S110,S106 --per-file-ignores "*/tests_*.py:S106" --per-file-ignores "*/test_*.py:S106" --output-format concise
+          ruff check . --select B007,S110,S106 --per-file-ignores "*/tests.py:S106" --per-file-ignores "*/tests_*.py:S106" --per-file-ignores "*/test_*.py:S106" --output-format concise
       - name: Upload targeted Ruff report
         if: always()
         uses: actions/upload-artifact@v4

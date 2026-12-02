@@ -559,7 +559,7 @@ class SubledgerReconciliationView(APIView):
         statutory_balances = {}
         statutory_extra_accounts = {}
         statutory_unassigned = {}
-        for key, method, kind, display_only, role, label in statutory_specs:
+        for key, method, kind, display_only, role, _label in statutory_specs:
             source_lines = PayrollResultLine.objects.filter(
                 result__cycle__postings__in=active_payroll_postings,
                 result__cycle__postings__branch_id=F("result__employee__branch_id"),

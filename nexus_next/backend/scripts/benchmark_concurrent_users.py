@@ -239,7 +239,7 @@ def main():
 
         elapsed = time.perf_counter() - start_stage
         by_name = {}
-        for name, status_code, duration in samples:
+        for name, _status_code, duration in samples:
             by_name.setdefault(name, []).append(duration)
         stats = {
             name: {

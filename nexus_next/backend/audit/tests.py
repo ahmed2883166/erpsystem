@@ -586,7 +586,7 @@ class AuditEventApiTests(TestCase):
 
 
     def test_document_history_paginates_and_omits_network_identifiers(self):
-        for index in range(3):
+        for _ in range(3):
             AuditEvent.objects.create(
                 actor=self.user, company=self.company, branch=self.branch,
                 action="update", resource="sales/invoices", object_id="88",
