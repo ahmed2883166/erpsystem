@@ -1914,6 +1914,7 @@ class SalaryIncreaseDecisionServiceTests(TestCase):
         with self.assertRaises(ValidationError):
             preview_salary_increase(second)
 
+        first.refresh_from_db()
         self.assertEqual(first.status, self.Decision.Status.APPROVED)
         self.assertFalse(second.lines.exists())
 
