@@ -1904,11 +1904,27 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
                 raise PermissionDenied("لا تملك صلاحية الوصول إلى الفرع المحدد.")
             cycles = cycles.filter(results__employee__branch_id=int(branch_raw)).distinct()
 
+        employee_raw = request.query_params.get("employee")
+        employee_id = None
+        if employee_raw:
+            if not employee_raw.isdigit():
+                raise ValidationError({"employee": "معرّف الموظف غير صحيح."})
+            employee_id = int(employee_raw)
+            employee = Employee.objects.filter(
+                pk=employee_id, company_id=company_id,
+            ).select_related("branch").first()
+            if not employee:
+                raise ValidationError({"employee": "الموظف غير تابع للشركة المحددة."})
+            if not can_access_branch(request.user, employee.branch_id, company_id):
+                raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع الموظف المحدد.")
+
         results = PayrollResult.objects.filter(cycle__in=cycles).select_related(
-            "employee", "employee__branch", "employee__department", "cycle"
+            "employee", "employee__branch", "employee__department", "employee__currency", "cycle"
         ).prefetch_related("lines", "cycle__postings")
         if branch_raw:
             results = results.filter(employee__branch_id=int(branch_raw))
+        if employee_id:
+            results = results.filter(employee_id=employee_id)
         results = results.order_by("employee__code", "cycle__period_start")
         employees = {}
         totals = {
