@@ -792,6 +792,12 @@ class EmployeeBonusRunViewSet(CompanyScopedViewSet):
         ).select_related("currency", "branch", "department").order_by("code")
         if run.scope == EmployeeBonusRun.Scope.DEPARTMENT:
             employees = employees.filter(department_id=run.department_id)
+        elif run.scope == EmployeeBonusRun.Scope.PERMANENT:
+            employees = employees.filter(employment_status=Employee.EmploymentStatus.PERMANENT)
+        elif run.scope == EmployeeBonusRun.Scope.COMPREHENSIVE_REWARD:
+            employees = employees.filter(employment_status=Employee.EmploymentStatus.COMPREHENSIVE_REWARD)
+        elif run.scope == EmployeeBonusRun.Scope.TEMPORARY:
+            employees = employees.filter(contract_type=Employee.ContractType.TEMPORARY)
         elif run.scope == EmployeeBonusRun.Scope.SELECTED:
             employees = employees.filter(pk__in=run.employee_ids)
         if run.excluded_employee_ids:
