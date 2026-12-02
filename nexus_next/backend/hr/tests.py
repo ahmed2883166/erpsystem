@@ -1968,3 +1968,76 @@ class SalaryIncreasePerEmployeeApplicationTests(TestCase):
         self.assertEqual(
             self.employee_b.salary_history.get().new_salary, Decimal("22000.00"),
         )
+
+
+class PayrollStaticUnpaidLeaveAndExitDateTests(TestCase):
+    def setUp(self):
+        self.currency = Currency.objects.get_or_create(
+            code="EGP", defaults={"name_ar": "جنيه مصري"},
+        )[0]
+        self.company = Company.objects.create(
+            code="HR-LEAVE-EXIT-GUARD", name_ar="شركة اختبار الإجازة ونهاية الخدمة",
+            country="EG", activity="commercial", base_currency=self.currency,
+        )
+        self.branch = Branch.objects.create(
+            company=self.company, code="MAIN", name_ar="الرئيسي", is_head_office=True,
+        )
+
+    def employee(self, code, **overrides):
+        values = {
+            "company": self.company, "code": code, "full_name_ar": code,
+            "branch": self.branch, "hire_date": date(2025, 1, 1),
+            "basic_salary": Decimal("10000"), "currency": self.currency,
+        }
+        values.update(overrides)
+        return Employee.objects.create(**values)
+
+    def cycle(self):
+        start = date(2026, 1, 1)
+        return PayrollCycle.objects.create(
+            company=self.company, period_start=start, period_end=date(2026, 1, 31),
+            payment_date=date(2026, 1, 31),
+        )
+
+    def test_static_unpaid_leave_pauses_basic_allowances_and_deductions_without_leave_request(self):
+        employee = self.employee(
+            "EMP-STATIC-UNPAID",
+            status=Employee.Status.UNPAID_LEAVE,
+            employment_status=Employee.EmploymentStatus.PERMANENT,
+        )
+        for code, kind in (
+            ("STATIC-ALLOW", PayrollComponent.Kind.EARNING),
+            ("STATIC-DEDUCT", PayrollComponent.Kind.DEDUCTION),
+        ):
+            component = PayrollComponent.objects.create(
+                company=self.company, code=code, name_ar=code,
+                kind=kind, method=PayrollComponent.Method.FIXED,
+            )
+            EmployeeComponent.objects.create(
+                employee=employee, component=component,
+                value=Decimal("500"), effective_from=date(2026, 1, 1),
+            )
+
+        cycle = self.cycle()
+        calculate_payroll_cycle(cycle.pk)
+        result = cycle.results.get(employee=employee)
+
+        self.assertEqual(result.net_pay, Decimal("0.00"))
+        self.assertEqual(result.earnings_total, Decimal("0.00"))
+        self.assertEqual(result.employee_deductions_total, Decimal("0.00"))
+        self.assertFalse(result.lines.filter(code_snapshot__in=("STATIC-ALLOW", "STATIC-DEDUCT")).exists())
+
+    def test_earliest_of_pension_and_termination_dates_ends_partial_month_pay(self):
+        employee = self.employee(
+            "EMP-EARLIEST-EXIT",
+            status=Employee.Status.ACTIVE,
+            employment_status=Employee.EmploymentStatus.RETIRED,
+            termination_date=date(2026, 1, 15),
+            pension_date=date(2026, 1, 25),
+        )
+        cycle = self.cycle()
+
+        calculate_payroll_cycle(cycle.pk)
+
+        result = cycle.results.get(employee=employee)
+        self.assertEqual(result.net_pay, Decimal("5000.00"))
