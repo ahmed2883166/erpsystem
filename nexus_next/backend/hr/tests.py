@@ -1914,3 +1914,57 @@ class SalaryIncreaseDecisionServiceTests(TestCase):
         self.assertEqual(result.lines.get(code_snapshot="BASIC").amount, Decimal("5000.00"))
         self.assertEqual(result.lines.get(code_snapshot="PART-REG").amount, Decimal("300.00"))
         self.assertEqual(result.lines.get(code_snapshot="PART-CONT").amount, Decimal("200.00"))
+
+
+class SalaryIncreasePerEmployeeApplicationTests(TestCase):
+    """Regression coverage for applying distinct approved salaries per employee."""
+
+    def setUp(self):
+        from hr.models import SalaryIncreaseDecision
+        self.Decision = SalaryIncreaseDecision
+        self.currency = Currency.objects.get_or_create(
+            code="EGP", defaults={"name_ar": "جنيه مصري"},
+        )[0]
+        self.company = Company.objects.create(
+            code="HR-SALARY-ISOLATION", name_ar="شركة اختبار عزل زيادات الموظفين",
+            country="EG", activity="commercial", base_currency=self.currency,
+        )
+        self.branch = Branch.objects.create(
+            company=self.company, code="MAIN", name_ar="الرئيسي", is_head_office=True,
+        )
+        self.employee_a = Employee.objects.create(
+            company=self.company, code="RAISE-A", full_name_ar="موظف أ",
+            branch=self.branch, hire_date=date(2025, 1, 1),
+            basic_salary=Decimal("10000"), currency=self.currency,
+        )
+        self.employee_b = Employee.objects.create(
+            company=self.company, code="RAISE-B", full_name_ar="موظف ب",
+            branch=self.branch, hire_date=date(2025, 1, 1),
+            basic_salary=Decimal("20000"), currency=self.currency,
+        )
+
+    def test_apply_uses_each_employee_own_approved_new_salary(self):
+        from hr.salary_increase_services import (
+            approve_salary_increase, apply_salary_increase,
+        )
+        decision = self.Decision.objects.create(
+            company=self.company, number="RAISE-ISOLATION-001",
+            issued_on=date.today(), effective_month=date.today().replace(day=1),
+            method=self.Decision.Method.PERCENTAGE, value=Decimal("10"),
+            scope=self.Decision.Scope.ALL, reason="اختبار عدم خلط رواتب الموظفين",
+        )
+
+        preview = approve_salary_increase(decision.pk, None)
+        self.assertEqual(preview["employee_count"], 2)
+        apply_salary_increase(decision.pk, None)
+
+        self.employee_a.refresh_from_db()
+        self.employee_b.refresh_from_db()
+        self.assertEqual(self.employee_a.basic_salary, Decimal("11000.00"))
+        self.assertEqual(self.employee_b.basic_salary, Decimal("22000.00"))
+        self.assertEqual(
+            self.employee_a.salary_history.get().new_salary, Decimal("11000.00"),
+        )
+        self.assertEqual(
+            self.employee_b.salary_history.get().new_salary, Decimal("22000.00"),
+        )
