@@ -126,7 +126,7 @@ export default function HrBonusManagementPanel({companyId,employees,canManage}:{
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy}><AdmIcon name="save" size={16}/> حفظ تعريف المكافأة</button></div>
       </form>}
       <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>اسم المكافأة</th><th>طريقة الحساب</th><th>القيمة الافتراضية</th><th>ضريبية</th><th>تأمينية</th><th>الحالة</th></tr></thead><tbody>
-        {definitions.map(item=><tr key={item.id}><td>{item.code}</td><td>{item.name_ar}</td><td>{methodLabels[item.method]||item.method}</td><td>{formatMoney(item.default_value)}</td><td>{item.affects_taxable_base?"نعم":"لا"}</td><td>{item.affects_insurance_base?"نعم":"لا"}</td><td>{item.is_active?"نشطة":"موقوفة"}</td></tr>)}
+        {definitions.map(item=><tr key={item.id}><td>{item.code}</td><td>{item.name_ar}</td><td>{methodLabels[item.method]||item.method}</td><td>{item.method==="fixed"?formatMoney(item.default_value):item.method==="percent_basic"?`${item.default_value}%`:`${item.default_value} يوم`}</td><td>{item.affects_taxable_base?"نعم":"لا"}</td><td>{item.affects_insurance_base?"نعم":"لا"}</td><td>{item.is_active?"نشطة":"موقوفة"}</td></tr>)}
       </tbody></table>{!definitions.length&&<div className="table-empty">لا توجد تعريفات مكافآت محفوظة.</div>}</div>
     </>}
     {screen==="calculation"&&<>
@@ -146,7 +146,7 @@ export default function HrBonusManagementPanel({companyId,employees,canManage}:{
         </div>
         <div className="metrics-grid report-metrics">{Object.entries(selectedRun.lines.reduce<Record<string,number>>((acc,line)=>({...acc,[line.currency]:(acc[line.currency]||0)+Number(line.amount)}),{})).map(([currency,total])=><article className="metric-card" key={currency}><div className="metric-top">إجمالي المكافآت — {currency}</div><strong className="metric-value">{formatMoney(total)}</strong></article>)}</div>
         <div className="data-table-wrap"><table><thead><tr><th>كود الموظف</th><th>الموظف</th><th>القسم</th><th>العملة</th><th>الأساسي وقت الاحتساب</th><th>المكافأة</th><th>أساس الحساب</th></tr></thead><tbody>
-          {selectedRun.lines.map(line=><tr key={line.id}><td>{line.employee_code}</td><td>{line.employee_name}</td><td>{line.department||"—"}</td><td>{line.currency}</td><td>{formatMoney(line.basic_salary_snapshot)}</td><td><strong>{formatMoney(line.amount)}</strong></td><td>{methodLabels[String(line.calculation.method)]||String(line.calculation.method||"—")}</td></tr>)}
+          {selectedRun.lines.map(line=><tr key={line.id}><td>{line.employee_code}</td><td>{line.employee_name}</td><td>{line.department||"—"}</td><td>{line.currency}</td><td>{formatMoney(line.basic_salary_snapshot)}</td><td><strong>{formatMoney(line.amount)}</strong></td><td>{methodLabels[String(line.calculation.method)]||String(line.calculation.method||"—")} · {Object.entries(line.calculation).filter(([key])=>key!=="method").map(([key,value])=>`${key}: ${String(value)}`).join(" · ")}</td></tr>)}
         </tbody></table></div>
         <p className="asset-report-note">الحالة: {statusLabels[selectedRun.status]||selectedRun.status}. المكافأة المعتمدة تُدرج مرة واحدة في دورة المرتبات التي تشمل تاريخ الاستحقاق، ولا تُضاف مباشرة إلى رصيد أو قيد تاريخي.</p>
       </section>}
