@@ -23,7 +23,7 @@ class Migration(migrations.Migration):
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
                 ("number", models.CharField(max_length=50)),
                 ("effective_date", models.DateField()),
-                ("scope", models.CharField(choices=[("all", "كل الموظفين"), ("department", "قسم محدد"), ("selected", "موظفون محددون")], default="all", max_length=16)),
+                ("scope", models.CharField(choices=[("all", "كل الموظفين"), ("permanent", "المثبتون"), ("comprehensive_reward", "المكافأة الشاملة"), ("temporary", "المؤقتون"), ("department", "قسم محدد"), ("selected", "موظفون محددون")], default="all", max_length=24)),
                 ("employee_ids", models.JSONField(blank=True, default=list)),
                 ("excluded_employee_ids", models.JSONField(blank=True, default=list)),
                 ("status", models.CharField(choices=[("draft", "مسودة"), ("calculated", "تم الاحتساب"), ("approved", "معتمدة"), ("included", "أدرجت في دورة المرتبات")], default="draft", max_length=16)),
