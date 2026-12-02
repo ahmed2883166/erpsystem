@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import (
@@ -22,6 +23,11 @@ def _employees_for_decision(decision, lock=False):
     qs = Employee.objects.filter(
         company_id=decision.company_id,
         status__in=(Employee.Status.ACTIVE, Employee.Status.LEAVE),
+    ).exclude(
+        employment_status__in=(Employee.EmploymentStatus.RESIGNED, Employee.EmploymentStatus.RETIRED),
+    ).filter(
+        Q(termination_date__isnull=True) | Q(termination_date__gte=decision.effective_month),
+        Q(pension_date__isnull=True) | Q(pension_date__gte=decision.effective_month),
     ).select_related("department", "branch")
     if decision.scope == SalaryIncreaseDecision.Scope.PERMANENT:
         qs = qs.filter(employment_status=Employee.EmploymentStatus.PERMANENT)
@@ -61,11 +67,15 @@ def preview_salary_increase(decision, lock=False):
             decision__status=SalaryIncreaseDecision.Status.APPLIED,
         ).exists():
             raise ValidationError(f"سبق تطبيق زيادة للموظف {employee.full_name_ar} في نفس الشهر.")
+        month_end = (decision.effective_month.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
         posted_cycle = PayrollCycle.objects.filter(
             company_id=decision.company_id,
-            period_start__lte=(decision.effective_month.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1),
+            period_start__lte=month_end,
             period_end__gte=decision.effective_month,
-            status__in=(PayrollCycle.Status.APPROVED, PayrollCycle.Status.POSTED, PayrollCycle.Status.PAYMENT_PENDING, PayrollCycle.Status.PAID),
+            status__in=(
+                PayrollCycle.Status.APPROVED, PayrollCycle.Status.POSTED,
+                PayrollCycle.Status.PAYMENT_PENDING, PayrollCycle.Status.PAID,
+            ),
         ).exists()
         if posted_cycle:
             raise ValidationError("توجد دورة مرتبات معتمدة أو مرحلة أو مصروفة لهذا الشهر؛ لا يمكن تغييرها بأثر رجعي.")
