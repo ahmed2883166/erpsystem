@@ -92,6 +92,9 @@ try {
 setlocal
 set "ROOT=%~dp0"
 set "DJANGO_SETTINGS_MODULE=config.settings"
+set "DJANGO_ENV=development"
+set "DJANGO_DEBUG=False"
+set "DJANGO_HTTPS_TERMINATED_BY_PROXY="
 if not exist "%ROOT%backend\.env" (
   echo Configure the database connection and secret key before first use.
   echo Copy backend\.env.example to backend\.env and configure it securely.
