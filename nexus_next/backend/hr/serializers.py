@@ -570,6 +570,8 @@ class EmployeeComponentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("عنصر المرتب والموظف يجب أن يتبعا نفس الشركة.")
         if component and not component.is_active:
             raise serializers.ValidationError({"component": "لا يمكن ربط عنصر مرتبات موقوف."})
+        if component and component.is_bonus:
+            raise serializers.ValidationError({"component": "المكافآت تُدار من شاشة احتساب المكافآت ولا تُسجل كعنصر دوري للموظف."})
         if start and end and end < start:
             raise serializers.ValidationError({"effective_to": "تاريخ انتهاء السريان يسبق تاريخ بدايته."})
         if value is not None and value < 0:
