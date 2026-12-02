@@ -583,7 +583,7 @@ class EmployeePayrollReportApiTests(TestCase):
 
         response = self.client.get(
             f"/api/hr/payroll-cycles/employee-pay-report/?company={self.company.pk}"
-            "&date_from=2026-01-01&date_to=2026-12-31&employee={self.employee.pk}"
+            f"&date_from=2026-01-01&date_to=2026-12-31&employee={self.employee.pk}"
         )
         self.assertEqual(response.status_code, 200, response.data)
         employee = response.data["employees"][0]
