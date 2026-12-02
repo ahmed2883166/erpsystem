@@ -376,6 +376,7 @@ class PayrollComponent(CompanyScopedModel):
     )
     requires_approval = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
+    is_bonus = models.BooleanField(default=False, verbose_name="مكون مكافأة")
     expense_account = models.ForeignKey("accounting.ChartOfAccount", null=True, blank=True, on_delete=models.PROTECT, related_name="payroll_components_expense")
     payable_account = models.ForeignKey("accounting.ChartOfAccount", null=True, blank=True, on_delete=models.PROTECT, related_name="payroll_components_payable")
 
@@ -389,6 +390,11 @@ class PayrollComponent(CompanyScopedModel):
             account = getattr(self, field, None)
             if account and account.company_id != self.company_id:
                 raise ValidationError({field: "الحساب المحاسبي يجب أن يتبع نفس الشركة."})
+        if self.is_bonus and (
+            self.kind != self.Kind.EARNING
+            or self.method not in (self.Method.FIXED, self.Method.PERCENT_BASIC, self.Method.PER_DAY)
+        ):
+            raise ValidationError({"is_bonus": "المكافأة يجب أن تكون استحقاقًا بطريقة مبلغ ثابت أو نسبة من الأساسي أو عدد أيام."})
         if (
             self.company_id
             and self.company.country == Company.Country.SAUDI_ARABIA
@@ -931,6 +937,81 @@ class PayrollResultLine(models.Model):
 
     class Meta:
         ordering = ("id",)
+
+class EmployeeBonusRun(CompanyScopedModel):
+    """دفعة مكافآت مجمعة تُحتسب مرة واحدة وتُدرج في دورة المرتبات المناسبة."""
+    class Scope(models.TextChoices):
+        ALL = "all", "كل الموظفين"
+        DEPARTMENT = "department", "قسم محدد"
+        SELECTED = "selected", "موظفون محددون"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "مسودة"
+        CALCULATED = "calculated", "تم الاحتساب"
+        APPROVED = "approved", "معتمدة"
+        INCLUDED = "included", "أدرجت في دورة المرتبات"
+
+    number = models.CharField(max_length=50)
+    component = models.ForeignKey(PayrollComponent, on_delete=models.PROTECT, related_name="bonus_runs")
+    effective_date = models.DateField()
+    scope = models.CharField(max_length=16, choices=Scope.choices, default=Scope.ALL)
+    department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT, related_name="bonus_runs")
+    employee_ids = models.JSONField(default=list, blank=True)
+    excluded_employee_ids = models.JSONField(default=list, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
+    reason = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
+    payroll_cycle = models.ForeignKey("hr.PayrollCycle", null=True, blank=True, on_delete=models.PROTECT, related_name="bonus_runs")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="employee_bonus_runs_created")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="employee_bonus_runs_approved")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-effective_date", "-id")
+        constraints = [
+            models.UniqueConstraint(fields=("company", "number"), name="uq_hr_bonus_run_number"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.component_id and (
+            self.component.company_id != self.company_id or not self.component.is_bonus
+        ):
+            raise ValidationError({"component": "اختر تعريف مكافأة نشطًا تابعًا لنفس الشركة."})
+        if self.department_id and self.department.company_id != self.company_id:
+            raise ValidationError({"department": "القسم يجب أن يتبع نفس الشركة."})
+        if self.scope == self.Scope.DEPARTMENT and not self.department_id:
+            raise ValidationError({"department": "حدد القسم المستهدف."})
+        if self.scope == self.Scope.SELECTED and not self.employee_ids:
+            raise ValidationError({"employee_ids": "حدد موظفًا واحدًا على الأقل."})
+        if self.payroll_cycle_id and self.payroll_cycle.company_id != self.company_id:
+            raise ValidationError({"payroll_cycle": "دورة المرتبات يجب أن تتبع نفس الشركة."})
+
+
+class EmployeeBonusLine(models.Model):
+    """حصة موظف واحدة من دفعة المكافآت مع لقطة أساس الاحتساب."""
+    run = models.ForeignKey(EmployeeBonusRun, on_delete=models.PROTECT, related_name="lines")
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="bonus_lines")
+    basic_salary_snapshot = models.DecimalField(max_digits=18, decimal_places=4)
+    amount = models.DecimalField(max_digits=18, decimal_places=4)
+    currency_code_snapshot = models.CharField(max_length=8)
+    calculation_snapshot = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("employee__code",)
+        constraints = [
+            models.UniqueConstraint(fields=("run", "employee"), name="uq_hr_bonus_run_employee"),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="ck_hr_bonus_line_positive"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.run_id and self.employee_id and self.run.company_id != self.employee.company_id:
+            raise ValidationError("المكافأة والموظف يجب أن يتبعا نفس الشركة.")
+
 
 
 
