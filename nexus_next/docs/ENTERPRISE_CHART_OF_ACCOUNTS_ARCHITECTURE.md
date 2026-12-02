@@ -1,0 +1,86 @@
+# Enterprise Chart of Accounts Architecture (AdmRail v2)
+
+## Objective
+
+Evolve the existing chart of accounts toward an Oracle-style segmented accounting structure while preserving the current ledger as the source of truth. This is an architectural direction, not a claim of Oracle certification or feature parity.
+
+## Existing foundations (keep and extend)
+
+- `ChartOfAccount`: company-scoped hierarchical natural accounts with parent, nature, group/detail, posting permission, and active status.
+- `AccountRole`: maps operational posting roles to detail accounts, optionally scoped by company activity.
+- `JournalEntry.branch`: branch segment at journal-header level.
+- `JournalLine.cost_center`: current analytical segment at journal-line level.
+- `CompanyActivity`: company activity context used by role mappings.
+- Posted journal entries and their lines are immutable; historical account codes and balances must not be silently rewritten.
+
+## Target accounting segments
+
+| Segment | AdmRail source / target | Level | Purpose |
+|---|---|---|---|
+| Legal entity | Company | Journal/company scope | Separate legal books and balances |
+| Branch | JournalEntry.branch | Header | Branch reporting and access control |
+| Natural account | ChartOfAccount | Line | Asset, liability, equity, revenue, expense classification |
+| Cost center | CostCenter | Line | Department, operating unit, responsibility center |
+| Project | New analytical dimension value (planned) | Line | Project/job profitability |
+| Activity | CompanyActivity | Company context initially | Activity-specific account templates and role mapping |
+| Future segments | Configurable analytical dimensions | Line | Extend without encoding dimensions into account numbers |
+
+The branch remains on the journal header because every line in the current journal belongs to that branch. It must not be duplicated on each line unless a future inter-branch journal design explicitly requires it.
+
+## Functional requirements
+
+1. Keep the natural-account hierarchy readable, unlimited in practical depth, searchable by code/name, filterable by nature/group/detail/status, and navigable by breadcrumb.
+2. Group accounts never accept postings. Only active detail accounts with posting enabled can be used by journals or role mappings.
+3. Keep account code unique within a company. Parent changes must reject cross-company links, cycles, non-group parents, and any operation that would make an account with posted history structurally ambiguous.
+4. Separate account nature from analytical dimensions. Do not create a new natural account for every branch, department, employee, or project.
+5. Configure analytical dimensions independently, with company-scoped code/name, hierarchy, active state, and validation of values against the journal's company.
+6. Allow account-level dimension policies (optional / required / prohibited) only after all journal creation paths can enforce them consistently. Defaults for existing accounts must preserve current behavior.
+7. Keep existing CostCenter values valid and preserve existing JournalLine.cost_center assignments during any future migration.
+8. Dimension reporting must filter posted journal lines and reconcile exactly to the unfiltered general ledger. No dimension feature may change debit, credit, base-currency values, closing logic, or rollup totals.
+9. Historical corrections use explicit reclassification journals / audit trail; never rewrite posted journal lines or account codes in place.
+10. Account templates remain additive: they may add missing accounts and mappings, but may not rename, delete, re-parent, or change the nature of existing used accounts without an approved migration workflow.
+
+## Delivery phases
+
+### Phase A — Tree usability (current UI work)
+- Search, filters, expand/collapse, group/detail distinction, account detail card, parent path, child count, posting state, and role mappings.
+- No accounting data or schema changes.
+
+### Phase B — Dimension foundation
+- Add company-scoped generic analytical dimensions and hierarchical values.
+- Provide API permissions and validation.
+- Do not attach new dimensions to posted entries until journal serializer, manual journal UI, all source-document posting services, reversals, imports, and tests support them.
+
+### Phase C — Journal-line integration
+- Add optional dimension assignments to draft journal lines only.
+- Validate company ownership, dimension/value compatibility, duplicate assignments, and account policies.
+- Preserve old journal payload compatibility; omitted dimensions remain valid for existing accounts.
+- Copy dimensions on reversals and source-generated entries where applicable.
+- Enforce immutability after posting.
+
+### Phase D — Reporting and reconciliation
+- Add dimension filters and grouped reports.
+- Compare each dimension report against direct aggregation of JournalLine for the same company, branch, date range, posting status, and closing-entry policy.
+- Keep AccountPeriodBalance rollups unchanged until a separately tested dimension-aware rollup design is approved.
+- Require exact debit/credit equality (no tolerance) against the direct ledger.
+
+### Phase E — Migration and rollout
+- Additive migrations only; existing records receive null/no-dimension defaults.
+- Run migration checks and PostgreSQL tests before enabling the feature.
+- Roll out by company behind an explicit feature flag; retain a direct-ledger fallback.
+- Never enable dimension-based reporting for a company until reconciliation passes.
+
+## Non-negotiable financial safety gates
+
+- Work only on `admrail-v2`; never modify `main`.
+- No update/delete/recode of posted journals, journal lines, or historical account codes.
+- No change to existing account balances, journal totals, fiscal closing entries, or tax snapshots.
+- Exact equality required between old and new totals for Trial Balance, General Ledger, Income Statement, Balance Sheet, and Cash Flow.
+- Test partial-month boundaries, fiscal-year openings/closings, reversals, multiple branches, inactive accounts, and companies with no dimension assignments.
+- A CI job still running is not a pass. Any failed or skipped required test must be reported explicitly.
+
+## Current status
+
+- Phase A UI improvements are committed on `admrail-v2`.
+- Phases B–E are not yet implemented or approved by tests.
+- This document does not authorize changing financial data or activating new dimensions in posting/reporting.
