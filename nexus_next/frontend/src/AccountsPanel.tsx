@@ -75,6 +75,8 @@ export default function AccountsPanel({ companyId, companyName, activity, activi
   const [search, setSearch] = useState("");
   const [nature, setNature] = useState("all");
   const [showInactive, setShowInactive] = useState(false);
+  const [accountKind, setAccountKind] = useState("all");
+  const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -134,6 +136,7 @@ const loadMeta = async () => {
     accounts.forEach(item => {
       const isVisible = (showInactive || item.is_active) &&
         (nature === "all" || item.nature === nature) &&
+        (accountKind === "all" || (accountKind === "group" ? item.is_group : !item.is_group)) &&
         (!query || item.code.toLocaleLowerCase().includes(query) || item.name_ar.toLocaleLowerCase().includes(query));
       if (!isVisible) return;
       visible.add(item.id);
@@ -144,7 +147,7 @@ const loadMeta = async () => {
       }
     });
     return visible;
-  }, [accounts, nature, search, showInactive]);
+  }, [accountKind, accounts, nature, search, showInactive]);
 
   const childrenByParent = useMemo(() => {
     const result = new Map<number | null, Account[]>();
@@ -157,6 +160,21 @@ const loadMeta = async () => {
   const groupCount = accounts.filter(item => item.is_group).length;
   const detailCount = accounts.filter(item => !item.is_group).length;
   const activeCount = accounts.filter(item => item.is_active).length;
+  const selectedAccount = accounts.find(item => item.id === selectedAccountId) || null;
+  const selectedParent = selectedAccount?.parent ? accounts.find(item => item.id === selectedAccount.parent) || null : null;
+  const selectedChildren = selectedAccount ? accounts.filter(item => item.parent === selectedAccount.id) : [];
+  const selectedRoles = selectedAccount ? rolesByAccount.get(selectedAccount.id) || [] : [];
+  const selectedPath = (() => {
+    if (!selectedAccount) return [];
+    const path: Account[] = [];
+    const seen = new Set<number>();
+    let node: Account | undefined = selectedAccount;
+    while (node && !seen.has(node.id)) {
+      seen.add(node.id); path.unshift(node);
+      node = node.parent ? accounts.find(item => item.id === node!.parent) : undefined;
+    }
+    return path;
+  })();
 
   // فتح أو طي فرع من شجرة الحسابات مع الاحتفاظ بحالة بقية الفروع.
 const toggle = (id: number) => setExpanded(current => {
@@ -255,6 +273,7 @@ const renderNode = (item: Account, depth = 0, ancestors: ReadonlySet<number> = n
         <span className={`account-tree-kind ${item.is_group ? "group-kind" : "detail-kind"}`}>{item.is_group ? "▦" : "◦"}</span>
         <span className="account-tree-code" dir="ltr">{item.code}</span>
         <span className="account-tree-name">{item.name_ar}</span>
+        <button type="button" className="subtle-button account-tree-details-button" onClick={() => setSelectedAccountId(item.id)} aria-label={`عرض تفاصيل الحساب ${item.code}`}>التفاصيل</button>
         <span className="account-role-chips">{mappedRoles.map(role => <span className="account-role-chip" key={role.id}>{roleNames[role.role] || role.role}{role.activity_code ? ` · ${{commercial:"تجاري",service:"خدمي",medical:"طبي",restaurants:"مطاعم",industrial:"صناعي"}[role.activity_code] || role.activity_code}` : " · عام"}</span>)}</span>
         <span className={`account-tree-type ${item.is_group ? "group-type" : "detail-type"}`}>{item.is_group ? "مجموعة" : "تفصيلي"}</span>
         <span className={`account-tree-status ${item.is_active ? "active" : "inactive"}`}>{item.is_active ? "نشط" : "موقوف"}</span>
@@ -357,6 +376,9 @@ const renderNode = (item: Account, depth = 0, ancestors: ReadonlySet<number> = n
         <select value={nature} onChange={event => setNature(event.target.value)} aria-label="تصفية حسب طبيعة الحساب">
           {natureFilters.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
         </select>
+        <select value={accountKind} onChange={event => setAccountKind(event.target.value)} aria-label="تصفية حسب تصنيف الحساب">
+          <option value="all">مجموعات وتفصيلي</option><option value="group">الحسابات التجميعية</option><option value="detail">الحسابات التفصيلية</option>
+        </select>
         <label className="account-tree-inactive"><input type="checkbox" checked={showInactive} onChange={event => setShowInactive(event.target.checked)} /> إظهار الموقوف</label>
         <button type="button" className="subtle-button" onClick={() => setExpanded(new Set(accounts.filter(item => item.is_group).map(item => item.id)))}><AdmIcon name="add" size={16} /> فتح الكل</button>
         <button type="button" className="subtle-button" onClick={() => setExpanded(new Set())}><AdmIcon name="close" size={16} /> طي الكل</button>
@@ -372,6 +394,21 @@ const renderNode = (item: Account, depth = 0, ancestors: ReadonlySet<number> = n
       {roots.length ? <ul className="account-tree-root">{roots.map(item => renderNode(item))}</ul> :
         <div className="account-tree-empty"><span>⌕</span><strong>{accounts.length ? "لا توجد نتائج مطابقة" : "دليل الحسابات لم يُجهز بعد"}</strong><p>{accounts.length ? "غيّر كلمات البحث أو الفلتر المختار." : "استخدم قالب النشاط بالأعلى لإنشاء الهيكل المحاسبي الأولي."}</p></div>}
     </div>
+
+    {selectedAccount && <section className="account-selected-details" aria-live="polite">
+      <div className="account-selected-details-heading"><div><h3>بطاقة الحساب</h3><p>بيانات تعريفية وتنظيمية للحساب المحدد، دون تغيير أي حركة أو رصيد.</p></div><button type="button" className="subtle-button" onClick={() => setSelectedAccountId(null)}>إغلاق التفاصيل</button></div>
+      <div className="account-selected-identity"><strong dir="ltr">{selectedAccount.code}</strong><span>{selectedAccount.name_ar}</span><small>{natureNames[selectedAccount.nature] || selectedAccount.nature}</small></div>
+      <div className="account-selected-grid">
+        <div><small>الحساب الأب</small><strong>{selectedParent ? `${selectedParent.code} — ${selectedParent.name_ar}` : "حساب رئيسي"}</strong></div>
+        <div><small>نوع الحساب</small><strong>{selectedAccount.is_group ? "تجميعي" : "تفصيلي"}</strong></div>
+        <div><small>السماح بالترحيل</small><strong>{selectedAccount.allow_posting ? "مسموح" : "غير مسموح"}</strong></div>
+        <div><small>الحالة</small><strong>{selectedAccount.is_active ? "نشط" : "موقوف"}</strong></div>
+        <div><small>عدد الحسابات التابعة مباشرة</small><strong>{selectedChildren.length.toLocaleString("ar-EG")}</strong></div>
+        <div><small>الأدوار المحاسبية المرتبطة</small><strong>{selectedRoles.length.toLocaleString("ar-EG")}</strong></div>
+      </div>
+      <div className="account-selected-path"><small>المسار داخل الشجرة</small><div>{selectedPath.map((node,index)=><span key={node.id}>{index > 0 ? " ← " : ""}{node.code} — {node.name_ar}</span>)}</div></div>
+      {selectedRoles.length > 0 && <div className="account-selected-roles"><small>وظائف الحساب في النظام</small><div>{selectedRoles.map(role=><span className="account-role-chip" key={role.id}>{roleNames[role.role] || role.role}{role.activity_code ? ` · ${role.activity_code}` : " · عام"}</span>)}</div></div>}
+    </section>}
 
     <div className="account-roles-footer">
       <div><strong>أدوار الحسابات المحاسبية</strong><p>الأنظمة والتقارير تعتمد على الدور، وليس على رقم الحساب.</p></div>
