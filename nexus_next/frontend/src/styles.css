@@ -2477,3 +2477,15 @@ body { color:var(--ui-text); font-family:"Segoe UI",Tahoma,Arial,sans-serif; lin
 .company-access-panel .work-panel-head .coming-soon{white-space:nowrap}
 @media(max-width:900px){.inventory-overview-grid,.access-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.inventory-overview-grid,.access-overview-grid{grid-template-columns:1fr;gap:9px}.inventory-overview-card,.access-overview-card{padding:12px}.inventory-panel .work-panel-head,.company-access-panel .work-panel-head{flex-direction:column}}
+
+
+/* Clear alignment for the eight visible fields in the chart tree. */
+.account-tree-row{grid-template-columns:22px 22px 78px minmax(145px,1fr) auto minmax(100px,auto) 65px 50px}
+.account-tree-columns{grid-template-columns:22px 22px 78px minmax(145px,1fr) auto minmax(100px,auto) 65px 50px}
+.account-tree-columns span:nth-child(1){grid-column:1 / span 3}
+.account-tree-columns span:nth-child(2){grid-column:4 / span 3}
+.account-tree-columns span:nth-child(3){grid-column:7}
+.account-tree-columns span:nth-child(4){grid-column:8}
+.account-tree-node.is-selected>.account-tree-row{background:#edf5ff;box-shadow:inset -3px 0 #3978bc}
+@media(max-width:1000px){.account-tree-row{grid-template-columns:22px 22px 75px minmax(120px,1.5fr) auto minmax(90px,auto) 68px 52px}}
+@media(max-width:700px){.account-tree-columns{min-width:650px}.account-tree-root{min-width:650px}.account-tree-row{grid-template-columns:22px 22px 78px minmax(145px,1fr) auto minmax(90px,auto) 65px 50px}}
