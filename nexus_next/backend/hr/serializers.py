@@ -10,7 +10,7 @@ from companies.models import CompanyMembership
 from .security import sensitive_value_hash
 
 from .models import (
-    AttendanceRecord, Department, Employee, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
+    AttendanceRecord, Department, Employee, EmployeeBonusRun, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, EmployeeBonusLine, LoanInstallment,
     JobGrade, JobPosition, LeaveRequest, EmployeeLeaveBalance, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer, EmployeeInsuranceEvent, EmployeeBenefit,
     SalaryIncreaseDecision,
@@ -450,6 +450,60 @@ class EmployeeSerializer(serializers.ModelSerializer):
                     created_by=actor if getattr(actor, "is_authenticated", False) else None,
                 )
             return updated
+
+
+class EmployeeBonusRunSerializer(serializers.ModelSerializer):
+    component_name = serializers.CharField(source="component.name_ar", read_only=True)
+    lines = serializers.SerializerMethodField()
+
+    class Meta:
+        model = EmployeeBonusRun
+        fields = (
+            "id", "company", "number", "component", "component_name", "effective_date",
+            "scope", "department", "employee_ids", "excluded_employee_ids", "status",
+            "reason", "notes", "payroll_cycle", "created_by", "approved_by", "approved_at",
+            "created_at", "updated_at", "lines",
+        )
+        read_only_fields = (
+            "number", "status", "payroll_cycle", "created_by", "approved_by",
+            "approved_at", "created_at", "updated_at", "lines",
+        )
+
+    def get_lines(self, obj):
+        return [{
+            "id": line.pk,
+            "employee_id": line.employee_id,
+            "employee_code": line.employee.code,
+            "employee_name": line.employee.full_name_ar,
+            "department": line.employee.department.name_ar if line.employee.department_id else "",
+            "currency": line.currency_code_snapshot,
+            "basic_salary_snapshot": str(line.basic_salary_snapshot),
+            "amount": str(line.amount),
+            "calculation": line.calculation_snapshot,
+        } for line in obj.lines.all()]
+
+    def validate(self, attrs):
+        company = attrs.get("company", getattr(self.instance, "company", None))
+        component = attrs.get("component", getattr(self.instance, "component", None))
+        scope = attrs.get("scope", getattr(self.instance, "scope", EmployeeBonusRun.Scope.ALL))
+        department = attrs.get("department", getattr(self.instance, "department", None))
+        employee_ids = attrs.get("employee_ids", getattr(self.instance, "employee_ids", []))
+        excluded_ids = attrs.get("excluded_employee_ids", getattr(self.instance, "excluded_employee_ids", []))
+        if company and component and (
+            component.company_id != company.pk or not component.is_active or not component.is_bonus
+            or component.kind != PayrollComponent.Kind.EARNING
+        ):
+            raise serializers.ValidationError({"component": "اختر تعريف مكافأة نشطًا تابعًا لنفس الشركة."})
+        if department and company and department.company_id != company.pk:
+            raise serializers.ValidationError({"department": "القسم يجب أن يتبع نفس الشركة."})
+        if scope == EmployeeBonusRun.Scope.DEPARTMENT and not department:
+            raise serializers.ValidationError({"department": "حدد القسم المستهدف."})
+        if scope == EmployeeBonusRun.Scope.SELECTED and not employee_ids:
+            raise serializers.ValidationError({"employee_ids": "حدد موظفًا واحدًا على الأقل."})
+        ids = set(employee_ids or []) | set(excluded_ids or [])
+        if company and ids and Employee.objects.filter(company=company, pk__in=ids).count() != len(ids):
+            raise serializers.ValidationError({"employee_ids": "كل الموظفين المحددين يجب أن يتبعوا نفس الشركة."})
+        return attrs
 
 
 class PayrollComponentSerializer(serializers.ModelSerializer):
