@@ -552,6 +552,16 @@ class EmployeePayrollReportApiTests(TestCase):
             {"BASIC", "BONUS", "ER-SHARE"},
         )
         self.assertEqual(len(employee["periods"]), 1)
+        period = employee["periods"][0]
+        self.assertEqual(period["basic_salary"], Decimal("10000"))
+        self.assertEqual(period["earnings"], Decimal("12000"))
+        self.assertEqual(period["employee_deductions"], Decimal("1500"))
+        self.assertEqual(period["payment_date"], date(2026, 2, 1))
+        self.assertEqual(
+            {line["code"] for line in period["lines"]},
+            {"BASIC", "BONUS"},
+        )
+        self.assertEqual(period["journal_entries"], [])
 
     def test_statutory_payroll_reports_split_tax_insurance_and_loan_lines(self):
         employee_insurance = PayrollComponent.objects.create(
