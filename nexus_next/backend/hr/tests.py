@@ -1882,14 +1882,22 @@ class SalaryIncreaseDecisionServiceTests(TestCase):
 
 
     def test_partial_unpaid_leave_prorates_basic_and_fixed_allowances(self):
-        employee = self.employee("EMP-UNPAID-PARTIAL")
+        employee = Employee.objects.create(
+            company=self.company, code="EMP-UNPAID-PARTIAL",
+            full_name_ar="موظف إجازة جزئية", branch=self.branch,
+            hire_date=date(2025, 1, 1), basic_salary=Decimal("10000"),
+            currency=self.currency,
+        )
         LeaveRequest.objects.create(
             employee=employee, kind=LeaveRequest.Kind.UNPAID,
             start_date=date(2026, 1, 16), end_date=date(2026, 1, 30),
             days=Decimal("15"), reason="إجازة بدون راتب جزئية",
             status=LeaveRequest.Status.APPROVED,
         )
-        cycle = self.cycle(date(2026, 1, 1))
+        cycle = PayrollCycle.objects.create(
+            company=self.company, period_start=date(2026, 1, 1),
+            period_end=date(2026, 1, 31), payment_date=date(2026, 1, 31),
+        )
         regular_allowance = PayrollComponent.objects.create(
             company=self.company, code="PART-REG", name_ar="بدل يتناسب مع أيام العمل",
             kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
