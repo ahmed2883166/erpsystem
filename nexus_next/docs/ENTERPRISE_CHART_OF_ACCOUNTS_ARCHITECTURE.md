@@ -143,3 +143,36 @@ A source scan of the current `admrail-v2` branch found production journal-line c
 ### Remaining audit work
 
 For every writer above, trace the business entry point to its exact service function and add focused tests for: assignment propagation, cross-company rejection, inactive dimension/value rejection, required/prohibited policy, reversal copying, draft compatibility, and exact ledger reconciliation. Also inspect import/bulk-import code and any less common admin or migration utilities before enabling posting enforcement. Until this is complete, generic dimension integration remains blocked.
+
+
+## Test-coverage map — source and test-file cross-check on 2026-12-02
+
+This map identifies existing test suites that exercise the same business areas as the discovered journal writers. Presence of a suite is not equivalent to dimension-propagation coverage: no generic dimension fields exist yet, so the current suites primarily protect posting, balances, source-document behavior, and existing cost-center semantics.
+
+| Writer / workflow | Existing focused test files found on `admrail-v2` | Current coverage interpretation | Dimension-specific gap before activation |
+|---|---|---|---|
+| Manual journals, posting validation, reversals, reports | `accounting/tests.py`, `accounting/tests_cost_centers.py`, `accounting/test_reconciliation_queries.py`, `accounting/tests_fiscal_year_journals.py` | Core posting, reversal, cost-center ownership/activity, and fiscal-year/report behavior have dedicated suites. Both API serializer create/update and service posting paths exist. | Add draft create/update assignment tests, API + ORM bypass validation, exact dimension-copy reversal tests, and required/optional/prohibited policy tests. |
+| Sales invoices and customer receipts | `sales/tests_api.py`, `sales/tests_receipt_batches.py` | Sales posting, receipt, FX, and reversal behavior has broad API coverage. | Prove dimension propagation separately for invoice, direct receipt, batch receipt, credit/return, refund, and each FX-generated line. |
+| Sales returns and customer refunds | `sales/tests_api.py`, `sales/tests_customer_refunds_api.py`, `sales/tests_receipt_batches.py` | Return/refund and source reversal suites exist. | Test source-line inheritance rules and exact reversal preservation, including cost/COGS legs. |
+| Purchase invoices, GRNI, payments, returns, supplier refunds | `purchasing/tests_api.py`, `purchasing/tests_requisition_to_settlement.py` | Extensive purchasing and settlement regressions exist; invoice-line cost center is already accepted and passed to some invoice lines. Other GRNI/payment/FX/return paths create lines independently. | Test every posting path independently; define inheritance for GRNI, allocation, payment, supplier refund, debit note, purchase return, and FX lines. |
+| Inventory receipts, issues, transfers, adjustments, valuation | `inventory/tests.py`, `inventory/tests_api.py`, `inventory/test_reconciliation.py`, `inventory/tests_performance.py` | Inventory movement posting and reconciliation/performance suites exist. Common movement posting creates two lines centrally; valuation adjustments have a separate writer. | Test receipt/issue/adjustment/transfer and valuation line assignments, especially inter-branch clearing and partial transfer flows. |
+| Payroll and employee-cost-center postings | `hr/tests.py`, plus payroll-focused regression step in CI | Payroll has broad tests and its journal helper currently assigns the employee cost center to generated lines. | Test all earning/deduction/employer-cost/payable legs, employee with no center, cross-company rejection, and payroll reversal propagation. |
+| Treasury, bank transactions, petty cash, FX revaluation | `treasury/tests.py`, `treasury/tests_api.py`, `treasury/tests_commitments.py`, `treasury/tests_fx_snapshot.py` | Treasury posting, API actions, FX, and commitments have dedicated suites. Several API actions create journal lines directly. | Cover bank statement adjustments, petty-cash settlement/count, FX revaluation, and reversal with a declared dimension inheritance policy. |
+| Fixed assets lifecycle | `assets/tests_api.py`, `assets/tests_movement.py` | Asset API and movement suites exist; the shared asset helper bulk-creates journal lines. | Confirm exact acquisition, depreciation, impairment/reversal, disposal, and revaluation paths and add dimension assignment assertions for each. |
+| FX subledger revaluation | `accounting/tests_fx_arap.py`, `accounting/tests_fx_settlement.py`, `accounting/tests_fx_snapshot.py` | FX settlement/revaluation behavior has dedicated accounting coverage. | Decide whether dimensions inherit from source open items, aggregate by dimension, or are intentionally unassigned; test the selected policy. |
+| Accruals and fiscal close/open | `accounting/tests_accrual_schedules.py`, `accounting/tests_fiscal_year_journals.py` | Accrual schedules and fiscal-year journals have dedicated suites. | Add dimensions to accrual generation, closing, and opening only after explicit source/retained-earnings policy and reconciliation tests. |
+| Imports, admin corrections, bulk/API writers | Import-related source paths and admin actions still require a complete writer-level trace. | Existing generic API tests do not prove every import/admin path is covered. | Search all remaining `JournalLine.objects.create`, `bulk_create`, serializer save, and direct SQL writers; add one test per writer entry point. |
+
+### Confirmed implementation details from the trace
+
+- The common operational reversal helper in `accounting/services.py` explicitly copies the existing `cost_center` from each original line. The manual reversal endpoint in `accounting/api.py` also copies it. Future dimension values must be copied by both paths, not only one.
+- Purchase invoice lines already pass `line.cost_center` into generated journal lines; this is not yet a universal policy for GRNI, allocations, supplier payments, refunds, or returns.
+- Payroll uses a local `add_line` helper and passes `result.employee.cost_center` to each generated line. Any future dimensions need a deliberate employee/payroll-source context rather than a generic fallback.
+- Inventory movement posting and inventory valuation are separate journal writers; implementing dimensions in only the movement service would leave valuation entries inconsistent.
+- Treasury has direct journal writers in both `treasury/services.py` and `treasury/api.py`; API-only validation would miss service-created entries.
+- Fixed assets use a shared helper for many asset journals, but the full lifecycle still needs per-operation source-context verification.
+- The cost-center test suite already protects company ownership and historical inactive-center behavior. Those rules must remain unchanged while generic dimensions are added independently.
+
+### Gate decision
+
+The audit is not yet complete enough to enable generic dimensions on posted entries. The next safe step is to finish the remaining import/admin and source-entry-point trace, then build an explicit per-writer inheritance matrix. No model/schema, posting, report, or balance changes are authorized by this audit document. Existing accounting behavior remains the compatibility baseline.
