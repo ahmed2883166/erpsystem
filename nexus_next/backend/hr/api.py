@@ -776,7 +776,7 @@ class EmployeeBonusRunViewSet(CompanyScopedViewSet):
     @decorators.action(detail=True, methods=("post",))
     @transaction.atomic
     def calculate(self, request, pk=None):
-        run = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
+        run = self.get_queryset().select_for_update(of=("self",)).get(pk=self.get_object().pk)
         self.check_company_write(run.company_id)
         if run.status not in (EmployeeBonusRun.Status.DRAFT, EmployeeBonusRun.Status.CALCULATED) or run.payroll_cycle_id:
             raise ValidationError("لا يمكن إعادة احتساب دفعة مكافآت معتمدة أو مرتبطة بدورة مرتبات.")
