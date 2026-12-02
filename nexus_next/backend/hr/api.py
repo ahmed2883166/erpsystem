@@ -1,4 +1,5 @@
 from calendar import monthrange
+import uuid
 from datetime import timedelta
 from decimal import Decimal
 
@@ -22,20 +23,20 @@ from approvals.services import refresh_financial_approval
 
 from companies.access import accessible_branches, accessible_companies, can_access_branch, can_access_company, has_company_role, is_platform_owner
 from .models import (
-    AttendanceRecord, Department, Employee, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
+    AttendanceRecord, Department, Employee, EmployeeBonusRun, EmployeeBonusLine, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobGrade, JobPosition, LeaveRequest, EmployeeLeaveBalance, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer, EmployeeInsuranceEvent, EmployeeBenefit,
     SalaryIncreaseDecision,
 )
 from .serializers import (
     AttendanceRecordSerializer, DepartmentSerializer, EndOfServiceRuleSetSerializer, EndOfServiceSettlementSerializer, EmployeeBusinessTripSerializer, EmployeeDisciplinaryActionSerializer, EmployeeComponentSerializer, EmployeeFamilyMemberSerializer, EmployeeContractSerializer, EmployeeEmploymentEventSerializer,
-    EmployeeLoanSerializer, EmployeeSerializer, JobPositionSerializer, LoanInstallmentSerializer,
+    EmployeeLoanSerializer, EmployeeSerializer, EmployeeBonusRunSerializer, JobPositionSerializer, LoanInstallmentSerializer,
     LeaveRequestSerializer, EmployeeLeaveBalanceSerializer, EmployeeSalaryHistorySerializer, JobGradeSerializer, PayrollComponentSerializer, PayrollCycleSerializer,
     PayrollResultSerializer, PayrollRuleSetSerializer, RecruitmentRequestSerializer, RecruitmentCandidateSerializer,
     SalaryIncreaseDecisionSerializer,
     RecruitmentInterviewSerializer, RecruitmentOfferSerializer, EmployeeInsuranceEventSerializer, EmployeeBenefitSerializer,
 )
-from .services import salary_for_date, calculate_payroll_cycle, post_payroll_cycle, prepare_payroll_payment, complete_payroll_payment, cancel_payroll_payment_preparation
+from .services import salary_for_date, money, calculate_payroll_cycle, post_payroll_cycle, prepare_payroll_payment, complete_payroll_payment, cancel_payroll_payment_preparation
 from .security import sensitive_value_hash
 
 
@@ -729,6 +730,121 @@ class PayrollComponentViewSet(CompanyScopedViewSet):
     serializer_class = PayrollComponentSerializer
     filterset_fields = ("company", "kind", "method", "is_active")
     search_fields = ("code", "name_ar")
+
+
+class EmployeeBonusRunViewSet(CompanyScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    admin_roles = ("admin", "hr_manager")
+    http_method_names = ("get", "post", "head", "options")
+    queryset = EmployeeBonusRun.objects.select_related(
+        "company", "component", "department", "payroll_cycle", "created_by", "approved_by",
+    ).prefetch_related("lines__employee", "lines__employee__department").all()
+    serializer_class = EmployeeBonusRunSerializer
+    filterset_fields = ("company", "component", "status", "effective_date", "scope")
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if not self.request.user.is_superuser or is_platform_owner(self.request.user):
+            allowed_companies = CompanyMembership.objects.filter(
+                user=self.request.user, is_active=True, all_branches=True,
+                role__in=self.read_roles,
+            ).values("company_id")
+            qs = qs.filter(company_id__in=allowed_companies)
+        return qs
+
+    def check_company_write(self, company_id, roles=None):
+        roles = roles or self.write_roles
+        super().check_company_write(company_id, roles=roles)
+        if not self.request.user.is_superuser or is_platform_owner(self.request.user):
+            allowed = CompanyMembership.objects.filter(
+                user=self.request.user, company_id=company_id, is_active=True,
+                all_branches=True, role__in=roles,
+            ).exists()
+            if not allowed:
+                raise PermissionDenied("إدارة المكافآت تتطلب صلاحية على جميع فروع الشركة.")
+
+    def perform_create(self, serializer):
+        company = serializer.validated_data["company"]
+        component = serializer.validated_data["component"]
+        self.check_company_write(company.pk)
+        if component.company_id != company.pk or not component.is_bonus or not component.is_active:
+            raise ValidationError({"component": "اختر تعريف مكافأة نشطًا تابعًا لنفس الشركة."})
+        number = f"BON-{timezone.localdate():%Y%m%d}-{uuid.uuid4().hex[:8].upper()}"
+        serializer.save(created_by=self.request.user, number=number)
+
+    @decorators.action(detail=True, methods=("post",))
+    @transaction.atomic
+    def calculate(self, request, pk=None):
+        run = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
+        self.check_company_write(run.company_id)
+        if run.status not in (EmployeeBonusRun.Status.DRAFT, EmployeeBonusRun.Status.CALCULATED) or run.payroll_cycle_id:
+            raise ValidationError("لا يمكن إعادة احتساب دفعة مكافآت معتمدة أو مرتبطة بدورة مرتبات.")
+        component = run.component
+        if not component.is_active or not component.is_bonus or component.kind != PayrollComponent.Kind.EARNING:
+            raise ValidationError("تعريف المكافأة غير نشط أو غير صالح.")
+        employees = Employee.objects.filter(
+            company_id=run.company_id,
+            hire_date__lte=run.effective_date,
+        ).filter(
+            Q(termination_date__isnull=True) | Q(termination_date__gte=run.effective_date),
+            Q(pension_date__isnull=True) | Q(pension_date__gte=run.effective_date),
+        ).select_related("currency", "branch", "department").order_by("code")
+        if run.scope == EmployeeBonusRun.Scope.DEPARTMENT:
+            employees = employees.filter(department_id=run.department_id)
+        elif run.scope == EmployeeBonusRun.Scope.SELECTED:
+            employees = employees.filter(pk__in=run.employee_ids)
+        if run.excluded_employee_ids:
+            employees = employees.exclude(pk__in=run.excluded_employee_ids)
+        selected = list(employees)
+        if not selected:
+            raise ValidationError("لا يوجد موظفون مستحقون للمكافأة في النطاق والتاريخ المحددين.")
+        if run.scope == EmployeeBonusRun.Scope.SELECTED:
+            requested_ids = set(run.employee_ids) - set(run.excluded_employee_ids)
+            if {employee.pk for employee in selected} != requested_ids:
+                raise ValidationError("بعض الموظفين المحددين لا تنطبق عليهم فترة الاستحقاق؛ راجع تاريخ التعيين أو انتهاء الخدمة.")
+        for employee in selected:
+            if not can_access_branch(request.user, employee.branch_id, run.company_id):
+                raise PermissionDenied("لا تملك صلاحية الوصول إلى أحد فروع الموظفين المستهدفين.")
+        value = component.default_value
+        run.lines.all().delete()
+        for employee in selected:
+            basic_salary = salary_for_date(employee, run.effective_date)
+            if component.method == PayrollComponent.Method.FIXED:
+                amount = money(value)
+                basis = {"method": "fixed_per_employee", "value": str(value)}
+            elif component.method == PayrollComponent.Method.PERCENT_BASIC:
+                amount = money(basic_salary * value / Decimal("100"))
+                basis = {"method": "percent_basic", "rate": str(value), "basic_salary": str(basic_salary)}
+            elif component.method == PayrollComponent.Method.PER_DAY:
+                amount = money(basic_salary / Decimal("30") * value)
+                basis = {"method": "per_day", "days": str(value), "basic_salary": str(basic_salary), "daily_divisor": "30"}
+            else:
+                raise ValidationError("طريقة حساب المكافأة يجب أن تكون مبلغًا ثابتًا أو نسبة من الأساسي أو عدد أيام.")
+            if amount <= 0:
+                raise ValidationError(f"قيمة المكافأة للموظف {employee.code} يجب أن تكون أكبر من صفر.")
+            EmployeeBonusLine.objects.create(
+                run=run, employee=employee, basic_salary_snapshot=basic_salary,
+                amount=amount, currency_code_snapshot=employee.currency.code,
+                calculation_snapshot=basis,
+            )
+        run.status = EmployeeBonusRun.Status.CALCULATED
+        run.save(update_fields=("status", "updated_at"))
+        return response.Response(self.get_serializer(run).data)
+
+    @decorators.action(detail=True, methods=("post",))
+    @transaction.atomic
+    def approve(self, request, pk=None):
+        run = self.get_object()
+        self.check_company_write(run.company_id, roles=("admin", "hr_manager"))
+        run = EmployeeBonusRun.objects.select_for_update().get(pk=run.pk)
+        if run.status != EmployeeBonusRun.Status.CALCULATED or not run.lines.exists():
+            raise ValidationError("يجب احتساب المكافأة ومراجعة المستفيدين قبل الاعتماد.")
+        run.status = EmployeeBonusRun.Status.APPROVED
+        run.approved_by = request.user
+        run.approved_at = timezone.now()
+        run.save(update_fields=("status", "approved_by", "approved_at", "updated_at"))
+        return response.Response(self.get_serializer(run).data)
 
 
 class EmployeeComponentViewSet(EmployeeScopedViewSet):
