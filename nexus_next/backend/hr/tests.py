@@ -643,6 +643,38 @@ class EmployeePayrollReportApiTests(TestCase):
             self.assertEqual(line.amount, expected)
 
 
+    def test_bonus_comprehensive_reward_scope_selects_only_that_employee_group(self):
+        comprehensive = Employee.objects.create(
+            company=self.company, code="EMP-002", full_name_ar="موظف مكافأة شاملة",
+            branch=self.branch, hire_date=date(2026, 1, 1),
+            basic_salary=Decimal("8000"), currency=self.currency,
+            employment_status=Employee.EmploymentStatus.COMPREHENSIVE_REWARD,
+        )
+        component = PayrollComponent.objects.create(
+            company=self.company, code="BONUS-COMP", name_ar="مكافأة شاملة",
+            kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
+            default_value=Decimal("250"), is_bonus=True,
+        )
+        created = self.client.post(
+            "/api/hr/bonus-runs/",
+            {
+                "company": self.company.pk, "component": component.pk,
+                "effective_date": "2026-02-15", "scope": "comprehensive_reward",
+                "employee_ids": [], "excluded_employee_ids": [],
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        calculated = self.client.post(
+            f"/api/hr/bonus-runs/{created.data['id']}/calculate/", {}, format="json",
+        )
+        self.assertEqual(calculated.status_code, 200, calculated.data)
+        self.assertEqual(
+            [line["employee_id"] for line in calculated.data["lines"]],
+            [comprehensive.pk],
+        )
+
+
     def test_statutory_payroll_reports_split_tax_insurance_and_loan_lines(self):
         employee_insurance = PayrollComponent.objects.create(
             company=self.company, code="EMP-INS", name_ar="تأمينات الموظف",
