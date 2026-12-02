@@ -95,6 +95,9 @@ jobs:
           if ($toolkit -notmatch 'existingEnv' -or $toolkit -notmatch 'No configured backend') {
             throw "Existing Client repair must reject an unconfigured installation and direct interrupted setup to New Client resume."
           }
+          if ($builder -notmatch 'run-admrail-local\.ps1' -or $builder -notmatch 'run-admrail-local\.ps1.*Stage') {
+            throw "Portable package builder must include the local Waitress runner required by Control Center."
+          }
           if ($builder -notmatch '\.first-setup-state\.json') {
             throw "Portable packaging must exclude local first-time setup checkpoints."
           }
