@@ -9,16 +9,16 @@ function Get-PgTool([string]$Name) {
     $versions = @('16')
     foreach ($root in $roots) {
         foreach ($version in $versions) {
-            $candidate = Join-Path $root ($version + '\\bin\\' + $Name + '.exe')
+            $candidate = Join-Path $root ($version + '\bin\' + $Name + '.exe')
             if (Test-Path -LiteralPath $candidate -PathType Leaf) { return (Resolve-Path -LiteralPath $candidate).Path }
         }
     }
     $command = Get-Command ($Name + ".exe") -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($command -and $command.Source) {
         $versionText = & $command.Source --version 2>&1
-        if ($LASTEXITCODE -eq 0 -and $versionText -match '\\b16\\.') { return $command.Source }
+        if ($LASTEXITCODE -eq 0 -and $versionText -match '\b16\.') { return $command.Source }
     }
-    throw "Trusted PostgreSQL $Name.exe was not found under Program Files\\PostgreSQL. Install the official PostgreSQL client tools."
+    throw "Trusted PostgreSQL $Name.exe was not found under Program Files\PostgreSQL. Install the official PostgreSQL client tools."
 }
 
 # Share the same host-wide lock used by the Django backup API. This prevents
@@ -45,9 +45,9 @@ try {
 $Root = Split-Path -Parent $PSScriptRoot
 $Backend = Join-Path $Root "backend"
 $EnvFile = Join-Path $Backend ".env"
-$Python = Join-Path $Backend ".venv\\Scripts\\python.exe"
+$Python = Join-Path $Backend ".venv\Scripts\python.exe"
 if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
-    $Python = Join-Path $Root "runtime\\python.exe"
+    $Python = Join-Path $Root "runtime\python.exe"
 }
 $Tag = Get-Date -Format "yyyyMMdd_HHmmss"
 
@@ -72,7 +72,7 @@ try {
 # The key may have been initialized directly through Django rather than the
 # PowerShell initializer. Enforce private ACLs here as well, preserving the
 # existing file owner and granting only that owner plus SYSTEM.
-$BackupKeyFile = Join-Path $Backend ".secrets\\backup-key.dpapi"
+$BackupKeyFile = Join-Path $Backend ".secrets\backup-key.dpapi"
 $BackupKeyDirectory = Split-Path -Parent $BackupKeyFile
 if (-not (Test-Path -LiteralPath $BackupKeyFile -PathType Leaf)) {
     throw "The local backup encryption key is missing. Initialize it with the Owner Toolkit."
@@ -120,7 +120,7 @@ Get-ChildItem -LiteralPath $BackupRoot -File -Recurse -ErrorAction SilentlyConti
 
 $Values = @{}
 foreach ($Line in Get-Content -LiteralPath $EnvFile) {
-    if ($Line -match '^\\s*(?:export\\s+)?([A-Z0-9_]+)\\s*=\\s*(.*?)\\s*$') {
+    if ($Line -match '^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$') {
         $Value = $Matches[2].Trim()
         if ($Value.Length -ge 2 -and (($Value.StartsWith('"') -and $Value.EndsWith('"')) -or ($Value.StartsWith("'") -and $Value.EndsWith("'")))) {
             $Value = $Value.Substring(1, $Value.Length - 2)
@@ -203,7 +203,7 @@ try {
         if ($SettingsExitCode -eq 0) {
             # Use a dedicated regex Match object; do not rely on stale automatic $Matches captures.
             $SettingsText = ($SettingsOutput | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
-            $RetentionMatch = [regex]::Match($SettingsText, '(?m)^\\s*([0-9]+),([0-9]+)\\s*$')
+            $RetentionMatch = [regex]::Match($SettingsText, '(?m)^\s*([0-9]+),([0-9]+)\s*$')
             if ($RetentionMatch.Success) {
                 $DailyKeep = [int]$RetentionMatch.Groups[1].Value
                 $MonthlyKeep = [int]$RetentionMatch.Groups[2].Value
@@ -223,7 +223,7 @@ try {
     } finally { Pop-Location }
     Write-Output "Encrypted backup verified: $EncryptedFile"
 } finally {
-    Remove-Item Env:\\PGPASSWORD -ErrorAction SilentlyContinue
+    Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
     # Never leave a newly generated plaintext PostgreSQL dump behind, including on failure.
     if (Test-Path -LiteralPath $DailyFile -PathType Leaf) {
         Remove-Item -LiteralPath $DailyFile -Force -ErrorAction Stop
