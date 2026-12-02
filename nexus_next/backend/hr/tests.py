@@ -1881,6 +1881,42 @@ class SalaryIncreaseDecisionServiceTests(TestCase):
         self.assertFalse(EmployeeSalaryHistory.objects.filter(employee=self.employee).exists())
 
 
+    def test_creator_cannot_approve_own_salary_increase_decision(self):
+        from django.core.exceptions import PermissionDenied
+        from hr.salary_increase_services import approve_salary_increase
+
+        creator = User.objects.create_user(username="salary_raise_creator", password="test-password")
+        approver = User.objects.create_user(username="salary_raise_approver", password="test-password")
+        decision = self.decision("RAISE-MAKER-CHECKER-001", date.today().replace(day=1))
+        decision.created_by = creator
+        decision.save(update_fields=("created_by", "updated_at"))
+
+        with self.assertRaises(PermissionDenied):
+            approve_salary_increase(decision.pk, creator)
+
+        decision.refresh_from_db()
+        self.assertEqual(decision.status, self.Decision.Status.DRAFT)
+        self.assertFalse(decision.lines.exists())
+
+        approve_salary_increase(decision.pk, approver)
+        decision.refresh_from_db()
+        self.assertEqual(decision.status, self.Decision.Status.APPROVED)
+        self.assertEqual(decision.approved_by_id, approver.pk)
+
+    def test_second_approved_salary_increase_for_same_employee_month_is_blocked(self):
+        from hr.salary_increase_services import approve_salary_increase, preview_salary_increase
+
+        effective_month = date.today().replace(day=1)
+        first = self.decision("RAISE-OVERLAP-001", effective_month, "5", "percentage")
+        approve_salary_increase(first.pk, None)
+
+        second = self.decision("RAISE-OVERLAP-002", effective_month, "7", "percentage")
+        with self.assertRaises(ValidationError):
+            preview_salary_increase(second)
+
+        self.assertEqual(first.status, self.Decision.Status.APPROVED)
+        self.assertFalse(second.lines.exists())
+
     def test_fixed_amount_increase_is_previewed_and_applied_to_salary_history(self):
         from hr.salary_increase_services import (
             approve_salary_increase, apply_salary_increase, preview_salary_increase,
