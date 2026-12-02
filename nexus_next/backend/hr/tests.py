@@ -2041,3 +2041,26 @@ class PayrollStaticUnpaidLeaveAndExitDateTests(TestCase):
 
         result = cycle.results.get(employee=employee)
         self.assertEqual(result.net_pay, Decimal("5000.00"))
+
+
+    def test_conflicting_exit_date_before_cycle_start_excludes_all_payroll_items(self):
+        employee = self.employee(
+            "EMP-EXIT-BEFORE-CYCLE",
+            status=Employee.Status.ACTIVE,
+            employment_status=Employee.EmploymentStatus.RETIRED,
+            termination_date=date(2025, 12, 15),
+            pension_date=date(2026, 1, 15),
+        )
+        allowance = PayrollComponent.objects.create(
+            company=self.company, code="EXIT-FIXED", name_ar="بدل ثابت",
+            kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
+        )
+        EmployeeComponent.objects.create(
+            employee=employee, component=allowance,
+            value=Decimal("500"), effective_from=date(2025, 1, 1),
+        )
+        cycle = self.cycle()
+
+        calculate_payroll_cycle(cycle.pk)
+
+        self.assertFalse(cycle.results.filter(employee=employee).exists())
