@@ -60,7 +60,7 @@ export default function HrEmployeeAnnualLedgerPanel({companyId,employees}:{compa
         rows.push([`${period.period_start} - ${period.period_end}`,period.payment_date,"إجمالي الدورة","",period.net_pay,statusLabels[period.status]||period.status,""]);
       }
     }
-    const csv="\\uFEFF"+rows.map(row=>row.map(csvCell).join(",")).join("\\r\\n");
+    const csv="\uFEFF"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n");
     const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
     const url=URL.createObjectURL(blob); const anchor=document.createElement("a");
     anchor.href=url; anchor.download=`employee-${employeeReport.employee_code}-ledger-${year}.csv`;
