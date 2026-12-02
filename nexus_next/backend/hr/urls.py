@@ -6,6 +6,7 @@ from .api import (
     LeaveRequestViewSet, EmployeeLeaveBalanceViewSet, EmployeeSalaryHistoryViewSet, PayrollComponentViewSet, PayrollCycleViewSet,
     PayrollRuleSetViewSet, RecruitmentRequestViewSet, RecruitmentCandidateViewSet,
     RecruitmentInterviewViewSet, RecruitmentOfferViewSet, EmployeeInsuranceEventViewSet, EmployeeBenefitViewSet,
+    SalaryIncreaseDecisionViewSet,
 )
 
 router = DefaultRouter()
@@ -32,6 +33,7 @@ router.register("business-trips", EmployeeBusinessTripViewSet, basename="hr-busi
 router.register("employee-loans", EmployeeLoanViewSet, basename="hr-loan")
 router.register("loan-installments", LoanInstallmentViewSet, basename="hr-loan-installment")
 router.register("salary-history", EmployeeSalaryHistoryViewSet, basename="hr-salary-history")
+router.register("salary-increase-decisions", SalaryIncreaseDecisionViewSet, basename="hr-salary-increase-decision")
 router.register("payroll-rule-sets", PayrollRuleSetViewSet, basename="payroll-rule-set")
 router.register("payroll-cycles", PayrollCycleViewSet, basename="payroll-cycle")
 router.register("insurance-events", EmployeeInsuranceEventViewSet, basename="hr-insurance-event")

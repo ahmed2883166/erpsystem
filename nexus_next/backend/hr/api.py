@@ -25,12 +25,14 @@ from .models import (
     AttendanceRecord, Department, Employee, EndOfServiceRuleSet, EndOfServiceSettlement, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeComponent, EmployeeLoan, EmployeeSalaryHistory, EmployeeFamilyMember, EmployeeContract, EmployeeEmploymentEvent, LoanInstallment,
     JobGrade, JobPosition, LeaveRequest, EmployeeLeaveBalance, PayrollComponent, PayrollCycle, PayrollResult,
     PayrollRuleSet, RecruitmentRequest, RecruitmentCandidate, RecruitmentInterview, RecruitmentOffer, EmployeeInsuranceEvent, EmployeeBenefit,
+    SalaryIncreaseDecision,
 )
 from .serializers import (
     AttendanceRecordSerializer, DepartmentSerializer, EndOfServiceRuleSetSerializer, EndOfServiceSettlementSerializer, EmployeeBusinessTripSerializer, EmployeeDisciplinaryActionSerializer, EmployeeComponentSerializer, EmployeeFamilyMemberSerializer, EmployeeContractSerializer, EmployeeEmploymentEventSerializer,
     EmployeeLoanSerializer, EmployeeSerializer, JobPositionSerializer, LoanInstallmentSerializer,
     LeaveRequestSerializer, EmployeeLeaveBalanceSerializer, EmployeeSalaryHistorySerializer, JobGradeSerializer, PayrollComponentSerializer, PayrollCycleSerializer,
     PayrollResultSerializer, PayrollRuleSetSerializer, RecruitmentRequestSerializer, RecruitmentCandidateSerializer,
+    SalaryIncreaseDecisionSerializer,
     RecruitmentInterviewSerializer, RecruitmentOfferSerializer, EmployeeInsuranceEventSerializer, EmployeeBenefitSerializer,
 )
 from .services import salary_for_date, calculate_payroll_cycle, post_payroll_cycle, prepare_payroll_payment, complete_payroll_payment, cancel_payroll_payment_preparation
@@ -2590,3 +2592,72 @@ class EmployeeBenefitViewSet(EmployeeScopedViewSet):
     def perform_destroy(self, instance):
         self.check_employee_write(instance.employee, admin_only=True)
         raise ValidationError("لا يُحذف سجل المزايا؛ غيّر حالته إلى منتهية للحفاظ على التاريخ.")
+
+
+class SalaryIncreaseDecisionViewSet(CompanyScopedViewSet):
+    read_roles = ("admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor")
+    write_roles = ("admin", "accountant", "hr_manager", "payroll_officer")
+    admin_roles = ("admin", "hr_manager")
+    queryset = SalaryIncreaseDecision.objects.select_related(
+        "company", "department", "created_by", "approved_by", "applied_by",
+    ).prefetch_related("lines__employee").all()
+    serializer_class = SalaryIncreaseDecisionSerializer
+    filterset_fields = ("company", "status", "effective_month", "scope", "department")
+    ordering_fields = ("effective_month", "issued_on", "created_at")
+
+    def perform_create(self, serializer):
+        company = serializer.validated_data["company"]
+        self.check_company_write(company.pk)
+        serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        if serializer.instance.status != SalaryIncreaseDecision.Status.DRAFT:
+            raise ValidationError("لا يمكن تعديل قرار معتمد أو مطبق.")
+        super().perform_update(serializer)
+
+    def perform_destroy(self, instance):
+        if instance.status != SalaryIncreaseDecision.Status.DRAFT:
+            raise ValidationError("لا يمكن حذف قرار معتمد أو مطبق.")
+        super().perform_destroy(instance)
+
+    @decorators.action(detail=True, methods=("get", "post"))
+    def preview(self, request, pk=None):
+        from .salary_increase_services import preview_salary_increase
+        decision = self.get_object()
+        self.check_company_write(decision.company_id, roles=self.read_roles)
+        try:
+            return response.Response(preview_salary_increase(decision))
+        except Exception as exc:
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            if isinstance(exc, DjangoValidationError):
+                raise ValidationError(exc.messages) from exc
+            raise
+
+    @decorators.action(detail=True, methods=("post",))
+    def approve(self, request, pk=None):
+        from .salary_increase_services import approve_salary_increase
+        decision = self.get_object()
+        self.check_company_write(decision.company_id, roles=self.admin_roles)
+        try:
+            result = approve_salary_increase(decision.pk, request.user)
+        except Exception as exc:
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            if isinstance(exc, DjangoValidationError):
+                raise ValidationError(exc.messages) from exc
+            raise
+        return response.Response({"decision": self.get_serializer(decision).data, "preview": result})
+
+    @decorators.action(detail=True, methods=("post",))
+    def apply(self, request, pk=None):
+        from .salary_increase_services import apply_salary_increase
+        decision = self.get_object()
+        self.check_company_write(decision.company_id, roles=self.admin_roles)
+        try:
+            result = apply_salary_increase(decision.pk, request.user)
+        except Exception as exc:
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            if isinstance(exc, DjangoValidationError):
+                raise ValidationError(exc.messages) from exc
+            raise
+        decision.refresh_from_db()
+        return response.Response({"decision": self.get_serializer(decision).data, "result": result})

@@ -1293,3 +1293,46 @@ class EmployeeBenefitSerializer(serializers.ModelSerializer):
         if company_cost < 0 or employee_share < 0:
             raise serializers.ValidationError("تكلفة الميزة وحصة الموظف لا يمكن أن تكونا سالبتين.")
         return attrs
+
+
+class SalaryIncreaseDecisionSerializer(serializers.ModelSerializer):
+    created_by_name = EmployeeActorNameField(source="created_by", read_only=True, allow_null=True)
+    approved_by_name = EmployeeActorNameField(source="approved_by", read_only=True, allow_null=True)
+    applied_by_name = EmployeeActorNameField(source="applied_by", read_only=True, allow_null=True)
+    employee_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SalaryIncreaseDecision
+        fields = "__all__"
+        read_only_fields = ("status", "created_by", "created_by_name", "approved_by", "approved_by_name",
+                            "applied_by", "applied_by_name", "approved_at", "applied_at", "created_at", "updated_at")
+
+    def get_employee_count(self, obj):
+        return obj.lines.count() if obj.status == SalaryIncreaseDecision.Status.APPLIED else None
+
+    def validate(self, attrs):
+        company = attrs.get("company", getattr(self.instance, "company", None))
+        department = attrs.get("department", getattr(self.instance, "department", None))
+        scope = attrs.get("scope", getattr(self.instance, "scope", SalaryIncreaseDecision.Scope.ALL))
+        employee_ids = attrs.get("employee_ids", getattr(self.instance, "employee_ids", []))
+        excluded_ids = attrs.get("excluded_employee_ids", getattr(self.instance, "excluded_employee_ids", []))
+        effective = attrs.get("effective_month", getattr(self.instance, "effective_month", None))
+        value = attrs.get("value", getattr(self.instance, "value", None))
+        if effective and effective.day != 1:
+            raise serializers.ValidationError({"effective_month": "اختر أول يوم من الشهر المطلوب."})
+        if effective and effective < __import__("datetime").date.today().replace(day=1):
+            raise serializers.ValidationError({"effective_month": "لا يمكن إنشاء زيادة بأثر رجعي."})
+        if value is not None and value <= 0:
+            raise serializers.ValidationError({"value": "قيمة الزيادة يجب أن تكون أكبر من صفر."})
+        if scope == SalaryIncreaseDecision.Scope.DEPARTMENT and (not department or department.company_id != company.pk):
+            raise serializers.ValidationError({"department": "حدد قسمًا تابعًا للشركة."})
+        if scope == SalaryIncreaseDecision.Scope.SELECTED:
+            if not isinstance(employee_ids, list) or not employee_ids:
+                raise serializers.ValidationError({"employee_ids": "حدد موظفًا واحدًا على الأقل."})
+            if Employee.objects.filter(company=company, pk__in=employee_ids).count() != len(set(employee_ids)):
+                raise serializers.ValidationError({"employee_ids": "قائمة الموظفين تحتوي موظفًا غير تابع للشركة أو معرفًا مكررًا."})
+        if not isinstance(excluded_ids, list):
+            raise serializers.ValidationError({"excluded_employee_ids": "قائمة الاستثناءات غير صحيحة."})
+        if company and excluded_ids and Employee.objects.filter(company=company, pk__in=excluded_ids).count() != len(set(excluded_ids)):
+            raise serializers.ValidationError({"excluded_employee_ids": "يوجد موظف مستثنى لا يتبع الشركة."})
+        return attrs

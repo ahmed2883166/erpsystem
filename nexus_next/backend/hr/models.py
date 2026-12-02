@@ -1396,3 +1396,98 @@ class EmployeeBenefit(models.Model):
             raise ValidationError({"effective_to": "تاريخ انتهاء الميزة يسبق تاريخ بدايتها."})
         if self.monthly_company_cost < 0 or self.monthly_employee_share < 0:
             raise ValidationError("تكلفة الميزة وحصة الموظف لا يمكن أن تكونا سالبتين.")
+
+
+class SalaryIncreaseDecision(CompanyScopedModel):
+    """قرار زيادة جماعي مع معاينة واعتماد وتطبيق ذري على الموظفين."""
+    class Method(models.TextChoices):
+        PERCENTAGE = "percentage", "نسبة مئوية"
+        FIXED = "fixed", "مبلغ ثابت"
+
+    class Scope(models.TextChoices):
+        ALL = "all", "كل الموظفين"
+        PERMANENT = "permanent", "المثبتون فقط"
+        COMPREHENSIVE_REWARD = "comprehensive_reward", "المكافأة الشاملة فقط"
+        TEMPORARY = "temporary", "المؤقتون فقط"
+        DEPARTMENT = "department", "إدارة أو قسم"
+        SELECTED = "selected", "موظفون محددون"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "مسودة"
+        APPROVED = "approved", "معتمد"
+        APPLIED = "applied", "مطبق"
+
+    number = models.CharField(max_length=50)
+    issued_on = models.DateField()
+    effective_month = models.DateField(help_text="يجب أن يكون أول يوم من شهر التطبيق.")
+    method = models.CharField(max_length=16, choices=Method.choices)
+    value = models.DecimalField(max_digits=18, decimal_places=4)
+    scope = models.CharField(max_length=24, choices=Scope.choices, default=Scope.ALL)
+    department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT, related_name="salary_increase_decisions")
+    employee_ids = models.JSONField(default=list, blank=True)
+    excluded_employee_ids = models.JSONField(default=list, blank=True)
+    reason = models.TextField()
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="salary_increase_decisions_created")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="salary_increase_decisions_approved")
+    applied_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="salary_increase_decisions_applied")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-effective_month", "-id")
+        constraints = [
+            models.UniqueConstraint(fields=("company", "number"), name="uq_hr_salary_increase_number"),
+            models.CheckConstraint(condition=Q(value__gt=0), name="ck_hr_salary_increase_positive"),
+        ]
+        indexes = [models.Index(fields=("company", "effective_month", "status"), name="hr_salary_raise_scope_idx")]
+
+    def clean(self):
+        super().clean()
+        if self.effective_month and self.effective_month.day != 1:
+            raise ValidationError({"effective_month": "حدد شهر التطبيق باختيار اليوم الأول من الشهر."})
+        if self.value is not None and self.value <= 0:
+            raise ValidationError({"value": "قيمة الزيادة يجب أن تكون أكبر من صفر."})
+        if self.department_id and self.department.company_id != self.company_id:
+            raise ValidationError({"department": "القسم يجب أن يتبع نفس الشركة."})
+        if self.scope == self.Scope.DEPARTMENT and not self.department_id:
+            raise ValidationError({"department": "حدد القسم المطلوب تطبيق الزيادة عليه."})
+        if self.scope == self.Scope.SELECTED and not self.employee_ids:
+            raise ValidationError({"employee_ids": "حدد موظفًا واحدًا على الأقل."})
+        if not isinstance(self.employee_ids, list) or not isinstance(self.excluded_employee_ids, list):
+            raise ValidationError("قوائم الموظفين غير صحيحة.")
+        if self.pk and type(self).objects.filter(pk=self.pk, status__in=(self.Status.APPROVED, self.Status.APPLIED)).exists():
+            raise ValidationError("لا يمكن تعديل قرار معتمد أو مطبق.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class SalaryIncreaseLine(models.Model):
+    """لقطة تفصيلية غير قابلة للتغيير لقيمة الزيادة لكل موظف."""
+    decision = models.ForeignKey(SalaryIncreaseDecision, on_delete=models.PROTECT, related_name="lines")
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="salary_increase_lines")
+    previous_salary = models.DecimalField(max_digits=18, decimal_places=4)
+    increase_amount = models.DecimalField(max_digits=18, decimal_places=4)
+    new_salary = models.DecimalField(max_digits=18, decimal_places=4)
+    salary_history = models.OneToOneField(EmployeeSalaryHistory, null=True, blank=True, on_delete=models.PROTECT, related_name="increase_line")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("employee__code",)
+        constraints = [
+            models.UniqueConstraint(fields=("decision", "employee"), name="uq_hr_salary_raise_employee"),
+            models.CheckConstraint(condition=Q(previous_salary__gte=0) & Q(increase_amount__gt=0) & Q(new_salary__gte=0), name="ck_hr_salary_raise_line_amounts"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise ValidationError("تفاصيل قرار الزيادة غير قابلة للتعديل.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("لا يمكن حذف تفاصيل قرار الزيادة للحفاظ على الأثر التاريخي.")

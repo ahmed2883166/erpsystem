@@ -1,0 +1,141 @@
+"""خدمات معاينة واعتماد وتطبيق قرارات الزيادة على الرواتب."""
+
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from .models import (
+    Employee, EmployeeSalaryHistory, PayrollCycle,
+    SalaryIncreaseDecision, SalaryIncreaseLine,
+)
+from .services import salary_for_date
+
+
+def _money(value):
+    return Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _employees_for_decision(decision, lock=False):
+    qs = Employee.objects.filter(
+        company_id=decision.company_id,
+        status__in=(Employee.Status.ACTIVE, Employee.Status.LEAVE),
+    ).select_related("department", "branch")
+    if decision.scope == SalaryIncreaseDecision.Scope.PERMANENT:
+        qs = qs.filter(employment_status=Employee.EmploymentStatus.PERMANENT)
+    elif decision.scope == SalaryIncreaseDecision.Scope.COMPREHENSIVE_REWARD:
+        qs = qs.filter(employment_status=Employee.EmploymentStatus.COMPREHENSIVE_REWARD)
+    elif decision.scope == SalaryIncreaseDecision.Scope.TEMPORARY:
+        qs = qs.filter(contract_type=Employee.ContractType.TEMPORARY)
+    elif decision.scope == SalaryIncreaseDecision.Scope.DEPARTMENT:
+        qs = qs.filter(department_id=decision.department_id)
+    elif decision.scope == SalaryIncreaseDecision.Scope.SELECTED:
+        ids = decision.employee_ids if isinstance(decision.employee_ids, list) else []
+        qs = qs.filter(pk__in=ids)
+    excluded = decision.excluded_employee_ids if isinstance(decision.excluded_employee_ids, list) else []
+    if excluded:
+        qs = qs.exclude(pk__in=excluded)
+    qs = qs.filter(hire_date__lt=decision.effective_month.replace(day=28) + __import__("datetime").timedelta(days=4))
+    return qs.select_for_update() if lock else qs
+
+
+def preview_salary_increase(decision, lock=False):
+    if decision.effective_month.day != 1:
+        raise ValidationError("شهر التطبيق يجب أن يبدأ من اليوم الأول.")
+    if decision.effective_month < date.today().replace(day=1):
+        raise ValidationError("لا يمكن تطبيق زيادة بأثر رجعي. اختر الشهر الحالي أو شهرًا قادمًا.")
+    employees = _employees_for_decision(decision, lock=lock)
+    rows = []
+    total = Decimal("0")
+    for employee in employees:
+        if employee.company_id != decision.company_id:
+            raise ValidationError("يوجد موظف من شركة أخرى ضمن القرار.")
+        if decision.scope == SalaryIncreaseDecision.Scope.SELECTED and employee.pk not in decision.employee_ids:
+            continue
+        if EmployeeSalaryHistory.objects.filter(employee=employee, effective_date=decision.effective_month).exists():
+            raise ValidationError(f"يوجد تغيير راتب مسجل بالفعل للموظف {employee.full_name_ar} في شهر التطبيق.")
+        if SalaryIncreaseLine.objects.filter(
+            employee=employee, decision__effective_month=decision.effective_month,
+            decision__status=SalaryIncreaseDecision.Status.APPLIED,
+        ).exists():
+            raise ValidationError(f"سبق تطبيق زيادة للموظف {employee.full_name_ar} في نفس الشهر.")
+        posted_cycle = PayrollCycle.objects.filter(
+            company_id=decision.company_id,
+            period_start__lte=(decision.effective_month.replace(day=28) + __import__("datetime").timedelta(days=4)).replace(day=1) - __import__("datetime").timedelta(days=1),
+            period_end__gte=decision.effective_month,
+            status__in=(PayrollCycle.Status.APPROVED, PayrollCycle.Status.POSTED, PayrollCycle.Status.PAYMENT_PENDING, PayrollCycle.Status.PAID),
+        ).exists()
+        if posted_cycle:
+            raise ValidationError("توجد دورة مرتبات معتمدة أو مرحلة أو مصروفة لهذا الشهر؛ لا يمكن تغييرها بأثر رجعي.")
+        previous = salary_for_date(employee, decision.effective_month - __import__("datetime").timedelta(days=1))
+        if previous <= 0:
+            raise ValidationError(f"الأساسي الحالي للموظف {employee.full_name_ar} غير صالح للزيادة.")
+        amount = previous * decision.value / Decimal("100") if decision.method == SalaryIncreaseDecision.Method.PERCENTAGE else decision.value
+        amount = _money(amount)
+        new_salary = _money(previous + amount)
+        rows.append({
+            "employee_id": employee.pk, "employee_code": employee.code,
+            "employee_name": employee.full_name_ar, "previous_salary": str(previous),
+            "increase_amount": str(amount), "new_salary": str(new_salary),
+            "department": employee.department.name_ar if employee.department_id else "",
+        })
+        total += amount
+    if not rows:
+        raise ValidationError("لا يوجد موظفون مستحقون للزيادة وفق نطاق القرار والاستثناءات المحددة.")
+    return {"decision_id": decision.pk, "effective_month": decision.effective_month.isoformat(),
+            "employee_count": len(rows), "total_increase_cost": str(_money(total)), "employees": rows}
+
+
+@transaction.atomic
+def approve_salary_increase(decision_id, actor):
+    decision = SalaryIncreaseDecision.objects.select_for_update().get(pk=decision_id)
+    if decision.status != SalaryIncreaseDecision.Status.DRAFT:
+        raise ValidationError("لا يمكن اعتماد القرار إلا إذا كان مسودة.")
+    preview = preview_salary_increase(decision, lock=True)
+    decision.status = SalaryIncreaseDecision.Status.APPROVED
+    decision.approved_by = actor
+    decision.approved_at = timezone.now()
+    decision.save(update_fields=("status", "approved_by", "approved_at", "updated_at"))
+    return preview
+
+
+@transaction.atomic
+def apply_salary_increase(decision_id, actor):
+    decision = SalaryIncreaseDecision.objects.select_for_update().get(pk=decision_id)
+    if decision.status != SalaryIncreaseDecision.Status.APPROVED:
+        raise ValidationError("يجب اعتماد قرار الزيادة قبل تطبيقه.")
+    preview = preview_salary_increase(decision, lock=True)
+    by_id = {row["employee_id"]: row for row in preview["employees"]}
+    employees = list(_employees_for_decision(decision, lock=True).filter(pk__in=by_id).order_by("pk"))
+    for employee in employees:
+        row = by_id[employee.pk]
+        history = EmployeeSalaryHistory.objects.create(
+            employee=employee, effective_date=decision.effective_month,
+            previous_salary=Decimal(row["previous_salary"]),
+            new_salary=Decimal(row["new_salary"]),
+            change_type=EmployeeSalaryHistory.ChangeType.ANNUAL_RAISE,
+            reason=f"قرار زيادة رقم {decision.number}: {decision.reason}",
+            changed_by=actor,
+        )
+        SalaryIncreaseLine.objects.create(
+            decision=decision, employee=employee,
+            previous_salary=Decimal(row["previous_salary"]),
+            increase_amount=Decimal(row["increase_amount"]),
+            new_salary=Decimal(row["new_salary"]), salary_history=history,
+        )
+        if decision.effective_month <= timezone.localdate().replace(day=1):
+            employee.basic_salary = Decimal(row["new_salary"])
+            employee._salary_history_update = True
+            try:
+                employee.save(update_fields=("basic_salary", "updated_at"))
+            finally:
+                del employee._salary_history_update
+    decision.status = SalaryIncreaseDecision.Status.APPLIED
+    decision.applied_by = actor
+    decision.applied_at = timezone.now()
+    decision.save(update_fields=("status", "applied_by", "applied_at", "updated_at"))
+    return {"decision_id": decision.pk, "status": decision.status, "applied_count": len(employees),
+            "total_increase_cost": preview["total_increase_cost"]}
