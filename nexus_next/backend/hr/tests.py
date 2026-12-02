@@ -620,6 +620,47 @@ class EmployeePayrollReportApiTests(TestCase):
         self.assertFalse(march_employee_result.lines.filter(code_snapshot=f"BONUS-{run_id}").exists())
 
 
+    def test_bonus_respects_full_unpaid_leave_and_is_not_paid(self):
+        self.employee.employment_status = Employee.EmploymentStatus.UNPAID_LEAVE
+        self.employee.save(update_fields=("employment_status", "updated_at"))
+        component = PayrollComponent.objects.create(
+            company=self.company, code="BONUS-UNPAID", name_ar="مكافأة أثناء الإجازة",
+            kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
+            default_value=Decimal("500"), is_bonus=True, pay_during_unpaid_leave=False,
+        )
+        created = self.client.post(
+            "/api/hr/bonus-runs/",
+            {
+                "company": self.company.pk, "component": component.pk,
+                "effective_date": "2026-02-15", "scope": "selected",
+                "employee_ids": [self.employee.pk], "excluded_employee_ids": [],
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        run_id = created.data["id"]
+        calculated_bonus = self.client.post(
+            f"/api/hr/bonus-runs/{run_id}/calculate/", {}, format="json",
+        )
+        self.assertEqual(calculated_bonus.status_code, 200, calculated_bonus.data)
+        membership = CompanyMembership.objects.get(user=self.user, company=self.company)
+        membership.role = CompanyMembership.Role.ADMIN
+        membership.save(update_fields=("role",))
+        approved = self.client.post(f"/api/hr/bonus-runs/{run_id}/approve/", {}, format="json")
+        self.assertEqual(approved.status_code, 200, approved.data)
+
+        february = PayrollCycle.objects.create(
+            company=self.company, period_start=date(2026, 2, 1),
+            period_end=date(2026, 2, 28), payment_date=date(2026, 3, 1),
+        )
+        payroll = self.client.post(
+            f"/api/hr/payroll-cycles/{february.pk}/calculate/", {}, format="json",
+        )
+        self.assertEqual(payroll.status_code, 200, payroll.data)
+        result = PayrollResult.objects.get(cycle=february, employee=self.employee)
+        self.assertEqual(result.earnings_total, Decimal("0.00"))
+        self.assertFalse(result.lines.filter(code_snapshot=f"BONUS-{run_id}").exists())
+
     def test_bonus_percentage_and_day_methods_use_effective_salary(self):
         cases = (
             ("BONUS-PCT", PayrollComponent.Method.PERCENT_BASIC, "10", Decimal("1000.00")),
