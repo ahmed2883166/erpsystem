@@ -372,3 +372,32 @@ jobs:
           path: ${{ runner.temp }}/nexus-portable/*
           if-no-files-found: error
           retention-days: 14
+
+      - name: Build Arabic/English Windows EXE installer
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
+          $portableZip = Get-ChildItem "$env:RUNNER_TEMP/nexus-portable/*.zip" | Select-Object -First 1
+          if (-not $portableZip) { throw "Portable package ZIP was not produced." }
+          $source = Join-Path $env:RUNNER_TEMP "admrail-installer-source"
+          New-Item -ItemType Directory -Force -Path $source | Out-Null
+          Expand-Archive -LiteralPath $portableZip.FullName -DestinationPath $source -Force
+          $env:ADMRAIL_PORTABLE_DIR = $source
+          $iscc = (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe")
+          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler was not found." }
+          & $iscc "nexus_next/installer/AdmRail-ERP-v2.iss"
+          if ($LASTEXITCODE -ne 0) { throw "AdmRail EXE installer compilation failed." }
+          $exe = Get-ChildItem "$env:RUNNER_TEMP/release/AdmRail-ERP-v2-Setup.exe"
+          if (-not $exe) { throw "The EXE installer output is missing." }
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/admrail-exe" | Out-Null
+          Copy-Item -LiteralPath $exe.FullName -Destination "$env:RUNNER_TEMP/admrail-exe/AdmRail-ERP-v2-Setup.exe"
+          $hash = (Get-FileHash "$env:RUNNER_TEMP/admrail-exe/AdmRail-ERP-v2-Setup.exe" -Algorithm SHA256).Hash
+          Set-Content "$env:RUNNER_TEMP/admrail-exe/AdmRail-ERP-v2-Setup.exe.sha256" "$hash  AdmRail-ERP-v2-Setup.exe"
+      - name: Upload AdmRail EXE installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: AdmRail-ERP-v2-Setup-EXE
+          path: ${{ runner.temp }}/admrail-exe/*
+          if-no-files-found: error
+          retention-days: 14
