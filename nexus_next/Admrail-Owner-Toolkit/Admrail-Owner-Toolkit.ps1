@@ -445,7 +445,7 @@ function Connect-ExistingAdmrailDatabase {
         throw "Existing AdmRail database connection wizard is missing from this package."
     }
     Test-EmbeddedPythonRuntime
-    Test-PostgreSQL16
+    # The existing database may be hosted on another LAN server; only the PostgreSQL 16 client tools are required locally.
     & (Get-WindowsPowerShellPath) -NoLogo -NoProfile -ExecutionPolicy Bypass -File $connector -AppRoot $script:AppRoot
     if ($LASTEXITCODE -ne 0) {
         throw "Existing database was not connected. Keep all database files and review the compatibility message."
