@@ -1895,8 +1895,8 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
                 PayrollCycle.Status.PAYMENT_PENDING,
                 PayrollCycle.Status.PAID,
             ),
-            period_start__lte=date_to,
-            period_end__gte=date_from,
+            period_start__gte=date_from,
+            period_end__lte=date_to,
         )
         branch_raw = request.query_params.get("branch")
         if branch_raw:
