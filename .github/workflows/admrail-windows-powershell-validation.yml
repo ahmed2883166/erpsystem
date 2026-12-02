@@ -51,6 +51,7 @@ jobs:
           $guidedPath = "nexus_next/Admrail-Owner-Toolkit/Invoke-Guided-Setup.ps1"
           $managerPath = "nexus_next/scripts/Admrail-Database-Manager.ps1"
           $builderPath = "nexus_next/scripts/package-portable-windows.ps1"
+          $runnerPath = "nexus_next/run-admrail-local.ps1"
           $setupPath = "nexus_next/setup-admrail.ps1"
           $setupLauncherPath = "nexus_next/Setup-Admrail.cmd"
           $legacyLauncherPath = "nexus_next/initialize-admrail.cmd"
@@ -61,6 +62,7 @@ jobs:
           $guided = Get-Content -LiteralPath $guidedPath -Raw
           $manager = Get-Content -LiteralPath $managerPath -Raw
           $builder = Get-Content -LiteralPath $builderPath -Raw
+          $runner = Get-Content -LiteralPath $runnerPath -Raw
           $setup = Get-Content -LiteralPath $setupPath -Raw
           $setupLauncher = Get-Content -LiteralPath $setupLauncherPath -Raw
           $legacyLauncher = Get-Content -LiteralPath $legacyLauncherPath -Raw
@@ -97,6 +99,9 @@ jobs:
           }
           if ($builder -notmatch 'run-admrail-local\.ps1' -or $builder -notmatch 'run-admrail-local\.ps1.*Stage') {
             throw "Portable package builder must include the local Waitress runner required by Control Center."
+          }
+          foreach ($setting in @('SECURE_SSL_REDIRECT = "False"', 'SECURE_HSTS_SECONDS = "0"', 'SESSION_COOKIE_SECURE = "False"', 'CSRF_COOKIE_SECURE = "False"')) {
+            if ($runner -notmatch [regex]::Escape($setting)) { throw "Local HTTP runner is missing required loopback security override: $setting" }
           }
           if ($builder -notmatch '\.first-setup-state\.json') {
             throw "Portable packaging must exclude local first-time setup checkpoints."
