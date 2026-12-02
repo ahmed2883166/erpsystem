@@ -762,7 +762,7 @@ class SubledgerReconciliationView(APIView):
             document_balance=sum((Decimal(item["balance"]) for item in payroll_employee_balances), Decimal("0")),
             party_balances=payroll_employee_balances),
         ]
-        for key, method, kind, display_only, role, label in statutory_specs:
+        for key, _method, _kind, _display_only, role, label in statutory_specs:
             if (
                 role not in role_rows
                 and not statutory_extra_accounts[key]

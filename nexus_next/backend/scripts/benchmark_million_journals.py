@@ -1,5 +1,6 @@
 """Isolated PostgreSQL benchmark for one million posted journal entries."""
 import atexit, argparse, json, os, resource, secrets, time
+import logging
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -17,6 +18,8 @@ from accounts.models import User
 from companies.models import Branch, Company, CompanyMembership, Currency, FiscalYear
 from accounting.models import ChartOfAccount, JournalEntry, JournalLine
 
+logger = logging.getLogger(__name__)
+
 def deactivate_benchmark_user(username):
     try:
         user = User.objects.filter(username=username).first()
@@ -26,7 +29,7 @@ def deactivate_benchmark_user(username):
             user.save(update_fields=["is_active", "password"])
             CompanyMembership.objects.filter(user=user).update(is_active=False)
     except Exception:  # noqa: BLE001 - cleanup must not hide the benchmark's original result.
-        pass
+        logger.debug("Benchmark user cleanup failed; preserving the benchmark result.", exc_info=True)
 
 
 def main():

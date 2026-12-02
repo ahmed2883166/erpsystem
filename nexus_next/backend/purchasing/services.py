@@ -1761,7 +1761,7 @@ def post_landed_cost_document(document_id, user):
     prepared_accounts = {}
     for allocation, amounts in prepared:
         expense_account = allocation.source_invoice_line.expense_account
-        for branch_id, bucket in amounts.items():
+        for _branch_id, bucket in amounts.items():
             if bucket["inventory"]:
                 prepared_accounts["inventory"] = _account(invoice.company, AccountRole.Role.INVENTORY, invoice.activity)
             if bucket["cogs"]:

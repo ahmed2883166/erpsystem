@@ -6,6 +6,7 @@ import atexit
 import concurrent.futures
 import http.cookiejar
 import json
+import logging
 import math
 import os
 import secrets
@@ -34,6 +35,8 @@ from accounts.models import User
 from companies.models import Company, CompanyMembership
 from accounting.models import ChartOfAccount
 
+logger = logging.getLogger(__name__)
+
 def require_isolated_benchmark_database():
     with connection.cursor() as cursor:
         cursor.execute("SELECT current_database()")
@@ -57,7 +60,7 @@ def deactivate_benchmark_users(usernames):
             user.save(update_fields=["is_active", "password"])
         CompanyMembership.objects.filter(user__username__in=usernames).update(is_active=False)
     except Exception:  # noqa: BLE001 - cleanup must not hide the benchmark's original result.
-        pass
+        logger.debug("Benchmark user cleanup failed; preserving the benchmark result.", exc_info=True)
 
 
 def _validated_base_url(value):

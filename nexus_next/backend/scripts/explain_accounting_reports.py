@@ -5,6 +5,7 @@ plans but are never written to the artifact.
 """
 import atexit
 import json
+import logging
 import os
 import secrets
 from pathlib import Path
@@ -26,6 +27,8 @@ from accounts.models import User
 from companies.models import Company, CompanyMembership
 from accounting.models import ChartOfAccount
 from accounting.api import _accounting_report_profile
+
+logger = logging.getLogger(__name__)
 
 def require_isolated_benchmark_database():
     with connection.cursor() as cursor:
@@ -50,7 +53,7 @@ def deactivate_benchmark_users(usernames):
             user.save(update_fields=["is_active", "password"])
         CompanyMembership.objects.filter(user__username__in=usernames).update(is_active=False)
     except Exception:  # noqa: BLE001 - cleanup must not hide the benchmark's original result.
-        pass
+        logger.debug("Benchmark user cleanup failed; preserving the benchmark result.", exc_info=True)
 
 
 
