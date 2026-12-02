@@ -142,7 +142,7 @@ export default function HrBonusManagementPanel({companyId,employees,canManage}:{
       </form>}
       {selectedRun&&<section className="report-drilldown" style={{marginTop:22}}>
         <div className="section-heading"><div><h3>معاينة الدفعة {selectedRun.number}</h3><p>{selectedRun.component_name} · تاريخ الاستحقاق {selectedRun.effective_date} · {selectedRun.lines.length} موظف</p></div>
-          <div className="report-actions"><button type="button" className="subtle-button" onClick={()=>exportRun(selectedRun)}><AdmIcon name="export" size={16}/> تصدير Excel</button>{selectedRun.status==="calculated"&&canManage&&<button type="button" className="primary-button" disabled={busy} onClick={()=>void approveRun(selectedRun)}>اعتماد المكافأة</button>}</div>
+          <div className="report-actions"><button type="button" className="subtle-button" onClick={()=>exportRun(selectedRun)}><AdmIcon name="export" size={16}/> تصدير CSV</button>{selectedRun.status==="calculated"&&canManage&&<button type="button" className="primary-button" disabled={busy} onClick={()=>void approveRun(selectedRun)}>اعتماد المكافأة</button>}</div>
         </div>
         <div className="metrics-grid report-metrics">{Object.entries(selectedRun.lines.reduce<Record<string,number>>((acc,line)=>({...acc,[line.currency]:(acc[line.currency]||0)+Number(line.amount)}),{})).map(([currency,total])=><article className="metric-card" key={currency}><div className="metric-top">إجمالي المكافآت — {currency}</div><strong className="metric-value">{formatMoney(total)}</strong></article>)}</div>
         <div className="data-table-wrap"><table><thead><tr><th>كود الموظف</th><th>الموظف</th><th>القسم</th><th>العملة</th><th>الأساسي وقت الاحتساب</th><th>المكافأة</th><th>أساس الحساب</th></tr></thead><tbody>
