@@ -1577,6 +1577,21 @@ export type HrSalaryHistory = {
   previous_salary:string; new_salary:string;
   change_type:"annual_raise"|"promotion"|"adjustment"; reason:string; changed_by:number|null; changed_by_name:string|null; created_at:string;
 };
+export type HrSalaryIncreaseDecision = {
+  id:number; company:number; number:string; issued_on:string; effective_month:string;
+  method:"percentage"|"fixed"; value:string;
+  scope:"all"|"permanent"|"comprehensive_reward"|"temporary"|"department"|"selected";
+  department:number|null; employee_ids:number[]; excluded_employee_ids:number[];
+  reason:string; notes:string; status:"draft"|"approved"|"applied";
+  created_by_name:string|null; approved_by_name:string|null; applied_by_name:string|null;
+  employee_count:number|null; approved_at:string|null; applied_at:string|null;
+};
+export type HrSalaryIncreasePreview = {
+  decision_id:number; effective_month:string; employee_count:number;
+  total_increase_cost:string;
+  employees:{employee_id:number;employee_code:string;employee_name:string;previous_salary:string;increase_amount:string;new_salary:string;department:string}[];
+};
+
 export type HrStatutoryPayrollReport = {
   company:number; report_type:"payroll"|"tax"|"insurance"|"loans"|"cost"|"reconciliation"; date_from:string; date_to:string;
   branch:number|null; currency_note:string; row_count:number;
@@ -1655,6 +1670,12 @@ export const hrApi = {
   disburseEmployeeLoan: async (id:number, treasury_account:number) => { await request<{detail:string}>("/api/csrf/"); return request<HrEmployeeLoan>(`/api/hr/employee-loans/${id}/disburse/`, {method:"POST",body:JSON.stringify({treasury_account})}); },
   // تسجيل قسط من أقساط سلفة موظف.
   createLoanInstallment: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<Record<string,unknown>>("/api/hr/loan-installments/", {method:"POST",body:JSON.stringify(payload)}); },
+  // قرارات الزيادة الجماعية: المعاينة والاعتماد والتطبيق.
+  salaryIncreaseDecisions: (companyId:number) => request<HrSalaryIncreaseDecision[]>(`/api/hr/salary-increase-decisions/?company=${companyId}&ordering=-effective_month`),
+  createSalaryIncreaseDecision: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrSalaryIncreaseDecision>("/api/hr/salary-increase-decisions/", {method:"POST",body:JSON.stringify(payload)}); },
+  previewSalaryIncreaseDecision: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<HrSalaryIncreasePreview>(`/api/hr/salary-increase-decisions/${id}/preview/`, {method:"POST",body:"{}"}); },
+  approveSalaryIncreaseDecision: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<{decision:HrSalaryIncreaseDecision;preview:HrSalaryIncreasePreview}>(`/api/hr/salary-increase-decisions/${id}/approve/`, {method:"POST",body:"{}"}); },
+  applySalaryIncreaseDecision: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<{decision:HrSalaryIncreaseDecision;result:Record<string,unknown>}>(`/api/hr/salary-increase-decisions/${id}/apply/`, {method:"POST",body:"{}"}); },
   // جلب سجل تغييرات راتب الموظف.
   salaryHistory: (employeeId:number) => request<HrSalaryHistory[]>(`/api/hr/salary-history/?employee=${employeeId}`),
   // تسجيل تغيير راتب بتاريخ سريان محدد.
