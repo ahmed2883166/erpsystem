@@ -1490,8 +1490,20 @@ class SalaryIncreaseLine(models.Model):
         ]
 
     def save(self, *args, **kwargs):
-        if self.pk and type(self).objects.filter(pk=self.pk).exists():
-            raise ValidationError("تفاصيل قرار الزيادة غير قابلة للتعديل.")
+        if self.pk:
+            old = type(self).objects.filter(pk=self.pk).first()
+            if old:
+                immutable = (
+                    "decision_id", "employee_id", "previous_salary",
+                    "increase_amount", "new_salary",
+                )
+                if any(getattr(old, field) != getattr(self, field) for field in immutable):
+                    raise ValidationError("تفاصيل قرار الزيادة غير قابلة للتعديل.")
+                if old.salary_history_id and old.salary_history_id != self.salary_history_id:
+                    raise ValidationError("ارتباط سجل الراتب بتفاصيل القرار لا يمكن تغييره.")
+                if not old.salary_history_id and self.salary_history_id:
+                    if self.salary_history.employee_id != self.employee_id:
+                        raise ValidationError("سجل الراتب لا يخص الموظف المحدد في تفاصيل القرار.")
         return super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
