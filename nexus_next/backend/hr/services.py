@@ -185,6 +185,9 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         attendance = AttendanceRecord.objects.filter(employee=employee, work_date__range=(employment_start, employment_end))
         attendance_count = attendance.count()
         base_payable_days = Decimal("30") if full_calendar_month and employment_start == cycle.period_start and employment_end == cycle.period_end else min(calendar_days, Decimal("30"))
+        attendance_unpaid_dates = set(attendance.filter(
+            status=AttendanceRecord.Status.UNPAID_LEAVE,
+        ).values_list("work_date", flat=True))
         unpaid_dates = set(attendance.filter(
             status__in=(AttendanceRecord.Status.ABSENT, AttendanceRecord.Status.UNPAID_LEAVE)
         ).values_list("work_date", flat=True))
@@ -219,9 +222,10 @@ def calculate_payroll_cycle(cycle_id, actor=None):
             employee.status == Employee.Status.UNPAID_LEAVE
             or employee.employment_status == Employee.EmploymentStatus.UNPAID_LEAVE
         )
-        unpaid_leave_active = bool(approved_unpaid_dates) or static_unpaid_leave
+        unpaid_leave_dates = approved_unpaid_dates | attendance_unpaid_dates
+        unpaid_leave_active = bool(unpaid_leave_dates) or static_unpaid_leave
         unpaid_leave_employee = static_unpaid_leave or (
-            calendar_days > 0 and Decimal(len(approved_unpaid_dates)) >= calendar_days
+            calendar_days > 0 and Decimal(len(unpaid_leave_dates)) >= calendar_days
         )
         basic_amount = (
             Decimal("0.00")
