@@ -13,7 +13,7 @@ from accounting.models import AccountRole, ChartOfAccount, JournalEntry, Journal
 from treasury.models import TreasuryAccount, TreasuryTransaction
 from hr.services import post_payroll_cycle, complete_payroll_payment, cancel_payroll_payment_preparation, prepare_payroll_payment
 
-from hr.models import Department, Employee, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeSalaryHistory, PayrollCycle, PayrollResult, PayrollResultLine, PayrollComponent, PayrollPosting, LeaveRequest, EmployeeLeaveBalance, AttendanceRecord, EmployeeLoan, LoanInstallment, PayrollRuleSet, EmployeeComponent
+from hr.models import Department, Employee, EmployeeBonusRun, EmployeeBonusLine, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeSalaryHistory, PayrollCycle, PayrollResult, PayrollResultLine, PayrollComponent, PayrollPosting, LeaveRequest, EmployeeLeaveBalance, AttendanceRecord, EmployeeLoan, LoanInstallment, PayrollRuleSet, EmployeeComponent
 from hr.services import calculate_component, calculate_payroll_cycle, money, salary_for_date
 
 # Egypt salary-tax tables under Law 7/2024, effective for salaries from 2024-03-01.
@@ -562,6 +562,63 @@ class EmployeePayrollReportApiTests(TestCase):
             {"BASIC", "BONUS"},
         )
         self.assertEqual(period["journal_entries"], [])
+
+    def test_bonus_batch_calculates_per_employee_and_requires_approval_before_payroll(self):
+        component = PayrollComponent.objects.create(
+            company=self.company, code="BONUS-ONE", name_ar="مكافأة أداء",
+            kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
+            default_value=Decimal("500"), is_bonus=True,
+        )
+        response = self.client.post(
+            "/api/hr/bonus-runs/",
+            {
+                "company": self.company.pk,
+                "component": component.pk,
+                "effective_date": "2026-02-15",
+                "scope": "selected",
+                "employee_ids": [self.employee.pk],
+                "excluded_employee_ids": [],
+                "reason": "مكافأة اختبار",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        run_id = response.data["id"]
+        calculated = self.client.post(f"/api/hr/bonus-runs/{run_id}/calculate/", {}, format="json")
+        self.assertEqual(calculated.status_code, 200, calculated.data)
+        self.assertEqual(calculated.data["status"], EmployeeBonusRun.Status.CALCULATED)
+        self.assertEqual(len(calculated.data["lines"]), 1)
+        self.assertEqual(Decimal(calculated.data["lines"][0]["amount"]), Decimal("500.00"))
+
+        membership = CompanyMembership.objects.get(user=self.user, company=self.company)
+        membership.role = CompanyMembership.Role.ADMIN
+        membership.save(update_fields=("role",))
+        approved = self.client.post(f"/api/hr/bonus-runs/{run_id}/approve/", {}, format="json")
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.assertEqual(approved.data["status"], EmployeeBonusRun.Status.APPROVED)
+
+        february = PayrollCycle.objects.create(
+            company=self.company, period_start=date(2026, 2, 1),
+            period_end=date(2026, 2, 28), payment_date=date(2026, 3, 1),
+        )
+        payroll = self.client.post(f"/api/hr/payroll-cycles/{february.pk}/calculate/", {}, format="json")
+        self.assertEqual(payroll.status_code, 200, payroll.data)
+        result = PayrollResult.objects.get(cycle=february, employee=self.employee)
+        self.assertEqual(result.earnings_total, Decimal("10500.00"))
+        self.assertTrue(result.lines.filter(code_snapshot=f"BONUS-{run_id}", amount=Decimal("500.00")).exists())
+        run = EmployeeBonusRun.objects.get(pk=run_id)
+        self.assertEqual(run.payroll_cycle_id, february.pk)
+
+        march = PayrollCycle.objects.create(
+            company=self.company, period_start=date(2026, 3, 1),
+            period_end=date(2026, 3, 31), payment_date=date(2026, 4, 1),
+        )
+        march_result = self.client.post(f"/api/hr/payroll-cycles/{march.pk}/calculate/", {}, format="json")
+        self.assertEqual(march_result.status_code, 200, march_result.data)
+        march_employee_result = PayrollResult.objects.get(cycle=march, employee=self.employee)
+        self.assertEqual(march_employee_result.earnings_total, Decimal("10000.00"))
+        self.assertFalse(march_employee_result.lines.filter(code_snapshot=f"BONUS-{run_id}").exists())
+
 
     def test_statutory_payroll_reports_split_tax_insurance_and_loan_lines(self):
         employee_insurance = PayrollComponent.objects.create(
