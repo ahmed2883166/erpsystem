@@ -1951,6 +1951,12 @@ class JournalEntryViewSet(AccountingViewSet):
             offset = (page - 1) * page_size
             page_lines = list(
                 period_scope.select_related("entry", "entry__branch")
+                .only(
+                    "id", "entry_id", "account_id", "description", "debit", "credit",
+                    "entry__id", "entry__entry_date", "entry__entry_number",
+                    "entry__description", "entry__source_type", "entry__branch__id",
+                    "entry__branch__name_ar",
+                )
                 .order_by("entry__entry_date", "entry_id", "id")[offset:offset + page_size]
             )
             prior_movement = Decimal("0")
