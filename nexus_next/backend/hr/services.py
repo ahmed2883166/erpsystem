@@ -172,7 +172,13 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         employment_start = max(cycle.period_start, employee.hire_date)
         # Treat either recorded exit date as authoritative even if legacy
         # status fields were not updated consistently.
-        service_end_date = employee.pension_date or employee.termination_date
+        recorded_exit_dates = [
+            value for value in (employee.pension_date, employee.termination_date)
+            if value is not None
+        ]
+        # If legacy records contain both dates, the earliest recorded exit
+        # ends payroll eligibility; never let a later date extend service.
+        service_end_date = min(recorded_exit_dates) if recorded_exit_dates else None
         employment_end = min(cycle.period_end, service_end_date or cycle.period_end)
         calendar_days = Decimal(max(0, (employment_end - employment_start).days + 1))
         last_day_of_month = ((cycle.period_end.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).day
