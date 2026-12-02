@@ -7,7 +7,7 @@ $EnvFile = Join-Path $Backend ".env"
 $Python = Join-Path $Root "runtime\python.exe"
 
 if (-not (Test-Path -LiteralPath $EnvFile -PathType Leaf)) {
-    throw "ملف backend\.env غير موجود. أكمل الإعداد الأولي قبل التشغيل."
+    throw "Required file backend\.env is missing. Complete initial setup before starting AdmRail."
 }
 if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
     throw "Bundled Python runtime is missing: $Python. Restore the complete AdmRail portable package."
@@ -29,7 +29,7 @@ foreach ($Line in Get-Content -LiteralPath $EnvFile) {
 }
 foreach ($Key in @("DJANGO_SECRET_KEY", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD")) {
     if (-not $Settings[$Key] -or $Settings[$Key] -match '^replace-') {
-        throw "الإعداد $Key ناقص أو ما زال قيمة افتراضية داخل backend\.env."
+        throw "Setting $Key is missing or still has a placeholder value in backend\.env."
     }
 }
 foreach ($Key in @("MFA_ENCRYPTION_KEY", "FIELD_ENCRYPTION_KEY", "FIELD_HASH_KEY")) {
@@ -56,13 +56,13 @@ New-Item -ItemType Directory -Force -Path $StaticFiles | Out-Null
 Push-Location $Backend
 try {
     & $Python manage.py check
-    if ($LASTEXITCODE -ne 0) { throw "فشل فحص إعدادات Django. راجع سجل التشغيل." }
+    if ($LASTEXITCODE -ne 0) { throw "Django configuration check failed. Review the startup log." }
 
     & $Python manage.py migrate --check --noinput
-    if ($LASTEXITCODE -ne 0) { throw "تعذر التحقق من اتصال قاعدة البيانات أو توجد migrations معلقة. لم يتم تعديل قاعدة البيانات." }
+    if ($LASTEXITCODE -ne 0) { throw "Database connectivity check failed or migrations are pending. The database was not modified." }
 
     & $Python -m waitress --listen=127.0.0.1:8000 --threads=16 config.wsgi:application
-    if ($LASTEXITCODE -ne 0) { throw "توقف خادم Waitress بخطأ." }
+    if ($LASTEXITCODE -ne 0) { throw "Waitress server exited with an error." }
 } finally {
     Pop-Location
 }
