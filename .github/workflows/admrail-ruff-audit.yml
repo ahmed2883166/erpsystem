@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          ruff check . --select B905,S310,S608,S603 --exclude "*tests*" --output-format concise | tee ruff-targeted-audit.txt
+          ruff check . --select F821,B905,S310,S608,S603 --exclude "*tests*" --output-format concise | tee ruff-targeted-audit.txt
       - name: Upload targeted Ruff report
         if: always()
         uses: actions/upload-artifact@v4

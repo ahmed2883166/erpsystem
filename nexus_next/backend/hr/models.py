@@ -1,5 +1,7 @@
 """نماذج الموارد البشرية والحضور والإجازات والسلف والمرتبات ومخرجات احتسابها."""
 
+from decimal import Decimal
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models

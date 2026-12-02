@@ -56,8 +56,10 @@ jobs:
         run: |
           python -m pip install pip-audit
           pip-audit -r requirements.txt
+      - name: Enforce undefined-name checks (F821)
+        run: ruff check . --select F821 --exclude "*tests*" --output-format concise
       - name: Enforce high-signal Ruff checks
-        run: ruff check . --select F841,F401,F811,F601,B005,BLE001,B023,B904 --output-format concise
+        run: ruff check . --select F821,F841,F401,F811,F601,B005,BLE001,B023,B904 --output-format concise
       - run: python manage.py check
       - name: Fail if any installed local Django app is missing __init__.py
         run: |

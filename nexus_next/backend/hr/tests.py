@@ -3,6 +3,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
 from django.core.exceptions import ValidationError
 from django.contrib.auth.models import Permission
 from rest_framework.test import APIClient
@@ -13,7 +14,7 @@ from accounting.models import AccountRole, ChartOfAccount, JournalEntry, Journal
 from treasury.models import TreasuryAccount, TreasuryTransaction
 from hr.services import post_payroll_cycle, complete_payroll_payment, cancel_payroll_payment_preparation, prepare_payroll_payment
 
-from hr.models import Department, Employee, EmployeeBonusRun, EmployeeBonusLine, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeSalaryHistory, PayrollCycle, PayrollResult, PayrollResultLine, PayrollComponent, PayrollPosting, LeaveRequest, EmployeeLeaveBalance, AttendanceRecord, EmployeeLoan, LoanInstallment, PayrollRuleSet, EmployeeComponent
+from hr.models import Department, Employee, EmployeeBonusRun, EmployeeBonusLine, EmployeeBusinessTrip, EmployeeDisciplinaryAction, EmployeeSalaryHistory, EmployeeEmploymentEvent, EndOfServiceRuleSet, EndOfServiceSettlement, PayrollCycle, PayrollResult, PayrollResultLine, PayrollComponent, PayrollPosting, LeaveRequest, EmployeeLeaveBalance, AttendanceRecord, EmployeeLoan, LoanInstallment, PayrollRuleSet, EmployeeComponent
 from hr.services import calculate_component, calculate_payroll_cycle, money, salary_for_date
 
 # Egypt salary-tax tables under Law 7/2024, effective for salaries from 2024-03-01.
@@ -120,6 +121,55 @@ class EmployeeSalaryHistoryGuardTests(TestCase):
             del self.employee._salary_history_update
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.basic_salary, Decimal("12000.0000"))
+
+
+    def test_employee_transfer_without_effective_date_uses_local_date(self):
+        destination = Branch.objects.create(
+            company=self.company, code="SECOND", name_ar="الفرع الثاني",
+        )
+        serializer = EmployeeSerializer(
+            instance=self.employee,
+            data={"branch": destination.pk, "change_reason": "نقل إلى الفرع الثاني"},
+            partial=True,
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        updated = serializer.save()
+        self.assertEqual(updated.branch_id, destination.pk)
+        event = EmployeeEmploymentEvent.objects.get(
+            employee=updated,
+            event_type=EmployeeEmploymentEvent.EventType.TRANSFER,
+        )
+        self.assertEqual(event.effective_date, timezone.localdate())
+
+    def test_end_of_service_settlement_clean_validates_decimal_snapshots(self):
+        rule_set = EndOfServiceRuleSet.objects.create(
+            company=self.company, name="قاعدة 2026",
+            effective_from=date(2026, 1, 1),
+            monthly_multiplier=Decimal("1"),
+            max_service_months=20,
+        )
+        settlement = EndOfServiceSettlement(
+            employee=self.employee,
+            rule_set=rule_set,
+            service_start_date=date(2026, 1, 1),
+            service_end_date=date(2026, 12, 31),
+            service_months=12,
+            eligible_months=12,
+            basic_salary_snapshot=Decimal("10000.0000"),
+            monthly_multiplier_snapshot=Decimal("1.0000"),
+            max_service_months_snapshot=20,
+            base_entitlement=Decimal("120000.0000"),
+            leave_balance_days_snapshot=Decimal("0"),
+            leave_daily_divisor_snapshot=Decimal("30"),
+            leave_cash_snapshot=Decimal("0"),
+            outstanding_loans_snapshot=Decimal("0"),
+            additional_entitlements=Decimal("0"),
+            deductions=Decimal("0"),
+            net_amount=Decimal("120000.0000"),
+            currency=self.currency,
+            reason="اختبار تحقق نهاية الخدمة",
+        )
+        settlement.full_clean()
 
 
 class PayrollTaxPipelineTests(TestCase):
@@ -1511,6 +1561,7 @@ class EmployeeBusinessTripWorkflowTests(TestCase):
         created = self._create_trip()
         self.assertEqual(created.status_code, 201, created.data)
         trip_id = created.data["id"]
+        EmployeeBusinessTrip.objects.get(pk=trip_id).full_clean()
         self.assertEqual(created.data["status"], EmployeeBusinessTrip.Status.PENDING)
         self.assertEqual(created.data["expected_total"], "2200.0000")
 

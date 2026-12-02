@@ -90,6 +90,51 @@ class PostingEngineTests(TestCase):
         JournalLine.objects.create(entry=entry, account=self.capital, credit=Decimal(credit))
         return entry
 
+    def test_journal_list_uses_keyset_cursor_and_supports_previous_page(self):
+        user = User.objects.create_user(username="journal-keyset-reader", password="test-password")
+        CompanyMembership.objects.create(
+            user=user, company=self.company, role="accountant", all_branches=True,
+        )
+        expected_ids = []
+        for index in range(205):
+            entry = JournalEntry.objects.create(
+                company=self.company, branch=self.branch, fiscal_year=self.year,
+                entry_number=f"JV-PAGE-{index:03d}", entry_date=date(2026, 1, 2),
+                description="اختبار ترقيم القيود بالمؤشر",
+            )
+            JournalLine.objects.create(entry=entry, account=self.cash, debit=Decimal("10"))
+            JournalLine.objects.create(entry=entry, account=self.capital, credit=Decimal("10"))
+            expected_ids.append(entry.pk)
+
+        client = APIClient()
+        client.force_authenticate(user)
+        first = client.get(
+            f"/api/accounting/journal-entries/?company={self.company.pk}&page_size=100"
+        )
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(len(first.data["results"]), 100)
+        self.assertNotIn("count", first.data)
+        self.assertIsNotNone(first.data["next"])
+        first_ids = [row["id"] for row in first.data["results"]]
+
+        second = client.get(first.data["next"])
+        self.assertEqual(second.status_code, 200, second.data)
+        self.assertEqual(len(second.data["results"]), 100)
+        second_ids = [row["id"] for row in second.data["results"]]
+        self.assertFalse(set(first_ids) & set(second_ids))
+
+        previous = client.get(second.data["previous"])
+        self.assertEqual(previous.status_code, 200, previous.data)
+        self.assertEqual([row["id"] for row in previous.data["results"]], first_ids)
+
+        third = client.get(second.data["next"])
+        self.assertEqual(third.status_code, 200, third.data)
+        third_ids = [row["id"] for row in third.data["results"]]
+        self.assertEqual(len(third_ids), 5)
+        self.assertIsNone(third.data["next"])
+        self.assertEqual(len(set(first_ids + second_ids + third_ids)), 205)
+        self.assertEqual(set(first_ids + second_ids + third_ids), set(expected_ids))
+
     def test_balanced_entry_posts(self):
         entry = self.make_entry()
         post_journal(entry.pk)

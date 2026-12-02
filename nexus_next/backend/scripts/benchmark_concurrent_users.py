@@ -218,7 +218,7 @@ def main():
             except Exception as exc:  # noqa: BLE001 - worker boundary records every failure as request errors.
                 # Account for every request this worker did not get to issue.
                 remaining = requests_per_user - attempted
-                for missing in range(remaining):
+                for _missing in range(remaining):
                     name = endpoints[(attempted + missing) % len(endpoints)][0]
                     add_error({
                         "user": username, "endpoint": name,

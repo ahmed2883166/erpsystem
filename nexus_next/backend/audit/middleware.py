@@ -56,8 +56,7 @@ _AUDIT_SNAPSHOT_FIELDS = {
     "dispatched_by_id", "confirmed_by_id", "awarded_by_id", "rejected_by_id",
     "requested_by_id", "submitted_by_id", "sent_by_id", "accepted_by_id", "paid_by_id", "decided_by_id", "supplier_id",
     "customer_id", "warehouse_id", "branch_id", "reason", "discount_reason", "price_override_reason", "decision_note", "source_type",
-    "invoice_number", "order_number", "request_number", "receipt_number", "delivery_number",
-    "quotation_number", "entry_number", "document_number",
+    "request_number", "delivery_number", "document_number",
     "submitted_at", "sent_at", "accepted_at", "approved_at", "reviewed_at", "posted_at",
     "received_at", "delivered_at", "confirmed_at", "awarded_at", "paid_at", "reversed_at",
 }
