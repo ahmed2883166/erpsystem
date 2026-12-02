@@ -45,6 +45,36 @@ function Get-TrackedProcess {
 function Test-ListeningPort([int]$Port) {
     return [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1)
 }
+function Test-AppReady {
+    # A listening TCP port alone does not mean Django/Waitress is ready.
+    # Accept normal and redirect responses; reject connection failures and HTTP 5xx.
+    $request = [System.Net.HttpWebRequest]::Create("http://127.0.0.1:8000/")
+    $request.Method = "GET"
+    $request.Timeout = 2500
+    $request.ReadWriteTimeout = 2500
+    $request.AllowAutoRedirect = $false
+    try {
+        $response = $request.GetResponse()
+        try {
+            $code = [int]$response.StatusCode
+            return ($code -ge 200 -and $code -lt 500)
+        } finally {
+            $response.Close()
+        }
+    } catch [System.Net.WebException] {
+        if ($_.Exception.Response) {
+            try {
+                $code = [int]$_.Exception.Response.StatusCode
+                return ($code -ge 200 -and $code -lt 500)
+            } finally {
+                $_.Exception.Response.Close()
+            }
+        }
+        return $false
+    } catch {
+        return $false
+    }
+}
 function Get-PostgresStatus {
     $services = @(Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue)
     if ($services.Count -eq 0) { return "غير مكتشف" }
@@ -68,23 +98,32 @@ function Refresh-Status {
         $running = [bool]$tracked
         $pg = Get-PostgresStatus
         $port8000 = Test-ListeningPort 8000
-        $port443 = Test-ListeningPort 443
-        if ($running) {
-            $statusLabel.Text = "حالة Admrail: التشغيل المحلي يعمل (PID $($tracked.ProcessId))"
+        $appReady = if ($port8000) { Test-AppReady } else { $false }
+        if ($appReady) {
+            if ($running) {
+                $statusLabel.Text = "حالة Admrail: التطبيق يعمل ويستجيب (PID $($tracked.ProcessId))"
+            } else {
+                $statusLabel.Text = "حالة Admrail: التطبيق يعمل ويستجيب (تشغيل خارجي)"
+            }
             $statusLabel.ForeColor = [System.Drawing.Color]::DarkGreen
         } elseif ($port8000) {
-            $statusLabel.Text = "حالة Admrail: يوجد برنامج يستمع على منفذ التطبيق، لكنه ليس مشغلًا بدأته هذه الأداة"
+            if ($running) {
+                $statusLabel.Text = "حالة Admrail: الخادم بدأ لكن التطبيق لا يستجيب حتى الآن"
+            } else {
+                $statusLabel.Text = "حالة Admrail: المنفذ 8000 مفتوح لكن التطبيق لا يستجيب"
+            }
             $statusLabel.ForeColor = [System.Drawing.Color]::DarkOrange
         } else {
             $statusLabel.Text = "حالة Admrail: متوقف"
             $statusLabel.ForeColor = [System.Drawing.Color]::Firebrick
         }
-        $detailsLabel.Text = "PostgreSQL: $pg     |     Backend 8000: $(if ($port8000) {'مفتوح محليًا'} else {'مغلق'})     |     HTTPS 443: غير مطلوب في التشغيل المحلي"
+        $backendState = if (-not $port8000) { "مغلق" } elseif ($appReady) { "التطبيق يستجيب" } else { "مفتوح لكن التطبيق لا يستجيب" }
+        $detailsLabel.Text = "PostgreSQL: $pg     |     Backend 8000: $backendState     |     HTTPS 443: غير مطلوب في التشغيل المحلي"
         $urlLabel.Text = "عنوان التشغيل المحلي: http://127.0.0.1:8000"
         $logBox.Text = Get-LogText
         $stopButton.Enabled = $running
-        $startButton.Enabled = -not $running
-        $openButton.Enabled = $running -and $port8000
+        $startButton.Enabled = (-not $running) -and (-not $port8000)
+        $openButton.Enabled = $appReady
     } catch {
         $statusLabel.Text = "تعذر قراءة الحالة: $($_.Exception.Message)"
         $statusLabel.ForeColor = [System.Drawing.Color]::Firebrick
@@ -208,7 +247,12 @@ $openButton.Text = "فتح AdmRail في المتصفح"
 $openButton.Location = New-Object System.Drawing.Point(440, 195)
 $openButton.Size = New-Object System.Drawing.Size(205, 42)
 $openButton.Add_Click({
-    if (Test-ListeningPort 8000) { Start-Process "http://127.0.0.1:8000" }
+    if (Test-AppReady) {
+        Start-Process "http://127.0.0.1:8000"
+    } else {
+        [System.Windows.Forms.MessageBox]::Show("المنفذ قد يكون مفتوحًا، لكن تطبيق Admrail لا يستجيب بعد. انتظر قليلًا ثم حدّث الحالة.", "Admrail", "OK", "Warning") | Out-Null
+        Refresh-Status
+    }
 })
 $form.Controls.Add($openButton)
 
