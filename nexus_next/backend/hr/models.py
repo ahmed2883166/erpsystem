@@ -421,6 +421,8 @@ class EmployeeComponent(models.Model):
         super().clean()
         if self.employee_id and self.component_id and self.employee.company_id != self.component.company_id:
             raise ValidationError("عنصر المرتب والموظف يجب أن يتبعا نفس الشركة.")
+        if self.component_id and self.component.is_bonus:
+            raise ValidationError("المكافآت تُدار من شاشة احتساب المكافآت ولا تُسجل كعنصر دوري للموظف.")
         if self.value is not None and self.value < 0:
             raise ValidationError({"value": "قيمة العنصر لا يمكن أن تكون سالبة."})
 
