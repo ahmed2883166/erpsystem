@@ -872,6 +872,8 @@ class EmployeeBonusRunViewSet(CompanyScopedViewSet):
         run = EmployeeBonusRun.objects.select_for_update().get(pk=run.pk)
         if run.status != EmployeeBonusRun.Status.CALCULATED or not run.lines.exists():
             raise ValidationError("يجب احتساب المكافأة ومراجعة المستفيدين قبل الاعتماد.")
+        if not run.component.is_active:
+            raise ValidationError("تعريف المكافأة موقوف؛ لا يمكن اعتماد هذه الدفعة.")
         run.status = EmployeeBonusRun.Status.APPROVED
         run.approved_by = request.user
         run.approved_at = timezone.now()
