@@ -147,14 +147,20 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         & (Q(termination_date__isnull=True) | Q(termination_date__gte=cycle.period_start))
         & (Q(pension_date__isnull=True) | Q(pension_date__gte=cycle.period_start))
     )
+    no_exit_date_before_period = (
+        (Q(termination_date__isnull=True) | Q(termination_date__gte=cycle.period_start))
+        & (Q(pension_date__isnull=True) | Q(pension_date__gte=cycle.period_start))
+    )
     resigned_in_period = (
         (Q(status=Employee.Status.RESIGNED) | Q(employment_status=Employee.EmploymentStatus.RESIGNED))
         & Q(termination_date__gte=cycle.period_start)
+        & no_exit_date_before_period
     )
     retired_in_period = (
         (Q(status=Employee.Status.RETIRED) | Q(employment_status=Employee.EmploymentStatus.RETIRED))
         & (Q(pension_date__gte=cycle.period_start)
            | Q(pension_date__isnull=True, termination_date__gte=cycle.period_start))
+        & no_exit_date_before_period
     )
     employees = Employee.objects.filter(
         company=cycle.company,
