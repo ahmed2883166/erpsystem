@@ -12,7 +12,7 @@ import HrRecruitmentPanel from "./HrRecruitmentPanel";
 import HrEndOfServicePanel from "./HrEndOfServicePanel";
 import HrInsuranceBenefitsPanel from "./HrInsuranceBenefitsPanel";
 import HrPayrollReportsPanel from "./HrPayrollReportsPanel";
-import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory, type HrDisciplinaryAction, type HrBusinessTrip, type HrLeaveBalance, type CompanyMembership, type HrEmployeePayslip } from "./api";
+import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory, type HrDisciplinaryAction, type HrBusinessTrip, type HrLeaveBalance, type CompanyMembership, type HrEmployeePayslip, type HrSalaryIncreaseDecision, type HrSalaryIncreasePreview } from "./api";
 
 const statusLabels: Record<string, string> = {
   active: "نشط", leave: "إجازة", unpaid_leave: "إجازة بدون راتب",
@@ -30,7 +30,7 @@ const cycleLabels: Record<string, string> = {
 
 // الشاشة الجامعة للموارد البشرية والمرتبات وإدارة تبويبات الموظفين والحضور والدورات.
 export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: { companyId: number | null; baseCurrencyId?: number; country?: "EG" | "SA" }) {
-  const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "discipline" | "businessTrips" | "leaves" | "loans" | "rules" | "payroll" | "endOfService" | "insuranceBenefits" | "payrollReports" | "payslips">("employees");
+  const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "discipline" | "businessTrips" | "leaves" | "loans" | "rules" | "payroll" | "endOfService" | "insuranceBenefits" | "payrollReports" | "payslips" | "salaryIncreases">("employees");
   const [membershipRole, setMembershipRole] = useState<CompanyMembership["role"] | null>(null);
   const [employees, setEmployees] = useState<HrEmployee[]>([]);
   const [employeeAccounts, setEmployeeAccounts] = useState<CompanyMembership[]>([]);
@@ -58,6 +58,16 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [results, setResults] = useState<HrPayrollResult[]>([]);
   const [payReport, setPayReport] = useState<HrEmployeePayReport | null>(null);
   const [salaryHistoryRows, setSalaryHistoryRows] = useState<HrSalaryHistory[]>([]);
+  const [salaryIncreaseDecisions, setSalaryIncreaseDecisions] = useState<HrSalaryIncreaseDecision[]>([]);
+  const [salaryIncreasePreview, setSalaryIncreasePreview] = useState<HrSalaryIncreasePreview | null>(null);
+  const [salaryIncreaseDraft, setSalaryIncreaseDraft] = useState({
+    number:"", issued_on:new Date().toISOString().slice(0,10),
+    effective_month:new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10),
+    method:"percentage" as "percentage"|"fixed", value:"0",
+    scope:"all" as HrSalaryIncreaseDecision["scope"], department:"",
+    employee_ids:[] as number[], excluded_employee_ids:[] as number[],
+    reason:"", notes:"",
+  });
   const [payReportFrom, setPayReportFrom] = useState(new Date(new Date().getFullYear(),0,1).toISOString().slice(0,10));
   const [payReportTo, setPayReportTo] = useState(new Date().toISOString().slice(0,10));
   const [selectedCycle, setSelectedCycle] = useState<number | null>(null);
@@ -128,7 +138,7 @@ const load = async () => {
       const canReadEmployee = ["admin", "accountant", "hr_manager", "hr_officer", "payroll_officer", "attendance_officer", "hr_auditor", "employee"].includes(role);
       const canReadFinance = role === "admin" || role === "accountant";
       const canLinkEmployeeAccounts = ["admin", "hr_manager"].includes(role);
-      const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, leaveBalanceRows, loanRows, ruleRows, accountRows, treasuryRows, disciplineRows, businessTripRows, membershipRows, payslipRows] = await Promise.all([
+      const [employeeRows, cycleRows, branchRows, currencyRows, componentRows, attendanceRows, assignmentRows, leaveRows, leaveBalanceRows, loanRows, ruleRows, accountRows, treasuryRows, disciplineRows, businessTripRows, membershipRows, payslipRows, salaryIncreaseRows] = await Promise.all([
         canReadEmployee ? hrApi.employees(companyId) : Promise.resolve([]),
         canManagePayroll || canReadAudit ? hrApi.payrollCycles(companyId) : Promise.resolve([]),
         canManageHr || canManagePayroll || canManageAttendance || canReadAudit ? api.branches(companyId) : Promise.resolve([]),
@@ -146,8 +156,9 @@ const load = async () => {
         canManageHr || canManagePayroll || canReadAudit ? hrApi.businessTrips(companyId) : Promise.resolve([]),
         canLinkEmployeeAccounts ? api.memberships(companyId) : Promise.resolve([]),
         role === "employee" ? hrApi.myPayslips(companyId) : Promise.resolve([]),
+        canManagePayroll || canReadAudit ? hrApi.salaryIncreaseDecisions(companyId) : Promise.resolve([]),
       ]);
-      setEmployees(employeeRows); setEmployeeAccounts(membershipRows.filter(x=>x.role==="employee"&&x.is_active)); setCycles(cycleRows); setMyPayslips(payslipRows); setComponents(componentRows); setAttendance(attendanceRows); setRuleSets(ruleRows);
+      setEmployees(employeeRows); setEmployeeAccounts(membershipRows.filter(x=>x.role==="employee"&&x.is_active)); setCycles(cycleRows); setMyPayslips(payslipRows); setSalaryIncreaseDecisions(salaryIncreaseRows); setComponents(componentRows); setAttendance(attendanceRows); setRuleSets(ruleRows);
       setEmployeeComponents(assignmentRows); setLeaveRequests(leaveRows); setLeaveBalances(leaveBalanceRows); setLoans(loanRows); setDisciplinaryActions(disciplineRows); setBusinessTrips(businessTripRows); setAccounts(accountRows); setTreasuryAccounts(treasuryRows.filter(x=>x.is_active));
       setLoanDisbursementAccount(String(treasuryRows.find(x=>x.is_active)?.id || "")); setTripTreasuryAccountId(old=>old||String(treasuryRows.find(x=>x.is_active)?.id||"")); setTripReceivableAccountId(old=>old||String(accountRows.find(x=>x.is_active&&!x.is_group&&x.allow_posting&&x.nature==="asset")?.id||"")); setTripExpenseAccountId(old=>old||String(accountRows.find(x=>x.is_active&&!x.is_group&&x.allow_posting&&x.nature==="expense")?.id||"")); setTripPayableAccountId(old=>old||String(accountRows.find(x=>x.is_active&&!x.is_group&&x.allow_posting&&x.nature==="liability")?.id||""));
       setBranches(branchRows.filter(x=>x.is_active && x.company===companyId));
@@ -417,11 +428,11 @@ const exportEmployeePayReport = () => {
   const canEditEmployeeMaster = ["admin", "accountant", "hr_manager", "hr_officer"].includes(membershipRole || "");
   const canViewCompensation = ["admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor", "employee"].includes(membershipRole || "");
   const allowedTabs = useMemo(() => {
-    const all = ["employees", "profile", "recruitment", "components", "attendance", "assignments", "discipline", "businessTrips", "leaves", "loans", "rules", "payroll", "endOfService", "insuranceBenefits", "payrollReports"];
+    const all = ["employees", "profile", "recruitment", "components", "attendance", "assignments", "discipline", "businessTrips", "leaves", "loans", "rules", "payroll", "salaryIncreases", "endOfService", "insuranceBenefits", "payrollReports"];
     const roleTabs: Record<string, string[]> = {
       admin: all, accountant: all, hr_manager: all,
       hr_officer: ["employees", "profile", "recruitment", "leaves", "discipline"],
-      payroll_officer: ["employees", "components", "assignments", "loans", "rules", "payroll", "insuranceBenefits", "payrollReports"],
+      payroll_officer: ["employees", "components", "assignments", "loans", "rules", "payroll", "salaryIncreases", "insuranceBenefits", "payrollReports"],
       attendance_officer: ["employees", "attendance", "leaves"],
       hr_auditor: all, employee: ["employees", "profile", "leaves", "payslips"],
       viewer: [], warehouse_clerk: [],
@@ -449,6 +460,7 @@ const exportEmployeePayReport = () => {
       {allowedTabs.includes("loans") && (<button type="button" className={tab==="loans"?"primary-button":"subtle-button"} onClick={()=>setTab("loans")}><AdmIcon name="treasury" size={16} /> السلف</button>)}
       {allowedTabs.includes("rules") && (<button type="button" className={tab==="rules"?"primary-button":"subtle-button"} onClick={()=>setTab("rules")}><AdmIcon name="settings" size={16} /> القواعد القانونية</button>)}
       {allowedTabs.includes("payroll") && (<button type="button" className={tab==="payroll"?"primary-button":"subtle-button"} onClick={()=>setTab("payroll")}><AdmIcon name="calendar" size={16} /> دورات المرتبات</button>)}
+      {allowedTabs.includes("salaryIncreases") && (<button type="button" className={tab==="salaryIncreases"?"primary-button":"subtle-button"} onClick={()=>{setSalaryIncreasePreview(null);setTab("salaryIncreases");}}><AdmIcon name="trending-up" size={16} /> قرارات الزيادة</button>)}
       {allowedTabs.includes("endOfService") && (<button type="button" className={tab==="endOfService"?"primary-button":"subtle-button"} onClick={()=>setTab("endOfService")}><AdmIcon name="hr" size={16} /> نهاية الخدمة</button>)}
       {allowedTabs.includes("insuranceBenefits") && (<button type="button" className={tab==="insuranceBenefits"?"primary-button":"subtle-button"} onClick={()=>setTab("insuranceBenefits")}><AdmIcon name="tax" size={16} /> التأمينات والمزايا</button>)}
       {allowedTabs.includes("payrollReports") && (<button type="button" className={tab==="payrollReports"?"primary-button":"subtle-button"} onClick={()=>setTab("payrollReports")}><AdmIcon name="reports" size={16} /> تقارير الرواتب والضرائب</button>)}
@@ -686,6 +698,48 @@ const exportEmployeePayReport = () => {
       </form>
       <div className="data-table-wrap"><table><thead><tr><th>الاسم</th><th>الدولة</th><th>من</th><th>إلى</th><th>الحالة</th></tr></thead><tbody>{ruleSets.map(x=><tr key={x.id}><td>{x.name}</td><td>{x.country === "SA" ? "السعودية" : "مصر"}</td><td>{x.effective_from}</td><td>{x.effective_to||"مستمرة"}</td><td>{x.is_active?"نشطة":"غير نشطة"}</td></tr>)}</tbody></table>{!ruleSets.length&&<div className="table-empty">لا توجد مجموعات قواعد محفوظة.</div>}</div>
     </>}
+    {tab==="salaryIncreases"&&<section className="report-drilldown">
+      <div className="section-heading"><div><h2>قرارات الزيادة الجماعية</h2><p>حدد نطاق الموظفين ونوع الزيادة وشهر السريان، ثم اعرض المعاينة قبل الاعتماد والتطبيق. الزيادة تسري على الشهر كاملًا ولا تغيّر كشوف أو قيود الشهور السابقة.</p></div></div>
+      {["admin","accountant","hr_manager","payroll_officer"].includes(membershipRole||"")&&<form className="journal-form" onSubmit={async event=>{
+        event.preventDefault();if(!companyId)return;
+        setBusy(true);setError("");setNotice("");setSalaryIncreasePreview(null);
+        try{
+          await hrApi.createSalaryIncreaseDecision({
+            company:companyId,number:salaryIncreaseDraft.number,issued_on:salaryIncreaseDraft.issued_on,
+            effective_month:salaryIncreaseDraft.effective_month,method:salaryIncreaseDraft.method,
+            value:salaryIncreaseDraft.value,scope:salaryIncreaseDraft.scope,
+            department:salaryIncreaseDraft.department?Number(salaryIncreaseDraft.department):null,
+            employee_ids:salaryIncreaseDraft.employee_ids,excluded_employee_ids:salaryIncreaseDraft.excluded_employee_ids,
+            reason:salaryIncreaseDraft.reason,notes:salaryIncreaseDraft.notes,
+          });
+          setNotice("تم إنشاء قرار الزيادة كمسودة. اعرض المعاينة ثم اعتمده قبل التطبيق.");
+          setSalaryIncreaseDraft(old=>({...old,number:"",value:"0",employee_ids:[],excluded_employee_ids:[],reason:"",notes:""}));
+          await load();
+        }catch(reason){setError(reason instanceof Error?reason.message:"تعذر إنشاء قرار الزيادة.");}
+        finally{setBusy(false);}
+      }}>
+        <label>رقم القرار<input required value={salaryIncreaseDraft.number} onChange={e=>setSalaryIncreaseDraft(old=>({...old,number:e.target.value}))}/></label>
+        <label>تاريخ إصدار القرار<input required type="date" value={salaryIncreaseDraft.issued_on} onChange={e=>setSalaryIncreaseDraft(old=>({...old,issued_on:e.target.value}))}/></label>
+        <label>شهر سريان الزيادة<input required type="date" value={salaryIncreaseDraft.effective_month} onChange={e=>setSalaryIncreaseDraft(old=>({...old,effective_month:e.target.value.slice(0,7)+"-01"}))}/></label>
+        <label>نوع الزيادة<select value={salaryIncreaseDraft.method} onChange={e=>setSalaryIncreaseDraft(old=>({...old,method:e.target.value as "percentage"|"fixed"}))}><option value="percentage">نسبة مئوية من الأساسي</option><option value="fixed">مبلغ ثابت يضاف للأساسي</option></select></label>
+        <label>قيمة الزيادة<input required type="number" min="0.0001" step="0.0001" value={salaryIncreaseDraft.value} onChange={e=>setSalaryIncreaseDraft(old=>({...old,value:e.target.value}))}/></label>
+        <label>نطاق التطبيق<select value={salaryIncreaseDraft.scope} onChange={e=>setSalaryIncreaseDraft(old=>({...old,scope:e.target.value as HrSalaryIncreaseDecision["scope"]}))}><option value="all">كل الموظفين</option><option value="permanent">المثبتون فقط</option><option value="comprehensive_reward">المكافأة الشاملة</option><option value="temporary">المؤقتون فقط</option><option value="department">قسم محدد</option><option value="selected">موظفون محددون</option></select></label>
+        {salaryIncreaseDraft.scope==="department"&&<label>القسم<select required value={salaryIncreaseDraft.department} onChange={e=>setSalaryIncreaseDraft(old=>({...old,department:e.target.value}))}><option value="">اختر القسم</option>{Array.from(new Map(employees.filter(e=>e.department).map(e=>[e.department!,{id:e.department!,name:e.department_name||String(e.department)}])).values()).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
+        {salaryIncreaseDraft.scope==="selected"&&<label className="form-wide">الموظفون المحددون<select required multiple size={5} value={salaryIncreaseDraft.employee_ids.map(String)} onChange={e=>setSalaryIncreaseDraft(old=>({...old,employee_ids:Array.from(e.target.selectedOptions).map(x=>Number(x.value))}))}>{employees.map(e=><option key={e.id} value={e.id}>{e.code} — {e.full_name_ar}</option>)}</select></label>}
+        <label className="form-wide">استثناء موظفين (اختياري)<select multiple size={4} value={salaryIncreaseDraft.excluded_employee_ids.map(String)} onChange={e=>setSalaryIncreaseDraft(old=>({...old,excluded_employee_ids:Array.from(e.target.selectedOptions).map(x=>Number(x.value))}))}>{employees.map(e=><option key={e.id} value={e.id}>{e.code} — {e.full_name_ar}</option>)}</select></label>
+        <label className="form-wide">سبب الزيادة<input required value={salaryIncreaseDraft.reason} onChange={e=>setSalaryIncreaseDraft(old=>({...old,reason:e.target.value}))}/></label>
+        <label className="form-wide">ملاحظات<textarea value={salaryIncreaseDraft.notes} onChange={e=>setSalaryIncreaseDraft(old=>({...old,notes:e.target.value}))}/></label>
+        <div className="form-actions form-wide"><button className="primary-button" disabled={busy}>حفظ كمسودة</button></div>
+      </form>}
+      <div className="data-table-wrap"><table><thead><tr><th>رقم القرار</th><th>شهر السريان</th><th>النطاق</th><th>الزيادة</th><th>الحالة</th><th>المسؤولون</th><th>الإجراءات</th></tr></thead><tbody>
+        {salaryIncreaseDecisions.map(d=><tr key={d.id}><td>{d.number}</td><td>{d.effective_month}</td><td>{{all:"كل الموظفين",permanent:"المثبتون",comprehensive_reward:"المكافأة الشاملة",temporary:"المؤقتون",department:"قسم",selected:"موظفون محددون"}[d.scope]}</td><td>{d.method==="percentage"?d.value+"%":money(d.value)}</td><td>{d.status==="draft"?"مسودة":d.status==="approved"?"معتمد":"مطبق"}</td><td><details><summary>عرض المسؤولين</summary><div className="aging-invoice-list"><div><span>أنشأ</span><strong>{d.created_by_name||"—"}</strong></div><div><span>اعتمد</span><strong>{d.approved_by_name||"—"}</strong></div><div><span>طبق</span><strong>{d.applied_by_name||"—"}</strong></div></div></details></td><td style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+          {d.status!=="applied"&&<button type="button" className="subtle-button" disabled={busy} onClick={async()=>{setBusy(true);setError("");try{setSalaryIncreasePreview(await hrApi.previewSalaryIncreaseDecision(d.id));}catch(reason){setError(reason instanceof Error?reason.message:"تعذرت معاينة القرار.");}finally{setBusy(false);}}}>معاينة</button>}
+          {d.status==="draft"&&["admin","hr_manager"].includes(membershipRole||"")&&<button type="button" className="subtle-button" disabled={busy} onClick={async()=>{setBusy(true);setError("");try{const result=await hrApi.approveSalaryIncreaseDecision(d.id);setSalaryIncreasePreview(result.preview);setNotice("تم اعتماد القرار. أصبح جاهزًا للتطبيق.");await load();}catch(reason){setError(reason instanceof Error?reason.message:"تعذر اعتماد القرار.");}finally{setBusy(false);}}}>اعتماد</button>}
+          {d.status==="approved"&&["admin","hr_manager"].includes(membershipRole||"")&&<button type="button" className="primary-button" disabled={busy} onClick={async()=>{if(!window.confirm("سيتم تسجيل الزيادة في تاريخ الرواتب. لن تتغير كشوف أو قيود مرتبات سابقة. هل تريد التطبيق؟"))return;setBusy(true);setError("");try{await hrApi.applySalaryIncreaseDecision(d.id);setSalaryIncreasePreview(null);setNotice("تم تطبيق قرار الزيادة وحفظ أثره التاريخي.");await load();}catch(reason){setError(reason instanceof Error?reason.message:"تعذر تطبيق القرار.");}finally{setBusy(false);}}}>تطبيق الزيادة</button>}
+        </td></tr>)}
+      </tbody></table>{!salaryIncreaseDecisions.length&&<div className="table-empty">لا توجد قرارات زيادة مسجلة.</div>}</div>
+      {salaryIncreasePreview&&<section className="report-drilldown" style={{marginTop:20}}><div className="section-heading"><div><h3>معاينة القرار رقم {salaryIncreasePreview.decision_id}</h3><p>شهر السريان: {salaryIncreasePreview.effective_month} · عدد الموظفين: {salaryIncreasePreview.employee_count} · إجمالي الزيادة الشهرية: {money(salaryIncreasePreview.total_increase_cost)}</p></div><button type="button" className="subtle-button" onClick={()=>setSalaryIncreasePreview(null)}>إغلاق المعاينة</button></div><div className="data-table-wrap"><table><thead><tr><th>كود الموظف</th><th>اسم الموظف</th><th>القسم</th><th>الأساسي السابق</th><th>قيمة الزيادة</th><th>الأساسي الجديد</th></tr></thead><tbody>{salaryIncreasePreview.employees.map(row=><tr key={row.employee_id}><td>{row.employee_code}</td><td>{row.employee_name}</td><td>{row.department||"—"}</td><td>{money(row.previous_salary)}</td><td>{money(row.increase_amount)}</td><td><strong>{money(row.new_salary)}</strong></td></tr>)}</tbody></table></div></section>}
+    </section>}
     {tab==="payroll"&&<>
       <form className="journal-form" onSubmit={submitCycle}>
         <label>بداية الفترة<input required type="date" value={cycleDraft.period_start} onChange={e=>setCycleDraft({...cycleDraft,period_start:e.target.value})}/></label>
