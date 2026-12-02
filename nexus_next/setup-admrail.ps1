@@ -97,21 +97,6 @@ try {
             [IO.File]::WriteAllText($StateFile, ($SetupState | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
         }
         $DatabaseName = [string]$SetupState.DatabaseName
-        if ([string]::IsNullOrWhiteSpace([string]$SetupState.DbRole)) {
-            $legacyDbOwner = Invoke-Psql "postgres" "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '$DatabaseName';"
-            if ($legacyDbOwner -eq "admrail_app") {
-                $SetupState | Add-Member -NotePropertyName DbRole -NotePropertyValue "admrail_app" -Force
-            } else {
-                $SetupState | Add-Member -NotePropertyName DbRole -NotePropertyValue ("ar_" + $DatabaseName.Substring(0, [Math]::Min(40, $DatabaseName.Length)) + "_" + ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($DatabaseName))).Replace("-", "").Substring(0,8).ToLowerInvariant())) -Force
-            }
-            [IO.File]::WriteAllText($StateFile, ($SetupState | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
-        }
-        if ([string]::IsNullOrWhiteSpace([string]$SetupState.DbRole)) {
-            $legacyRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = 'admrail_app';"
-            if ($legacyRole) { $SetupState | Add-Member -NotePropertyName DbRole -NotePropertyValue "admrail_app" -Force }
-            else { $DbRole = "ar_" + $DatabaseName.Substring(0, [Math]::Min(40, $DatabaseName.Length)) + "_" + ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($DatabaseName))).Replace("-", "").Substring(0,8).ToLowerInvariant()); $SetupState | Add-Member -NotePropertyName DbRole -NotePropertyValue $DbRole -Force }
-            [IO.File]::WriteAllText($StateFile, ($SetupState | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
-        }
         $DbRole = [string]$SetupState.DbRole
         if ($DbRole -notmatch '^[a-z][a-z0-9_]{2,62}$') { throw "The application database role in the checkpoint is invalid." }
         if ($DatabaseName -notmatch '^[a-z][a-z0-9_]{2,62}$' -or $DatabaseName -in @("postgres","template0","template1")) { throw "The database name in the setup checkpoint is invalid. Keep the checkpoint and contact support." }
