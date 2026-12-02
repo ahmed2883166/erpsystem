@@ -62,6 +62,13 @@ def preview_salary_increase(decision, lock=False):
             continue
         if EmployeeSalaryHistory.objects.filter(employee=employee, effective_date=decision.effective_month).exists():
             raise ValidationError(f"يوجد تغيير راتب مسجل بالفعل للموظف {employee.full_name_ar} في شهر التطبيق.")
+        if EmployeeSalaryHistory.objects.filter(
+            employee=employee, effective_date__gt=decision.effective_month,
+        ).exists():
+            raise ValidationError(
+                f"يوجد تغيير راتب بتاريخ لاحق للموظف {employee.full_name_ar}؛ "
+                "يجب تطبيق قرارات الزيادة بترتيب زمني حتى لا تتغير قاعدة احتساب زيادة مستقبلية."
+            )
         if SalaryIncreaseLine.objects.filter(
             employee=employee, decision__effective_month=decision.effective_month,
             decision__status=SalaryIncreaseDecision.Status.APPLIED,
@@ -73,12 +80,13 @@ def preview_salary_increase(decision, lock=False):
             period_start__lte=month_end,
             period_end__gte=decision.effective_month,
             status__in=(
+                PayrollCycle.Status.CALCULATED, PayrollCycle.Status.REVIEW,
                 PayrollCycle.Status.APPROVED, PayrollCycle.Status.POSTED,
                 PayrollCycle.Status.PAYMENT_PENDING, PayrollCycle.Status.PAID,
             ),
         ).exists()
         if posted_cycle:
-            raise ValidationError("توجد دورة مرتبات معتمدة أو مرحلة أو مصروفة لهذا الشهر؛ لا يمكن تغييرها بأثر رجعي.")
+            raise ValidationError("توجد دورة مرتبات محتسبة أو تحت المراجعة أو معتمدة أو مرحلة لهذا الشهر؛ أعد مراجعة الدورة قبل تطبيق الزيادة.")
         previous = salary_for_date(employee, decision.effective_month - timedelta(days=1))
         if previous <= 0:
             raise ValidationError(f"الأساسي الحالي للموظف {employee.full_name_ar} غير صالح للزيادة.")
