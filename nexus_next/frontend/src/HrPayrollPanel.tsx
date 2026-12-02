@@ -13,6 +13,7 @@ import HrEndOfServicePanel from "./HrEndOfServicePanel";
 import HrInsuranceBenefitsPanel from "./HrInsuranceBenefitsPanel";
 import HrPayrollReportsPanel from "./HrPayrollReportsPanel";
 import HrEmployeeAnnualLedgerPanel from "./HrEmployeeAnnualLedgerPanel";
+import HrBonusManagementPanel from "./HrBonusManagementPanel";
 import { api, hrApi, treasuryApi, type Branch, type Currency, type HrEmployee, type HrPayrollCycle, type HrPayrollResult, type HrPayrollComponent, type HrAttendance, type HrEmployeeComponent, type HrLeaveRequest, type HrEmployeeLoan, type HrPayrollRuleSet, type Account, type TreasuryAccount, type HrEmployeePayReport, type HrSalaryHistory, type HrDisciplinaryAction, type HrBusinessTrip, type HrLeaveBalance, type CompanyMembership, type HrEmployeePayslip, type HrSalaryIncreaseDecision, type HrSalaryIncreasePreview } from "./api";
 
 const statusLabels: Record<string, string> = {
@@ -31,7 +32,7 @@ const cycleLabels: Record<string, string> = {
 
 // الشاشة الجامعة للموارد البشرية والمرتبات وإدارة تبويبات الموظفين والحضور والدورات.
 export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: { companyId: number | null; baseCurrencyId?: number; country?: "EG" | "SA" }) {
-  const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "discipline" | "businessTrips" | "leaves" | "loans" | "rules" | "payroll" | "endOfService" | "insuranceBenefits" | "payrollReports" | "employeeLedger" | "payslips" | "salaryIncreases">("employees");
+  const [tab, setTab] = useState<"employees" | "profile" | "recruitment" | "components" | "attendance" | "assignments" | "discipline" | "businessTrips" | "leaves" | "loans" | "rules" | "payroll" | "endOfService" | "insuranceBenefits" | "payrollReports" | "employeeLedger" | "bonusManagement" | "payslips" | "salaryIncreases">("employees");
   const [membershipRole, setMembershipRole] = useState<CompanyMembership["role"] | null>(null);
   const [employees, setEmployees] = useState<HrEmployee[]>([]);
   const [employeeAccounts, setEmployeeAccounts] = useState<CompanyMembership[]>([]);
@@ -429,11 +430,11 @@ const exportEmployeePayReport = () => {
   const canEditEmployeeMaster = ["admin", "accountant", "hr_manager", "hr_officer"].includes(membershipRole || "");
   const canViewCompensation = ["admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor", "employee"].includes(membershipRole || "");
   const allowedTabs = useMemo(() => {
-    const all = ["employees", "profile", "recruitment", "components", "attendance", "assignments", "discipline", "businessTrips", "leaves", "loans", "rules", "payroll", "salaryIncreases", "endOfService", "insuranceBenefits", "payrollReports", "employeeLedger"];
+    const all = ["employees", "profile", "recruitment", "components", "attendance", "assignments", "discipline", "businessTrips", "leaves", "loans", "rules", "payroll", "salaryIncreases", "endOfService", "insuranceBenefits", "payrollReports", "employeeLedger", "bonusManagement"];
     const roleTabs: Record<string, string[]> = {
       admin: all, accountant: all, hr_manager: all,
       hr_officer: ["employees", "profile", "recruitment", "leaves", "discipline"],
-      payroll_officer: ["employees", "components", "assignments", "loans", "rules", "payroll", "salaryIncreases", "insuranceBenefits", "payrollReports", "employeeLedger"],
+      payroll_officer: ["employees", "components", "assignments", "loans", "rules", "payroll", "salaryIncreases", "insuranceBenefits", "payrollReports", "employeeLedger", "bonusManagement"],
       attendance_officer: ["employees", "attendance", "leaves"],
       hr_auditor: all, employee: ["employees", "profile", "leaves", "payslips"],
       viewer: [], warehouse_clerk: [],
@@ -466,6 +467,7 @@ const exportEmployeePayReport = () => {
       {allowedTabs.includes("insuranceBenefits") && (<button type="button" className={tab==="insuranceBenefits"?"primary-button":"subtle-button"} onClick={()=>setTab("insuranceBenefits")}><AdmIcon name="tax" size={16} /> التأمينات والمزايا</button>)}
       {allowedTabs.includes("payrollReports") && (<button type="button" className={tab==="payrollReports"?"primary-button":"subtle-button"} onClick={()=>setTab("payrollReports")}><AdmIcon name="reports" size={16} /> تقارير الرواتب والضرائب</button>)}
       {allowedTabs.includes("employeeLedger") && (<button type="button" className={tab==="employeeLedger"?"primary-button":"subtle-button"} onClick={()=>setTab("employeeLedger")}><AdmIcon name="reports" size={16} /> السجل المالي السنوي</button>)}
+      {allowedTabs.includes("bonusManagement") && (<button type="button" className={tab==="bonusManagement"?"primary-button":"subtle-button"} onClick={()=>setTab("bonusManagement")}><AdmIcon name="reports" size={16} /> المكافآت</button>)}
       <button type="button" className="subtle-button" onClick={()=>void load()} disabled={busy}><AdmIcon name="refresh" size={16} /> تحديث البيانات</button>
     </div>
     {error&&<div className="error-banner">{error}</div>}{notice&&<div className="success-banner">{notice}</div>}
@@ -830,6 +832,7 @@ const exportEmployeePayReport = () => {
     {tab==="insuranceBenefits" && <HrInsuranceBenefitsPanel companyId={companyId} employees={employees}/>}
     {tab==="payrollReports" && <HrPayrollReportsPanel companyId={companyId} country={country}/>}
     {tab==="employeeLedger" && <HrEmployeeAnnualLedgerPanel companyId={companyId} employees={employees}/> }
+    {tab==="bonusManagement" && <HrBonusManagementPanel companyId={companyId} employees={employees} canManage={["admin","accountant","hr_manager","payroll_officer"].includes(membershipRole||"")}/> }
     {tab==="recruitment" && <HrRecruitmentPanel companyId={companyId} baseCurrencyId={baseCurrencyId} branches={branches}/>}
     <p className="asset-report-note">ملاحظة تشغيلية: الترحيل المحاسبي والصرف يمران بمراحل اعتماد منفصلة. يجب ربط حسابات الاستقطاعات وحصة صاحب العمل، وإدخال القواعد القانونية المعتمدة قبل احتساب دورة فعلية. لا يتم تحديث أقساط السلف إلا بعد نجاح صرف مستندات الخزينة.</p>
   </section>;
