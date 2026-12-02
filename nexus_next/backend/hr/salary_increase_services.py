@@ -3,7 +3,7 @@
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -69,6 +69,18 @@ def preview_salary_increase(decision, lock=False):
                 f"يوجد تغيير راتب بتاريخ لاحق للموظف {employee.full_name_ar}؛ "
                 "يجب تطبيق قرارات الزيادة بترتيب زمني حتى لا تتغير قاعدة احتساب زيادة مستقبلية."
             )
+        overlapping_decision = SalaryIncreaseLine.objects.filter(
+            employee=employee,
+            decision__effective_month=decision.effective_month,
+            decision__status__in=(
+                SalaryIncreaseDecision.Status.APPROVED,
+                SalaryIncreaseDecision.Status.APPLIED,
+            ),
+        ).exclude(decision_id=decision.pk).exists()
+        if overlapping_decision:
+            raise ValidationError(
+                f"يوجد قرار زيادة آخر معتمد أو مطبق للموظف {employee.full_name_ar} في نفس الشهر."
+            )
         if SalaryIncreaseLine.objects.filter(
             employee=employee, decision__effective_month=decision.effective_month,
             decision__status=SalaryIncreaseDecision.Status.APPLIED,
@@ -111,6 +123,8 @@ def approve_salary_increase(decision_id, actor):
     decision = SalaryIncreaseDecision.objects.select_for_update().get(pk=decision_id)
     if decision.status != SalaryIncreaseDecision.Status.DRAFT:
         raise ValidationError("لا يمكن اعتماد القرار إلا إذا كان مسودة.")
+    if actor is not None and decision.created_by_id == actor.pk:
+        raise PermissionDenied("لا يجوز لمنشئ قرار الزيادة اعتماده؛ يجب أن يعتمده مستخدم مخوّل آخر.")
     preview = preview_salary_increase(decision, lock=True)
     for row in preview["employees"]:
         SalaryIncreaseLine.objects.create(
