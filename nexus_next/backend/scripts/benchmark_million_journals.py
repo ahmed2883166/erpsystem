@@ -20,6 +20,7 @@ from accounting.models import ChartOfAccount, JournalEntry, JournalLine
 
 logger = logging.getLogger(__name__)
 
+
 def deactivate_benchmark_user(username):
     try:
         user = User.objects.filter(username=username).first()

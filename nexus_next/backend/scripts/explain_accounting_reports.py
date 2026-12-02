@@ -30,6 +30,7 @@ from accounting.api import _accounting_report_profile
 
 logger = logging.getLogger(__name__)
 
+
 def require_isolated_benchmark_database():
     with connection.cursor() as cursor:
         cursor.execute("SELECT current_database()")
