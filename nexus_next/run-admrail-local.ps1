@@ -10,15 +10,15 @@ if (-not (Test-Path -LiteralPath $EnvFile -PathType Leaf)) {
     throw "ملف backend\.env غير موجود. أكمل الإعداد الأولي قبل التشغيل."
 }
 if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
-    throw "بيئة Python المرفقة غير موجودة: $Python. أعد تنزيل حزمة AdmRail الكاملة."
+    throw "Bundled Python runtime is missing: $Python. Restore the complete AdmRail portable package."
 }
 
 $Postgres = @(Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Where-Object Status -eq "Running")
 if ($Postgres.Count -eq 0) {
-    throw "خدمة PostgreSQL 16 غير مشغلة. شغّل خدمة PostgreSQL ثم أعد المحاولة."
+    throw "PostgreSQL 16 service is not running. Start the PostgreSQL service and retry."
 }
 if (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue) {
-    throw "المنفذ 8000 مستخدم بالفعل. لن يتم إيقاف أي برنامج آخر."
+    throw "Port 8000 is already in use. No other process will be stopped."
 }
 
 $Settings = @{}
@@ -33,7 +33,7 @@ foreach ($Key in @("DJANGO_SECRET_KEY", "POSTGRES_DB", "POSTGRES_USER", "POSTGRE
     }
 }
 foreach ($Key in @("MFA_ENCRYPTION_KEY", "FIELD_ENCRYPTION_KEY", "FIELD_HASH_KEY")) {
-    if (-not $Settings[$Key]) { throw "مفتاح التشفير $Key غير موجود. لم يتم تغيير أي مفتاح." }
+    if (-not $Settings[$Key]) { throw "Encryption key $Key is missing. No encryption keys were changed." }
 }
 
 $env:DJANGO_SETTINGS_MODULE = "config.settings"
