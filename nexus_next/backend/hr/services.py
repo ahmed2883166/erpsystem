@@ -16,7 +16,7 @@ from approvals.services import refresh_financial_approval
 from treasury.models import TreasuryAccount, TreasuryTransaction
 from treasury.services import post_treasury_transaction
 
-from .models import AttendanceRecord, Employee, EmployeeBonusLine, EmployeeBonusRun, EmployeeComponent, EmployeeDisciplinaryAction, EmployeeLoan, LoanInstallment, LeaveRequest, PayrollCycle, PayrollPosting, PayrollResult, PayrollResultLine
+from .models import AttendanceRecord, Employee, EmployeeBonusLine, EmployeeBonusRun, EmployeeComponent, EmployeeDisciplinaryAction, EmployeeLoan, LoanInstallment, LeaveRequest, PayrollComponent, PayrollCycle, PayrollPosting, PayrollResult, PayrollResultLine
 
 
 CENT = Decimal("0.01")
