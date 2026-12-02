@@ -819,6 +819,20 @@ class EmployeeBonusRunViewSet(CompanyScopedViewSet):
             if duplicate:
                 raise ValidationError(f"المكافأة {component.name_ar} مسجلة بالفعل للموظف {employee.code} في نفس تاريخ الاستحقاق.")
         value = component.default_value
+        daily_divisor = Decimal("30")
+        if component.method == PayrollComponent.Method.PER_DAY:
+            rule_set = PayrollRuleSet.objects.filter(
+                company_id=run.company_id, is_active=True, effective_from__lte=run.effective_date,
+            ).filter(
+                Q(effective_to__isnull=True) | Q(effective_to__gte=run.effective_date)
+            ).order_by("-effective_from").first()
+            if rule_set and isinstance(rule_set.configuration, dict):
+                try:
+                    daily_divisor = Decimal(str(rule_set.configuration.get("monthly_daily_divisor", "30")))
+                except Exception as exc:
+                    raise ValidationError("مقسم اليومية في قواعد المرتبات غير صالح.") from exc
+            if not daily_divisor.is_finite() or daily_divisor <= 0:
+                raise ValidationError("مقسم اليومية يجب أن يكون أكبر من صفر.")
         run.lines.all().delete()
         for employee in selected:
             basic_salary = salary_for_date(employee, run.effective_date)
@@ -829,8 +843,8 @@ class EmployeeBonusRunViewSet(CompanyScopedViewSet):
                 amount = money(basic_salary * value / Decimal("100"))
                 basis = {"method": "percent_basic", "rate": str(value), "basic_salary": str(basic_salary)}
             elif component.method == PayrollComponent.Method.PER_DAY:
-                amount = money(basic_salary / Decimal("30") * value)
-                basis = {"method": "per_day", "days": str(value), "basic_salary": str(basic_salary), "daily_divisor": "30"}
+                amount = money(basic_salary / daily_divisor * value)
+                basis = {"method": "per_day", "days": str(value), "basic_salary": str(basic_salary), "daily_divisor": str(daily_divisor)}
             else:
                 raise ValidationError("طريقة حساب المكافأة يجب أن تكون مبلغًا ثابتًا أو نسبة من الأساسي أو عدد أيام.")
             if amount <= 0:
