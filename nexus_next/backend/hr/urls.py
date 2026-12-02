@@ -1,7 +1,7 @@
 from rest_framework.routers import DefaultRouter
 
 from .api import (
-    AttendanceViewSet, EndOfServiceRuleSetViewSet, EndOfServiceSettlementViewSet, EmployeeDisciplinaryActionViewSet, DepartmentViewSet, JobGradeViewSet, EmployeeComponentViewSet, EmployeeFamilyMemberViewSet, EmployeeContractViewSet, EmployeeEmploymentEventViewSet,
+    AttendanceViewSet, EndOfServiceRuleSetViewSet, EndOfServiceSettlementViewSet, EmployeeDisciplinaryActionViewSet, DepartmentViewSet, JobGradeViewSet, EmployeeComponentViewSet, EmployeeBonusRunViewSet, EmployeeFamilyMemberViewSet, EmployeeContractViewSet, EmployeeEmploymentEventViewSet,
     EmployeeBusinessTripViewSet, EmployeeLoanViewSet, EmployeeViewSet, JobPositionViewSet, LoanInstallmentViewSet,
     LeaveRequestViewSet, EmployeeLeaveBalanceViewSet, EmployeeSalaryHistoryViewSet, PayrollComponentViewSet, PayrollCycleViewSet,
     PayrollRuleSetViewSet, RecruitmentRequestViewSet, RecruitmentCandidateViewSet,
@@ -25,6 +25,7 @@ router.register("employee-contracts", EmployeeContractViewSet, basename="hr-empl
 router.register("employment-events", EmployeeEmploymentEventViewSet, basename="hr-employment-event")
 router.register("payroll-components", PayrollComponentViewSet, basename="payroll-component")
 router.register("employee-components", EmployeeComponentViewSet, basename="employee-component")
+router.register("bonus-runs", EmployeeBonusRunViewSet, basename="hr-bonus-run")
 router.register("attendance", AttendanceViewSet, basename="hr-attendance")
 router.register("disciplinary-actions", EmployeeDisciplinaryActionViewSet, basename="hr-disciplinary-action")
 router.register("leave-requests", LeaveRequestViewSet, basename="hr-leave")
