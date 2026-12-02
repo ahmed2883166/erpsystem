@@ -195,7 +195,6 @@ def calculate_payroll_cycle(cycle_id, actor=None):
             and cycle.period_end.day == last_day_of_month
         )
         attendance = AttendanceRecord.objects.filter(employee=employee, work_date__range=(employment_start, employment_end))
-        attendance_count = attendance.count()
         base_payable_days = Decimal("30") if full_calendar_month and employment_start == cycle.period_start and employment_end == cycle.period_end else min(calendar_days, Decimal("30"))
         attendance_unpaid_dates = set(attendance.filter(
             status=AttendanceRecord.Status.UNPAID_LEAVE,
