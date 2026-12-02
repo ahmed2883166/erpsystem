@@ -439,6 +439,19 @@ function Invoke-NewClientSetup {
     if ($LASTEXITCODE -ne 0) { throw "New Client setup did not complete. Keep the database and all generated files; review the error before retrying." }
     Write-Host "New Client setup script completed. Run final diagnostics before handing the system over." -ForegroundColor Green
 }
+function Connect-ExistingAdmrailDatabase {
+    $connector = Join-Path $script:AppRoot "scripts\Connect-Existing-Admrail-Database.ps1"
+    if (-not (Test-Path -LiteralPath $connector -PathType Leaf)) {
+        throw "Existing AdmRail database connection wizard is missing from this package."
+    }
+    Test-EmbeddedPythonRuntime
+    Test-PostgreSQL16
+    & (Get-WindowsPowerShellPath) -NoLogo -NoProfile -ExecutionPolicy Bypass -File $connector -AppRoot $script:AppRoot
+    if ($LASTEXITCODE -ne 0) {
+        throw "Existing database was not connected. Keep all database files and review the compatibility message."
+    }
+    Write-Log "Existing AdmRail database connection wizard completed."
+}
 function Initialize-BackupEncryption {
     $keyFile = Join-Path $script:AppRoot "backend\.secrets\backup-key.dpapi"
     if (Test-Path -LiteralPath $keyFile -PathType Leaf) {
@@ -488,13 +501,14 @@ function Show-NewClientMenu {
         Write-Host ""
         Write-Host "1) Check embedded Python and bundled libraries"
         Write-Host "2) Check PostgreSQL 16 service and tools (read-only)"
-        Write-Host "3) Initialize / resume first-time setup (never deletes an existing database or role)"
-        Write-Host "4) Configure private LAN access (optional)"
-        Write-Host "5) Open LAN Control Center"
-        Write-Host "6) Configure encrypted backup location"
-        Write-Host "7) Initialize backup encryption key (first time only; requires offline recovery USB)"
-        Write-Host "8) Run final diagnostics"
-        Write-Host "9) Install daily automatic posting for approved due accruals (10:15 PM)"
+        Write-Host "3) Initialize / resume first-time setup (creates a new empty database only)"
+        Write-Host "4) Connect to an existing AdmRail database (read-only compatibility check)"
+        Write-Host "5) Configure private LAN access (optional)"
+        Write-Host "6) Open LAN Control Center"
+        Write-Host "7) Configure encrypted backup location"
+        Write-Host "8) Initialize backup encryption key (first time only; requires offline recovery USB)"
+        Write-Host "9) Run final diagnostics"
+        Write-Host "10) Install daily automatic posting for approved due accruals (10:15 PM)"
         Write-Host "0) Back"
         $choice = Read-Host "Your choice"
         try {
@@ -502,16 +516,17 @@ function Show-NewClientMenu {
                 "1" { Test-EmbeddedPythonRuntime }
                 "2" { Test-PostgreSQL16 }
                 "3" { Invoke-NewClientSetup }
-                "4" {
+                "4" { Connect-ExistingAdmrailDatabase }
+                "5" {
                     $lanSetup = Join-Path $script:AppRoot "Configure-Admrail-LAN.cmd"
                     if (-not (Test-Path -LiteralPath $lanSetup -PathType Leaf)) { throw "LAN configuration launcher is missing." }
                     Start-Process -FilePath $lanSetup -WorkingDirectory $script:AppRoot
                 }
-                "5" { Start-AdmrailControlCenter }
-                "6" { Set-BackupLocation }
-                "7" { Initialize-BackupEncryption }
-                "8" { Show-Diagnostics }
-                "9" { Install-AccrualAutoPostingTask }
+                "6" { Start-AdmrailControlCenter }
+                "7" { Set-BackupLocation }
+                "8" { Initialize-BackupEncryption }
+                "9" { Show-Diagnostics }
+                "10" { Install-AccrualAutoPostingTask }
                 "0" { return }
                 default { Write-Host "Invalid choice." -ForegroundColor Yellow }
             }
