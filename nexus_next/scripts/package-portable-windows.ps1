@@ -91,19 +91,29 @@ try {
   @'
 @echo off
 setlocal
+title AdmRail ERP - Local Server
 set "ROOT=%~dp0"
-set "DJANGO_SETTINGS_MODULE=config.settings"
-set "DJANGO_ENV=development"
-set "DJANGO_DEBUG=False"
-set "DJANGO_HTTPS_TERMINATED_BY_PROXY="
+set "SCRIPT=%ROOT%run-admrail-local.ps1"
 if not exist "%ROOT%backend\.env" (
-  echo Configure the database connection and secret key before first use.
-  echo Copy backend\.env.example to backend\.env and configure it securely.
+  echo ERROR: backend\.env is missing. Complete the first-time setup.
   pause
   exit /b 2
 )
-cd /d "%ROOT%backend"
-"%ROOT%runtime\python.exe" -m waitress --listen=127.0.0.1:8000 config.wsgi:application
+if not exist "%SCRIPT%" (
+  echo ERROR: run-admrail-local.ps1 is missing from this package.
+  pause
+  exit /b 2
+)
+rem Always use Windows PowerShell 5.1 with a process-scoped execution-policy bypass.
+rem The runner applies localhost-only HTTP settings and performs database/runtime checks.
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT%"
+set "RC=%ERRORLEVEL%"
+if not "%RC%"=="0" (
+  echo.
+  echo AdmRail stopped with exit code %RC%.
+  pause
+)
+exit /b %RC%
 '@ | Set-Content -LiteralPath (Join-Path $Stage "run-admrail.cmd") -Encoding ASCII
 
   @'
