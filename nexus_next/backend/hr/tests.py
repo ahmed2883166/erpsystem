@@ -1768,17 +1768,24 @@ class PayrollEmploymentEligibilityTests(TestCase):
             employment_status=Employee.EmploymentStatus.RETIRED,
             pension_date=date(2026, 1, 15),
         )
+        date_only_exit = self.employee(
+            "EMP-EXIT-DATE-ONLY",
+            status=Employee.Status.ACTIVE,
+            employment_status=Employee.EmploymentStatus.PERMANENT,
+            termination_date=date(2026, 1, 15),
+        )
         january = self.cycle(date(2026, 1, 1))
         february = self.cycle(date(2026, 2, 1))
 
         calculate_payroll_cycle(january.pk)
         calculate_payroll_cycle(february.pk)
 
-        self.assertEqual(january.results.count(), 2)
+        self.assertEqual(january.results.count(), 3)
         self.assertEqual(january.results.get(employee=resigned).net_pay, Decimal("5000.00"))
         self.assertEqual(january.results.get(employee=retired).net_pay, Decimal("5000.00"))
-        self.assertFalse(february.results.filter(employee__in=(resigned, retired)).exists())
-        self.assertTrue(Employee.objects.filter(pk__in=(resigned.pk, retired.pk)).exists())
+        self.assertEqual(january.results.get(employee=date_only_exit).net_pay, Decimal("5000.00"))
+        self.assertFalse(february.results.filter(employee__in=(resigned, retired, date_only_exit)).exists())
+        self.assertTrue(Employee.objects.filter(pk__in=(resigned.pk, retired.pk, date_only_exit.pk)).exists())
 
 
 class SalaryIncreaseDecisionServiceTests(TestCase):
