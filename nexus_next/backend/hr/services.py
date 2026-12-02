@@ -144,6 +144,8 @@ def calculate_payroll_cycle(cycle_id, actor=None):
     active_employee = (
         Q(status__in=(Employee.Status.ACTIVE, Employee.Status.LEAVE, Employee.Status.UNPAID_LEAVE))
         & ~Q(employment_status__in=(Employee.EmploymentStatus.RESIGNED, Employee.EmploymentStatus.RETIRED))
+        & (Q(termination_date__isnull=True) | Q(termination_date__gte=cycle.period_start))
+        & (Q(pension_date__isnull=True) | Q(pension_date__gte=cycle.period_start))
     )
     resigned_in_period = (
         (Q(status=Employee.Status.RESIGNED) | Q(employment_status=Employee.EmploymentStatus.RESIGNED))
@@ -168,19 +170,9 @@ def calculate_payroll_cycle(cycle_id, actor=None):
             employee=employee, is_active=True, effective_from__lte=cycle.period_end
         ).filter(models_q_end(cycle.period_start)).select_related("component")
         employment_start = max(cycle.period_start, employee.hire_date)
-        employee_is_retired = (
-            employee.status == Employee.Status.RETIRED
-            or employee.employment_status == Employee.EmploymentStatus.RETIRED
-        )
-        employee_is_resigned = (
-            employee.status == Employee.Status.RESIGNED
-            or employee.employment_status == Employee.EmploymentStatus.RESIGNED
-        )
-        service_end_date = (
-            (employee.pension_date or employee.termination_date)
-            if employee_is_retired else employee.termination_date
-            if employee_is_resigned else None
-        )
+        # Treat either recorded exit date as authoritative even if legacy
+        # status fields were not updated consistently.
+        service_end_date = employee.pension_date or employee.termination_date
         employment_end = min(cycle.period_end, service_end_date or cycle.period_end)
         calendar_days = Decimal(max(0, (employment_end - employment_start).days + 1))
         last_day_of_month = ((cycle.period_end.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).day
