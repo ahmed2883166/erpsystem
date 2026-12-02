@@ -620,6 +620,29 @@ class EmployeePayrollReportApiTests(TestCase):
         self.assertFalse(march_employee_result.lines.filter(code_snapshot=f"BONUS-{run_id}").exists())
 
 
+    def test_bonus_percentage_and_day_methods_use_effective_salary(self):
+        cases = (
+            ("BONUS-PCT", PayrollComponent.Method.PERCENT_BASIC, "10", Decimal("1000.00")),
+            ("BONUS-DAY", PayrollComponent.Method.PER_DAY, "3", Decimal("1000.00")),
+        )
+        for code, method, value, expected in cases:
+            component = PayrollComponent.objects.create(
+                company=self.company, code=code, name_ar=code,
+                kind=PayrollComponent.Kind.EARNING, method=method,
+                default_value=Decimal(value), is_bonus=True,
+            )
+            run = EmployeeBonusRun.objects.create(
+                company=self.company, number=f"TEST-{code}", component=component,
+                effective_date=date(2026, 2, 15), scope=EmployeeBonusRun.Scope.SELECTED,
+                employee_ids=[self.employee.pk],
+            )
+            response = self.client.post(f"/api/hr/bonus-runs/{run.pk}/calculate/", {}, format="json")
+            self.assertEqual(response.status_code, 200, response.data)
+            line = EmployeeBonusLine.objects.get(run=run, employee=self.employee)
+            self.assertEqual(line.basic_salary_snapshot, Decimal("10000"))
+            self.assertEqual(line.amount, expected)
+
+
     def test_statutory_payroll_reports_split_tax_insurance_and_loan_lines(self):
         employee_insurance = PayrollComponent.objects.create(
             company=self.company, code="EMP-INS", name_ar="تأمينات الموظف",
