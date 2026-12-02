@@ -7,13 +7,40 @@ import DocumentAuditHistoryButton from "./DocumentAuditHistoryButton";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import PurchaseDocumentPrint, { type PurchasePrintDocument } from "./PurchaseDocumentPrint";
 import DocumentTemplatesPanel from "./DocumentTemplatesPanel";
-import { divideDecimalToFixed, multiplyDecimalToFixed } from "./formatters";
-import { money, decimalToUnits, decimalToSixUnits, unitsToDecimal, roundedShareUnits, statusPill } from "./purchasingFormatters";
+import { divideDecimalToFixed, formatMoney, multiplyDecimalToFixed } from "./formatters";
 import { invoicePaymentPresentation } from "./statusPresentation";
 import { api, inventoryApi, purchasingApi, treasuryApi, type Product, type PurchaseInvoice, type PurchaseOrder, type PurchaseReceipt, type Supplier, type Account, type Branch, type CostCenter, type Company, type SupplierAging, type SupplierPayment, type SupplierReturn, type SupplierRefund, type SupplierStatement, type TreasuryAccount, type Warehouse, type TaxCode, type Currency, type ExchangeRate, type FxSubledgerRevaluation, type PurchaseRequisition, type PurchaseRFQ, type PurchaseServiceAcceptance, type SupplierQuotation, type GRNIAgingReport, type LandedCostDocument, type LandedCostReport, type PurchaseMatchingReport, type PurchaseAnalysisReport, type BranchPurchasePolicy } from "./api";
 
 type Props = { companyId: number | null; company?: Company | null; activityAssignments?: NonNullable<Company["activity_assignments"]>; primaryActivity?: Company["activity"] };
 type ReceiptDraftLine = { product: string; quantity: string; unit_cost: string; expiry_date: string; purchase_order_line?: string };
+const money = (value: string) => formatMoney(value);
+const decimalToUnits = (value: string): bigint | null => {
+  const normalized = value.trim();
+  if (!/^\d+(?:\.\d+)?$/.test(normalized)) return null;
+  const [whole, fraction = ""] = normalized.split(".");
+  if (fraction.length > 4 && /[^0]/.test(fraction.slice(4))) return null;
+  return BigInt(whole) * 10000n + BigInt((fraction.slice(0, 4) + "0000").slice(0, 4));
+};
+const decimalToSixUnits = (value: string): bigint | null => {
+  const normalized = value.trim();
+  if (!/^\\d+(?:\\.\\d+)?$/.test(normalized)) return null;
+  const [whole, fraction = ""] = normalized.split(".");
+  if (fraction.length > 6) return null;
+  return BigInt(whole) * 1000000n + BigInt(fraction.padEnd(6, "0"));
+};
+const unitsToDecimal = (value: bigint): string =>
+  `${value / 10000n}.${(value % 10000n).toString().padStart(4, "0")}`;
+const roundedShareUnits = (amount: bigint, weight: bigint, totalWeight: bigint): bigint => {
+  const numerator = amount * weight;
+  const quotient = numerator / totalWeight;
+  const remainder = numerator % totalWeight;
+  const doubled = remainder * 2n;
+  return doubled > totalWeight || (doubled === totalWeight && quotient % 2n === 1n)
+    ? quotient + 1n : quotient;
+};
+
+const statusPill = (status: string) => `status-pill ${{ draft: "draft", submitted: "sent", approved: "accepted", rejected: "cancelled", converted: "posted", open: "sent", closed: "cancelled", awarded: "accepted", posted: "posted", reversed: "reversed", confirmed: "sent", partially_received: "partial", received: "accepted", cancelled: "cancelled", partial: "partial" } as Record<string, string>}[status] || "unknown"}`;
+
 // شاشة دورة المشتريات وتبويبات أوامر الشراء والاستلام والفواتير والمدفوعات.
 export default function PurchasingPanel({ companyId, company, activityAssignments, primaryActivity }: Props) {
   const activeActivityAssignments = (activityAssignments || []).filter((item) => item.is_active);
