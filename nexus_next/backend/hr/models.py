@@ -942,6 +942,9 @@ class EmployeeBonusRun(CompanyScopedModel):
     """دفعة مكافآت مجمعة تُحتسب مرة واحدة وتُدرج في دورة المرتبات المناسبة."""
     class Scope(models.TextChoices):
         ALL = "all", "كل الموظفين"
+        PERMANENT = "permanent", "المثبتون"
+        COMPREHENSIVE_REWARD = "comprehensive_reward", "المكافأة الشاملة"
+        TEMPORARY = "temporary", "المؤقتون"
         DEPARTMENT = "department", "قسم محدد"
         SELECTED = "selected", "موظفون محددون"
 
@@ -954,7 +957,7 @@ class EmployeeBonusRun(CompanyScopedModel):
     number = models.CharField(max_length=50)
     component = models.ForeignKey(PayrollComponent, on_delete=models.PROTECT, related_name="bonus_runs")
     effective_date = models.DateField()
-    scope = models.CharField(max_length=16, choices=Scope.choices, default=Scope.ALL)
+    scope = models.CharField(max_length=24, choices=Scope.choices, default=Scope.ALL)
     department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT, related_name="bonus_runs")
     employee_ids = models.JSONField(default=list, blank=True)
     excluded_employee_ids = models.JSONField(default=list, blank=True)
