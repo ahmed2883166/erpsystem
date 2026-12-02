@@ -98,13 +98,10 @@ try {
         }
         $DatabaseName = [string]$SetupState.DatabaseName
         if ([string]::IsNullOrWhiteSpace([string]$SetupState.DbRole)) {
-            $legacyDbOwner = Invoke-Psql "postgres" "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '$DatabaseName';"
-            if ($legacyDbOwner -eq "admrail_app") {
-                $SetupState | Add-Member -NotePropertyName DbRole -NotePropertyValue "admrail_app" -Force
-            } else {
-                $newRole = "ar_" + $DatabaseName.Substring(0, [Math]::Min(40, $DatabaseName.Length)) + "_" + ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($DatabaseName))).Replace("-", "").Substring(0,8).ToLowerInvariant())
-                $SetupState | Add-Member -NotePropertyName DbRole -NotePropertyValue $newRole -Force
-            }
+            # Never fall back to the shared legacy admrail_app role: changing its password
+            # could break another existing database on the same PostgreSQL server.
+            $newRole = "ar_" + $DatabaseName.Substring(0, [Math]::Min(40, $DatabaseName.Length)) + "_" + [guid]::NewGuid().ToString("N").Substring(0,8)
+            $SetupState | Add-Member -NotePropertyName DbRole -NotePropertyValue $newRole -Force
             [IO.File]::WriteAllText($StateFile, ($SetupState | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
         }
         $DbRole = [string]$SetupState.DbRole
@@ -158,26 +155,33 @@ try {
     $DbRole = [string]$SetupState.DbRole
     if ($DatabaseName -notmatch '^[a-z][a-z0-9_]{2,62}$' -or $DatabaseName -in @("postgres","template0","template1")) { throw "The requested AdmRail database name is invalid." }
     if ($DbRole -notmatch '^[a-z][a-z0-9_]{2,62}$') { throw "The application database role is invalid." }
-    $SqlPassword = $DbPassword.Replace("'", "''")
-    $ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = '$DbRole';"
-    if ($ExistingRole) {
-        $null = Invoke-AdminSqlFile "ALTER ROLE `"$DbRole`" LOGIN PASSWORD '$SqlPassword';"
-    } else {
-        $null = Invoke-AdminSqlFile "CREATE ROLE `"$DbRole`" LOGIN PASSWORD '$SqlPassword';"
-    }
-
+    # Inspect any pre-existing database before changing roles or credentials.
+    # Existing databases are never adopted, re-owned, or modified by first-time setup.
     $ExistingDb = Invoke-Psql "postgres" "SELECT 1 FROM pg_database WHERE datname = '$DatabaseName';"
     if ($ExistingDb) {
         $DatabaseOwner = Invoke-Psql "postgres" "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '$DatabaseName';"
         if ($DatabaseOwner -ne $DbRole) {
-            throw "$DatabaseName exists but is not owned by $DbRole. No database changes were made; keep it and contact support."
+            throw "$DatabaseName already exists and is not owned by this setup's dedicated role. It was not modified. Choose a different database name or use Existing Client."
         }
         $DatabaseObjects = Invoke-Psql $DatabaseName "SELECT (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%') + (SELECT count(*) FROM pg_namespace WHERE nspname NOT IN ('pg_catalog','information_schema') AND nspname NOT LIKE 'pg_toast%' AND nspname <> 'public');"
         if ([int]$DatabaseObjects -gt 0) {
             throw "$DatabaseName contains database objects while backend\.env is missing. Setup will not run migrations against an unknown database. Keep it and contact support."
         }
-        Write-Host "The database created by the interrupted setup already exists and is empty; reusing it." -ForegroundColor Yellow
+        Write-Host "The empty database owned by this setup checkpoint is safe to resume." -ForegroundColor Yellow
+    }
+
+    $SqlPassword = $DbPassword.Replace("'", "''")
+    $ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = '$DbRole';"
+    if ($ExistingRole) {
+        if (-not $ExistingDb) {
+            throw "The dedicated application role already exists but its database does not. Setup will not change an unverified existing role; contact support."
+        }
+        $null = Invoke-AdminSqlFile "ALTER ROLE `"$DbRole`" LOGIN PASSWORD '$SqlPassword';"
     } else {
+        $null = Invoke-AdminSqlFile "CREATE ROLE `"$DbRole`" LOGIN PASSWORD '$SqlPassword';"
+    }
+
+    if (-not $ExistingDb) {
         $null = Invoke-AdminSqlFile "CREATE DATABASE `"$DatabaseName`" OWNER `"$DbRole`" ENCODING 'UTF8';"
     }
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
