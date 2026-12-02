@@ -1881,6 +1881,101 @@ class SalaryIncreaseDecisionServiceTests(TestCase):
         self.assertFalse(EmployeeSalaryHistory.objects.filter(employee=self.employee).exists())
 
 
+    def test_fixed_amount_increase_is_previewed_and_applied_to_salary_history(self):
+        from hr.salary_increase_services import (
+            approve_salary_increase, apply_salary_increase, preview_salary_increase,
+        )
+        effective_month = date.today().replace(day=1)
+        decision = self.decision("RAISE-FIXED-001", effective_month, "750", "fixed")
+
+        preview = preview_salary_increase(decision)
+        self.assertEqual(preview["employees"][0]["previous_salary"], "10000.0000")
+        self.assertEqual(preview["employees"][0]["increase_amount"], "750.00")
+        self.assertEqual(preview["employees"][0]["new_salary"], "10750.00")
+
+        approve_salary_increase(decision.pk, None)
+        result = apply_salary_increase(decision.pk, None)
+
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.basic_salary, Decimal("10750.00"))
+        self.assertEqual(result["applied_count"], 1)
+        self.assertEqual(salary_for_date(self.employee, effective_month), Decimal("10750.00"))
+
+    def test_selected_scope_and_employee_exclusions_are_respected(self):
+        from hr.salary_increase_services import preview_salary_increase
+
+        other = Employee.objects.create(
+            company=self.company, code="EMP-RAISE-OTHER",
+            full_name_ar="موظف آخر", branch=self.branch,
+            hire_date=date(2025, 1, 1), basic_salary=Decimal("8000"),
+            currency=self.currency,
+        )
+        decision = self.decision(
+            "RAISE-SELECTED-001", date.today().replace(day=1), "5", "percentage",
+        )
+        decision.scope = self.Decision.Scope.SELECTED
+        decision.employee_ids = [self.employee.pk, other.pk]
+        decision.excluded_employee_ids = [other.pk]
+        decision.save()
+
+        preview = preview_salary_increase(decision)
+
+        self.assertEqual(preview["employee_count"], 1)
+        self.assertEqual(
+            [row["employee_id"] for row in preview["employees"]],
+            [self.employee.pk],
+        )
+        self.assertEqual(preview["employees"][0]["new_salary"], "10500.00")
+
+    def test_percent_basic_component_tracks_future_increase_while_fixed_component_stays_fixed(self):
+        from hr.salary_increase_services import approve_salary_increase, apply_salary_increase
+
+        effective_month = self.next_month(date.today().replace(day=1))
+        decision = self.decision(
+            "RAISE-COMPONENT-001", effective_month, "10", "percentage",
+        )
+        approve_salary_increase(decision.pk, None)
+        apply_salary_increase(decision.pk, None)
+
+        percentage_component = PayrollComponent.objects.create(
+            company=self.company, code="RAISE-PERCENT",
+            name_ar="بدل نسبة من الأساسي", kind=PayrollComponent.Kind.EARNING,
+            method=PayrollComponent.Method.PERCENT_BASIC,
+        )
+        fixed_component = PayrollComponent.objects.create(
+            company=self.company, code="RAISE-FIXED",
+            name_ar="بدل ثابت", kind=PayrollComponent.Kind.EARNING,
+            method=PayrollComponent.Method.FIXED,
+        )
+        EmployeeComponent.objects.create(
+            employee=self.employee, component=percentage_component,
+            value=Decimal("10"), effective_from=effective_month,
+        )
+        EmployeeComponent.objects.create(
+            employee=self.employee, component=fixed_component,
+            value=Decimal("500"), effective_from=effective_month,
+        )
+        period_end = (
+            effective_month.replace(day=28) + __import__("datetime").timedelta(days=4)
+        ).replace(day=1) - __import__("datetime").timedelta(days=1)
+        cycle = PayrollCycle.objects.create(
+            company=self.company, period_start=effective_month,
+            period_end=period_end, payment_date=period_end,
+        )
+
+        calculate_payroll_cycle(cycle.pk)
+
+        result = cycle.results.get(employee=self.employee)
+        self.assertEqual(result.lines.get(code_snapshot="BASIC").amount, Decimal("11000.00"))
+        self.assertEqual(
+            result.lines.get(code_snapshot="RAISE-PERCENT").amount,
+            Decimal("1100.00"),
+        )
+        self.assertEqual(
+            result.lines.get(code_snapshot="RAISE-FIXED").amount,
+            Decimal("500.00"),
+        )
+
     def test_partial_unpaid_leave_prorates_basic_and_fixed_allowances(self):
         employee = Employee.objects.create(
             company=self.company, code="EMP-UNPAID-PARTIAL",
