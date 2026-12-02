@@ -1970,8 +1970,28 @@ class JournalEntryViewSet(AccountingViewSet):
                 rollups_ready = AccountPeriodBalanceBuildState.objects.filter(
                     company_id=company_id, is_complete=True,
                 ).exists()
-                direct_start = date_from
+                before_first_line = (
+                    Q(entry__entry_date__lt=first_line.entry.entry_date)
+                    | Q(entry__entry_date=first_line.entry.entry_date, entry_id__lt=first_line.entry_id)
+                    | Q(
+                        entry__entry_date=first_line.entry.entry_date,
+                        entry_id=first_line.entry_id,
+                        pk__lt=first_line.pk,
+                    )
+                )
                 if rollups_ready and first_rollup_month < first_page_month:
+                    # Keep the partial first month as direct journal data. Monthly
+                    # rollups begin only at first_rollup_month, never at date_from.
+                    partial_month_total = period_scope.filter(
+                        entry__entry_date__lt=first_rollup_month,
+                    ).aggregate(
+                        total=Sum(ExpressionWrapper(
+                            F("debit") - F("credit"),
+                            output_field=DecimalField(max_digits=20, decimal_places=4),
+                        ))
+                    )
+                    prior_movement += partial_month_total["total"] or Decimal("0")
+
                     prior_rollups = AccountPeriodBalance.objects.filter(
                         company_id=company_id,
                         branch_id__in=branch_ids,
@@ -1993,17 +2013,11 @@ class JournalEntryViewSet(AccountingViewSet):
                         (prior_totals["debit"] or Decimal("0"))
                         - (prior_totals["credit"] or Decimal("0"))
                     )
-                    direct_start = first_page_month
-
-                prior_scope = period_scope.filter(entry__entry_date__gte=direct_start).filter(
-                    Q(entry__entry_date__lt=first_line.entry.entry_date)
-                    | Q(entry__entry_date=first_line.entry.entry_date, entry_id__lt=first_line.entry_id)
-                    | Q(
-                        entry__entry_date=first_line.entry.entry_date,
-                        entry_id=first_line.entry_id,
-                        pk__lt=first_line.pk,
-                    )
-                )
+                    prior_scope = period_scope.filter(
+                        entry__entry_date__gte=first_page_month,
+                    ).filter(before_first_line)
+                else:
+                    prior_scope = period_scope.filter(before_first_line)
                 prior_total = prior_scope.aggregate(
                     total=Sum(ExpressionWrapper(
                         F("debit") - F("credit"),
