@@ -1809,6 +1809,7 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
                         "payment_journal_entry_id": posting.payment_journal_entry_id,
                     }
                     for posting in result.cycle.postings.all()
+                    if posting.branch_id == employee.branch_id
                 ],
                 "lines": [
                     {
