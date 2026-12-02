@@ -919,6 +919,38 @@ class AccountPeriodBalancePostingTests(TransactionTestCase):
         self.assertEqual(rollup_trial.data, direct_trial.data)
 
 
+    def test_general_ledger_partial_start_month_is_preserved_before_monthly_rollups(self):
+        from django.core.management import call_command
+        from accounting.models import AccountPeriodBalanceBuildState
+
+        self._post("GL-PARTIAL-JAN-15", "2026-01-15", JournalEntry.Source.MANUAL)
+        self._post("GL-PARTIAL-JAN-25", "2026-01-25", JournalEntry.Source.MANUAL)
+        self._post("GL-PARTIAL-FEB", "2026-02-10", JournalEntry.Source.MANUAL)
+        self._post("GL-PARTIAL-MAR", "2026-03-12", JournalEntry.Source.MANUAL)
+
+        ledger_url = (
+            f"/api/accounting/journal-entries/general-ledger/?company={self.company.pk}"
+            f"&account={self.debit_account.pk}&date_from=2026-01-15&date_to=2026-03-31"
+            "&page_size=1&page=4"
+        )
+        direct_result = self.client.get(ledger_url)
+        self.assertEqual(direct_result.status_code, 200, direct_result.data)
+        self.assertEqual(direct_result.data["rows"][0]["entry_number"], "GL-PARTIAL-MAR")
+        self.assertEqual(direct_result.data["rows"][0]["running_balance"], Decimal("500.0000"))
+
+        call_command("rebuild_account_period_balances", company=self.company.pk, verbosity=0)
+        call_command("verify_account_period_balances", company=self.company.pk, verbosity=0)
+        self.assertTrue(
+            AccountPeriodBalanceBuildState.objects.get(company=self.company).is_complete
+        )
+
+        rollup_result = self.client.get(ledger_url)
+        self.assertEqual(rollup_result.status_code, 200, rollup_result.data)
+        self.assertEqual(rollup_result.data, direct_result.data)
+        self.assertEqual(rollup_result.data["opening_balance"], Decimal("0.0000"))
+        self.assertEqual(rollup_result.data["closing_balance"], Decimal("500.0000"))
+
+
     def test_general_ledger_pagination_keeps_opening_balance_across_rollup_pages(self):
         from django.core.management import call_command
         from accounting.models import AccountPeriodBalanceBuildState
