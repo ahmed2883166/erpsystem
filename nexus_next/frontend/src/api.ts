@@ -1804,7 +1804,7 @@ export type HrEndOfServiceSettlement = {
 export type HrPayrollComponent = {id:number;company:number;code:string;name_ar:string;kind:"earning"|"deduction"|"employer_share";method:"fixed"|"percent_basic"|"per_day"|"per_hour"|"friday_double_day"|"employee_insurance"|"employer_insurance"|"progressive_tax"|"manual";default_value:string;affects_taxable_base:boolean;affects_insurance_base:boolean;pay_during_unpaid_leave:boolean;requires_approval:boolean;is_active:boolean;is_bonus:boolean;expense_account:number|null;payable_account:number|null};
 export type HrEmployeeBonusRun = {
   id:number;company:number;number:string;component:number;component_name:string;effective_date:string;
-  scope:"all"|"department"|"selected";department:number|null;employee_ids:number[];excluded_employee_ids:number[];
+  scope:"all"|"permanent"|"comprehensive_reward"|"temporary"|"department"|"selected";department:number|null;employee_ids:number[];excluded_employee_ids:number[];
   status:"draft"|"calculated"|"approved"|"included";reason:string;notes:string;payroll_cycle:number|null;
   created_by:number|null;approved_by:number|null;approved_at:string|null;created_at:string;updated_at:string;
   lines:{id:number;employee_id:number;employee_code:string;employee_name:string;department:string;currency:string;basic_salary_snapshot:string;amount:string;calculation:Record<string,unknown>}[];
