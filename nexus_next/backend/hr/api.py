@@ -828,7 +828,7 @@ class EmployeeBonusRunViewSet(CompanyScopedViewSet):
         daily_divisor = Decimal("30")
         if component.method == PayrollComponent.Method.PER_DAY:
             rule_set = PayrollRuleSet.objects.filter(
-                company_id=run.company_id, is_active=True, effective_from__lte=run.effective_date,
+                company_id=run.company_id, country=run.company.country, is_active=True, effective_from__lte=run.effective_date,
             ).filter(
                 Q(effective_to__isnull=True) | Q(effective_to__gte=run.effective_date)
             ).order_by("-effective_from").first()
