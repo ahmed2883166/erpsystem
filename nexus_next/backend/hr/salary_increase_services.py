@@ -165,7 +165,9 @@ def apply_salary_increase(decision_id, actor):
         line.salary_history = history
         line.save(update_fields=("salary_history",))
         if decision.effective_month <= timezone.localdate().replace(day=1):
-            employee.basic_salary = Decimal(row["new_salary"])
+            # Use this employee's immutable approved line, never a stale
+            # preview-loop variable (which could assign the last salary to all).
+            employee.basic_salary = line.new_salary
             employee._salary_history_update = True
             try:
                 employee.save(update_fields=("basic_salary", "updated_at"))
