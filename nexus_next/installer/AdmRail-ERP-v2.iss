@@ -5,7 +5,7 @@
 #define SourceDir GetEnv("ADMRAIL_PORTABLE_DIR")
 
 [Setup]
-AppId={{8D9A2C1F-5A7B-4F6D-9C31-ADMRAlERP002}
+AppId={{8D9A2C1F-5A7B-4F6D-9C31-ADAE1E020002}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
