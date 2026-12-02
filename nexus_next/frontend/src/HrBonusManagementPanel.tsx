@@ -21,7 +21,7 @@ export default function HrBonusManagementPanel({companyId,employees,canManage}:{
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
-  const [definitionDraft,setDefinitionDraft]=useState({code:"",name_ar:"",method:"fixed" as "fixed"|"percent_basic"|"per_day",default_value:"",affects_taxable_base:false,affects_insurance_base:false});
+  const [definitionDraft,setDefinitionDraft]=useState({code:"",name_ar:"",method:"fixed" as "fixed"|"percent_basic"|"per_day",default_value:"",affects_taxable_base:false,affects_insurance_base:false,pay_during_unpaid_leave:false});
   const [runDraft,setRunDraft]=useState({component:"",effective_date:(()=>{const today=new Date();return `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;})(),scope:"all" as "all"|"permanent"|"comprehensive_reward"|"temporary"|"department"|"selected",department:"",employee_ids:[] as number[],excluded_employee_ids:[] as number[]});
   const departments=useMemo(()=>{
     const values=new Map<number,string>();
@@ -51,10 +51,10 @@ export default function HrBonusManagementPanel({companyId,employees,canManage}:{
         kind:"earning",method:definitionDraft.method,default_value:definitionDraft.default_value,
         affects_taxable_base:definitionDraft.affects_taxable_base,
         affects_insurance_base:definitionDraft.affects_insurance_base,
-        pay_during_unpaid_leave:false,requires_approval:false,is_active:true,is_bonus:true,
+        pay_during_unpaid_leave:definitionDraft.pay_during_unpaid_leave,requires_approval:false,is_active:true,is_bonus:true,
         expense_account:null,payable_account:null,
       });
-      setDefinitionDraft({code:"",name_ar:"",method:"fixed",default_value:"",affects_taxable_base:false,affects_insurance_base:false});
+      setDefinitionDraft({code:"",name_ar:"",method:"fixed",default_value:"",affects_taxable_base:false,affects_insurance_base:false,pay_during_unpaid_leave:false});
       setNotice("تم حفظ تعريف المكافأة، ويمكن استخدامه في دفعات متعددة.");
       await load();
     } catch(reason) {setError(reason instanceof Error?reason.message:"تعذر حفظ تعريف المكافأة.");}
@@ -123,10 +123,11 @@ export default function HrBonusManagementPanel({companyId,employees,canManage}:{
         <label>{definitionDraft.method==="fixed"?"المبلغ لكل موظف":definitionDraft.method==="percent_basic"?"النسبة المئوية %":"عدد الأيام"}<input required type="number" min="0.0001" step="0.0001" value={definitionDraft.default_value} onChange={e=>setDefinitionDraft(old=>({...old,default_value:e.target.value}))}/></label>
         <label className="checkbox-filter"><input type="checkbox" checked={definitionDraft.affects_taxable_base} onChange={e=>setDefinitionDraft(old=>({...old,affects_taxable_base:e.target.checked}))}/> تدخل في وعاء ضريبة المرتبات</label>
         <label className="checkbox-filter"><input type="checkbox" checked={definitionDraft.affects_insurance_base} onChange={e=>setDefinitionDraft(old=>({...old,affects_insurance_base:e.target.checked}))}/> تدخل في وعاء التأمينات</label>
+        <label className="checkbox-filter"><input type="checkbox" checked={definitionDraft.pay_during_unpaid_leave} onChange={e=>setDefinitionDraft(old=>({...old,pay_during_unpaid_leave:e.target.checked}))}/> تستمر أثناء الإجازة بدون مرتب</label>
         <div className="form-actions form-wide"><button className="primary-button" disabled={busy}><AdmIcon name="save" size={16}/> حفظ تعريف المكافأة</button></div>
       </form>}
-      <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>اسم المكافأة</th><th>طريقة الحساب</th><th>القيمة الافتراضية</th><th>ضريبية</th><th>تأمينية</th><th>الحالة</th></tr></thead><tbody>
-        {definitions.map(item=><tr key={item.id}><td>{item.code}</td><td>{item.name_ar}</td><td>{methodLabels[item.method]||item.method}</td><td>{item.method==="fixed"?formatMoney(item.default_value):item.method==="percent_basic"?`${item.default_value}%`:`${item.default_value} يوم`}</td><td>{item.affects_taxable_base?"نعم":"لا"}</td><td>{item.affects_insurance_base?"نعم":"لا"}</td><td>{item.is_active?"نشطة":"موقوفة"}</td></tr>)}
+      <div className="data-table-wrap"><table><thead><tr><th>الكود</th><th>اسم المكافأة</th><th>طريقة الحساب</th><th>القيمة الافتراضية</th><th>ضريبية</th><th>تأمينية</th><th>تصرف أثناء الإجازة بدون مرتب</th><th>الحالة</th></tr></thead><tbody>
+        {definitions.map(item=><tr key={item.id}><td>{item.code}</td><td>{item.name_ar}</td><td>{methodLabels[item.method]||item.method}</td><td>{item.method==="fixed"?formatMoney(item.default_value):item.method==="percent_basic"?`${item.default_value}%`:`${item.default_value} يوم`}</td><td>{item.affects_taxable_base?"نعم":"لا"}</td><td>{item.affects_insurance_base?"نعم":"لا"}</td><td>{item.pay_during_unpaid_leave?"نعم":"لا"}</td><td>{item.is_active?"نشطة":"موقوفة"}</td></tr>)}
       </tbody></table>{!definitions.length&&<div className="table-empty">لا توجد تعريفات مكافآت محفوظة.</div>}</div>
     </>}
     {screen==="calculation"&&<>
