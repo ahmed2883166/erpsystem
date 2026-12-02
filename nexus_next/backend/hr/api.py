@@ -1928,9 +1928,14 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
         employee_raw = request.query_params.get("employee")
         employee_id = None
         if employee_raw:
-            if not employee_raw.isdigit():
-                raise ValidationError({"employee": "معرّف الموظف غير صحيح."})
-            employee_id = int(employee_raw)
+            # Employee primary keys may be integers or UUIDs; delegate parsing
+            # to the model field instead of assuming a numeric identifier.
+            from django.core.exceptions import ValidationError as DjangoValidationError
+
+            try:
+                employee_id = Employee._meta.pk.to_python(employee_raw)
+            except (DjangoValidationError, TypeError, ValueError) as exc:
+                raise ValidationError({"employee": "معرّف الموظف غير صحيح."}) from exc
             employee = Employee.objects.filter(
                 pk=employee_id, company_id=company_id,
             ).select_related("branch").first()
@@ -1944,7 +1949,7 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
         ).prefetch_related("lines", "cycle__postings")
         if branch_raw:
             results = results.filter(employee__branch_id=int(branch_raw))
-        if employee_id:
+        if employee_id is not None:
             results = results.filter(employee_id=employee_id)
         results = results.order_by("employee__code", "cycle__period_start")
         employees = {}
