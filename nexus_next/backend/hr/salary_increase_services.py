@@ -1,11 +1,10 @@
 """خدمات معاينة واعتماد وتطبيق قرارات الزيادة على الرواتب."""
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from .models import (
@@ -38,8 +37,8 @@ def _employees_for_decision(decision, lock=False):
     excluded = decision.excluded_employee_ids if isinstance(decision.excluded_employee_ids, list) else []
     if excluded:
         qs = qs.exclude(pk__in=excluded)
-    qs = qs.filter(hire_date__lt=decision.effective_month.replace(day=28) + __import__("datetime").timedelta(days=4))
-    return qs.select_for_update() if lock else qs
+    qs = qs.filter(hire_date__lt=decision.effective_month.replace(day=28) + timedelta(days=4))
+    return qs.select_for_update(of=("self",)) if lock else qs
 
 
 def preview_salary_increase(decision, lock=False):
@@ -64,13 +63,13 @@ def preview_salary_increase(decision, lock=False):
             raise ValidationError(f"سبق تطبيق زيادة للموظف {employee.full_name_ar} في نفس الشهر.")
         posted_cycle = PayrollCycle.objects.filter(
             company_id=decision.company_id,
-            period_start__lte=(decision.effective_month.replace(day=28) + __import__("datetime").timedelta(days=4)).replace(day=1) - __import__("datetime").timedelta(days=1),
+            period_start__lte=(decision.effective_month.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1),
             period_end__gte=decision.effective_month,
             status__in=(PayrollCycle.Status.APPROVED, PayrollCycle.Status.POSTED, PayrollCycle.Status.PAYMENT_PENDING, PayrollCycle.Status.PAID),
         ).exists()
         if posted_cycle:
             raise ValidationError("توجد دورة مرتبات معتمدة أو مرحلة أو مصروفة لهذا الشهر؛ لا يمكن تغييرها بأثر رجعي.")
-        previous = salary_for_date(employee, decision.effective_month - __import__("datetime").timedelta(days=1))
+        previous = salary_for_date(employee, decision.effective_month - timedelta(days=1))
         if previous <= 0:
             raise ValidationError(f"الأساسي الحالي للموظف {employee.full_name_ar} غير صالح للزيادة.")
         amount = previous * decision.value / Decimal("100") if decision.method == SalaryIncreaseDecision.Method.PERCENTAGE else decision.value

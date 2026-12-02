@@ -1459,8 +1459,13 @@ class SalaryIncreaseDecision(CompanyScopedModel):
             raise ValidationError({"employee_ids": "حدد موظفًا واحدًا على الأقل."})
         if not isinstance(self.employee_ids, list) or not isinstance(self.excluded_employee_ids, list):
             raise ValidationError("قوائم الموظفين غير صحيحة.")
-        if self.pk and type(self).objects.filter(pk=self.pk, status__in=(self.Status.APPROVED, self.Status.APPLIED)).exists():
-            raise ValidationError("لا يمكن تعديل قرار معتمد أو مطبق.")
+        if self.pk:
+            old = type(self).objects.filter(pk=self.pk).first()
+            if old and old.status in (self.Status.APPROVED, self.Status.APPLIED):
+                immutable = ("company_id", "number", "issued_on", "effective_month", "method", "value",
+                             "scope", "department_id", "employee_ids", "excluded_employee_ids", "reason", "notes")
+                if any(getattr(old, field) != getattr(self, field) for field in immutable):
+                    raise ValidationError("لا يمكن تعديل بيانات قرار معتمد أو مطبق.")
 
     def save(self, *args, **kwargs):
         self.full_clean()
