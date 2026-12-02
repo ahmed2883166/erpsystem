@@ -106,15 +106,13 @@ try {
         $DbRole = [string]$SetupState.DbRole
         if ($DbRole -notmatch '^[a-z][a-z0-9_]{2,62}$') { throw "The application database role in the checkpoint is invalid." }
         if ($DatabaseName -notmatch '^[a-z][a-z0-9_]{2,62}$' -or $DatabaseName -in @("postgres","template0","template1")) { throw "The database name in the setup checkpoint is invalid. Keep the checkpoint and contact support." }
-        Write-Host "A previous first-time setup was interrupted. Resuming with its protected checkpoint; existing credentials and data will not be replaced." -ForegroundColor Yellow
     } else {
-$DatabaseName = Read-DatabaseName "Enter the NEW AdmRail database name [admrail_db]"
-$DbRole = "ar_" + $DatabaseName.Substring(0, [Math]::Min(40, $DatabaseName.Length)) + "_" + ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($DatabaseName))).Replace("-", "").Substring(0,8).ToLowerInvariant())
-$ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = '$DbRole';"
         $DatabaseName = Read-DatabaseName "Enter the NEW AdmRail database name [admrail_db]"
         $ExistingDb = Invoke-Psql "postgres" "SELECT 1 FROM pg_database WHERE datname = '$DatabaseName';"
-if ($ExistingRole -or $ExistingDb) {
-throw "The application role ($DbRole) or requested database ($DatabaseName) already exists. Nothing was changed. Choose another database name or use Existing Client; do not delete existing data."
+        $DbRole = "ar_" + $DatabaseName.Substring(0, [Math]::Min(40, $DatabaseName.Length)) + "_" + ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($DatabaseName))).Replace("-", "").Substring(0,8).ToLowerInvariant())
+        $ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = '$DbRole';"
+        if ($ExistingRole -or $ExistingDb) {
+            throw "The application role ($DbRole) or requested database ($DatabaseName) already exists. Nothing was changed. Choose another database name or use Existing Client; do not delete existing data."
         }
 
         $Bytes = New-Object byte[] 36
@@ -152,34 +150,31 @@ throw "The application role ($DbRole) or requested database ($DatabaseName) alre
     $DbPassword = [string]$SetupState.DbPassword
     $DjangoSecret = [string]$SetupState.DjangoSecret
     $GeneratedKeys = @([string]$SetupState.MfaKey,[string]$SetupState.FieldKey,[string]$SetupState.FieldHashKey)
-    if ([string]::IsNullOrWhiteSpace($DatabaseName)) { $DatabaseName = [string]$SetupState.DatabaseName }
+    $DatabaseName = [string]$SetupState.DatabaseName
+    $DbRole = [string]$SetupState.DbRole
     if ($DatabaseName -notmatch '^[a-z][a-z0-9_]{2,62}$' -or $DatabaseName -in @("postgres","template0","template1")) { throw "The requested AdmRail database name is invalid." }
-    if ([string]::IsNullOrWhiteSpace($DbRole)) { $DbRole = "ar_" + $DatabaseName.Substring(0, [Math]::Min(40, $DatabaseName.Length)) + "_" + ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($DatabaseName))).Replace("-", "").Substring(0,8).ToLowerInvariant()) }
     if ($DbRole -notmatch '^[a-z][a-z0-9_]{2,62}$') { throw "The application database role is invalid." }
-    $SqlPassword = $DbPassword.Replace("'","''")
-$ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = '$DbRole';"
+    $SqlPassword = $DbPassword.Replace("'", "''")
+    $ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = '$DbRole';"
     if ($ExistingRole) {
-$null = Invoke-AdminSqlFile "ALTER ROLE `"$DbRole`" LOGIN PASSWORD '$SqlPassword';"
+        $null = Invoke-AdminSqlFile "ALTER ROLE `"$DbRole`" LOGIN PASSWORD '$SqlPassword';"
     } else {
-$null = Invoke-AdminSqlFile "CREATE ROLE `"$DbRole`" LOGIN PASSWORD '$SqlPassword';"
+        $null = Invoke-AdminSqlFile "CREATE ROLE `"$DbRole`" LOGIN PASSWORD '$SqlPassword';"
     }
 
     $ExistingDb = Invoke-Psql "postgres" "SELECT 1 FROM pg_database WHERE datname = '$DatabaseName';"
     if ($ExistingDb) {
         $DatabaseOwner = Invoke-Psql "postgres" "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '$DatabaseName';"
-if ($DatabaseOwner -ne $DbRole) {
-throw "$DatabaseName exists but is not owned by $DbRole. No database changes were made; keep the database and contact support." }
+        if ($DatabaseOwner -ne $DbRole) {
+            throw "$DatabaseName exists but is not owned by $DbRole. No database changes were made; keep it and contact support."
         }
-        # Resume only into the empty database created by this interrupted setup.
-        # Check every non-system schema and relation, not just public base tables:
-        # an unknown schema, view, sequence, or materialized view must stop setup.
         $DatabaseObjects = Invoke-Psql $DatabaseName "SELECT (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%') + (SELECT count(*) FROM pg_namespace WHERE nspname NOT IN ('pg_catalog','information_schema') AND nspname NOT LIKE 'pg_toast%' AND nspname <> 'public');"
         if ([int]$DatabaseObjects -gt 0) {
-throw "$DatabaseName contains database objects while backend\.env is missing. Setup will not run migrations against an unknown database. Keep it and contact support." }
+            throw "$DatabaseName contains database objects while backend\.env is missing. Setup will not run migrations against an unknown database. Keep it and contact support."
         }
         Write-Host "The database created by the interrupted setup already exists and is empty; reusing it." -ForegroundColor Yellow
     } else {
-$null = Invoke-AdminSqlFile "CREATE DATABASE `"$DatabaseName`" OWNER `"$DbRole`" ENCODING 'UTF8';"
+        $null = Invoke-AdminSqlFile "CREATE DATABASE `"$DatabaseName`" OWNER `"$DbRole`" ENCODING 'UTF8';"
     }
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
 
