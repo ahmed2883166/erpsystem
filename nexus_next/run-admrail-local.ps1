@@ -43,6 +43,11 @@ $env:DJANGO_ENV = "development"
 $env:DJANGO_DEBUG = "False"
 Remove-Item Env:\DJANGO_HTTPS_TERMINATED_BY_PROXY -ErrorAction SilentlyContinue
 
+# Django/WhiteNoise expects the collected static-files directory to exist.
+# The portable builder intentionally excludes generated staticfiles, so create it at startup.
+$StaticFiles = Join-Path $Backend "staticfiles"
+New-Item -ItemType Directory -Force -Path $StaticFiles | Out-Null
+
 Push-Location $Backend
 try {
     & $Python manage.py check
