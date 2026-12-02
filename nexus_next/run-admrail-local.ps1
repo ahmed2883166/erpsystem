@@ -41,6 +41,11 @@ $env:DJANGO_SETTINGS_MODULE = "config.settings"
 # by the LAN runner/reverse proxy, so do not enable Django's HTTPS redirect here.
 $env:DJANGO_ENV = "development"
 $env:DJANGO_DEBUG = "False"
+# This process serves HTTP on loopback only; do not inherit production HTTPS/HSTS/cookie flags from .env.
+$env:SECURE_SSL_REDIRECT = "False"
+$env:SECURE_HSTS_SECONDS = "0"
+$env:SESSION_COOKIE_SECURE = "False"
+$env:CSRF_COOKIE_SECURE = "False"
 Remove-Item Env:\DJANGO_HTTPS_TERMINATED_BY_PROXY -ErrorAction SilentlyContinue
 
 # Django/WhiteNoise expects the collected static-files directory to exist.
