@@ -1639,7 +1639,7 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
                 PayrollCycle.Status.PAYMENT_PENDING,
                 PayrollCycle.Status.PAID,
             ),
-        ).select_related("cycle").prefetch_related("lines").order_by(
+        ).select_related("cycle").prefetch_related("lines", "cycle__postings").order_by(
             "-cycle__period_start", "-pk",
         )[:24]
         serialized = PayrollResultSerializer(rows, many=True).data
@@ -1793,8 +1793,35 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
                 "cycle_id": result.cycle_id,
                 "period_start": result.cycle.period_start,
                 "period_end": result.cycle.period_end,
+                "payment_date": result.cycle.payment_date,
                 "status": result.cycle.status,
+                "posted_at": result.cycle.posted_at,
+                "paid_at": result.cycle.paid_at,
+                "basic_salary": result.basic_salary_snapshot,
+                "earnings": result.earnings_total,
+                "employee_deductions": result.employee_deductions_total,
+                "employer_share": result.employer_share_total,
                 "net_pay": result.net_pay,
+                "company_cost": result.company_cost,
+                "journal_entries": [
+                    {
+                        "journal_entry_id": posting.journal_entry_id,
+                        "payment_journal_entry_id": posting.payment_journal_entry_id,
+                    }
+                    for posting in result.cycle.postings.all()
+                ],
+                "lines": [
+                    {
+                        "code": line.code_snapshot,
+                        "name": line.name_snapshot,
+                        "kind": line.kind_snapshot,
+                        "amount": line.amount,
+                        "calculation": line.calculation_snapshot,
+                    }
+                    for line in result.lines.all()
+                    if not line.display_only
+                    and line.code_snapshot not in ("EMPLOYER_SHARE_DISPLAY", "EMPLOYER_SHARE_OFFSET")
+                ],
             })
             for line in result.lines.all():
                 if line.code_snapshot in ("EMPLOYER_SHARE_DISPLAY", "EMPLOYER_SHARE_OFFSET"):
