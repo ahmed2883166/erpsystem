@@ -650,6 +650,24 @@ class EmployeePayrollReportApiTests(TestCase):
         self.assertEqual(march_employee_result.earnings_total, Decimal("10000.00"))
         self.assertFalse(march_employee_result.lines.filter(code_snapshot=f"BONUS-{run_id}").exists())
 
+        february.status = PayrollCycle.Status.PAYMENT_PENDING
+        february.save(update_fields=("status", "updated_at"))
+        report = self.client.get(
+            f"/api/hr/payroll-cycles/employee-pay-report/?company={self.company.pk}"
+            "&date_from=2026-02-01&date_to=2026-02-28"
+            f"&employee={self.employee.pk}"
+        )
+        self.assertEqual(report.status_code, 200, report.data)
+        annual_row = report.data["employees"][0]
+        self.assertEqual(annual_row["cycle_count"], 1)
+        self.assertEqual(annual_row["earnings"], Decimal("10500.00"))
+        self.assertEqual(annual_row["net_pay"], Decimal("10500.00"))
+        self.assertEqual(
+            [line["code"] for line in annual_row["periods"][0]["lines"]],
+            ["BASIC", f"BONUS-{run_id}"],
+        )
+        self.assertEqual(annual_row["periods"][0]["cycle_id"], february.pk)
+
 
     def test_bonus_duplicate_for_same_employee_component_and_date_is_rejected(self):
         component = PayrollComponent.objects.create(
