@@ -85,7 +85,7 @@ class JournalEntryKeysetPaginationTests(TestCase):
         return f"{parsed.path}?{parsed.query}" if parsed.query else parsed.path
 
     def test_journal_list_uses_composite_keyset_without_count_or_duplicates(self):
-        for number in range(101):
+        for number in range(205):
             self.create_entry(number)
 
         with CaptureQueriesContext(connection) as captured:
@@ -111,14 +111,38 @@ class JournalEntryKeysetPaginationTests(TestCase):
         second = self.client.get(self.request_url(first.data["next"]))
         self.assertEqual(second.status_code, 200, second.content)
         second_ids = [row["id"] for row in second.data["results"]]
-        self.assertEqual(len(second_ids), 1)
-        self.assertFalse(set(first_ids) & set(second_ids))
-        self.assertIsNone(second.data["next"])
+        self.assertEqual(len(second_ids), 100)
+        self.assertIsNotNone(second.data["next"])
         self.assertIsNotNone(second.data["previous"])
 
-        previous = self.client.get(self.request_url(second.data["previous"]))
-        self.assertEqual(previous.status_code, 200, previous.content)
-        self.assertEqual([row["id"] for row in previous.data["results"]], first_ids)
+        third = self.client.get(self.request_url(second.data["next"]))
+        self.assertEqual(third.status_code, 200, third.content)
+        third_ids = [row["id"] for row in third.data["results"]]
+        self.assertEqual(len(third_ids), 5)
+        self.assertIsNone(third.data["next"])
+        self.assertIsNotNone(third.data["previous"])
+
+        all_ids = first_ids + second_ids + third_ids
+        self.assertEqual(len(all_ids), 205)
+        self.assertEqual(len(set(all_ids)), 205)
+        self.assertEqual(set(all_ids), set(
+            JournalEntry.objects.filter(company=self.company).values_list("id", flat=True)
+        ))
+
+        previous_to_second = self.client.get(self.request_url(third.data["previous"]))
+        self.assertEqual(previous_to_second.status_code, 200, previous_to_second.content)
+        self.assertEqual(
+            [row["id"] for row in previous_to_second.data["results"]],
+            second_ids,
+        )
+        previous_to_first = self.client.get(
+            self.request_url(previous_to_second.data["previous"])
+        )
+        self.assertEqual(previous_to_first.status_code, 200, previous_to_first.content)
+        self.assertEqual(
+            [row["id"] for row in previous_to_first.data["results"]],
+            first_ids,
+        )
 
     def test_journal_summary_uses_shared_cache_and_invalidates_after_write(self):
         self.create_entry(1)
