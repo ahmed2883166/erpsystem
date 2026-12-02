@@ -62,7 +62,7 @@ export default function HrEmployeeAnnualLedgerPanel({companyId,employees}:{compa
     }
     for(const item of salaryHistory) rows.push([
       item.effective_date,"","تغيير الراتب",
-      {{annual_raise:"زيادة سنوية",promotion:"ترقية",adjustment:"تعديل"}[item.change_type]||item.change_type},
+      item.change_type==="annual_raise"?"زيادة سنوية":item.change_type==="promotion"?"ترقية":item.change_type==="adjustment"?"تعديل":item.change_type,
       item.new_salary,"سجل تاريخي",
       `السابق: ${item.previous_salary} · الفرق: ${Number(item.new_salary)-Number(item.previous_salary)} · السبب: ${item.reason||"—"}`,
     ]);
