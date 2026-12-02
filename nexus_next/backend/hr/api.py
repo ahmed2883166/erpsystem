@@ -789,7 +789,7 @@ class EmployeeBonusRunViewSet(CompanyScopedViewSet):
         ).filter(
             Q(termination_date__isnull=True) | Q(termination_date__gte=run.effective_date),
             Q(pension_date__isnull=True) | Q(pension_date__gte=run.effective_date),
-        ).select_related("currency", "branch", "department").order_by("code")
+        ).select_related("currency", "branch", "department").select_for_update(of=("self",)).order_by("code")
         if run.scope == EmployeeBonusRun.Scope.DEPARTMENT:
             employees = employees.filter(department_id=run.department_id)
         elif run.scope == EmployeeBonusRun.Scope.PERMANENT:
