@@ -1639,7 +1639,7 @@ class PayrollCycleViewSet(CompanyScopedViewSet):
                 PayrollCycle.Status.PAYMENT_PENDING,
                 PayrollCycle.Status.PAID,
             ),
-        ).select_related("cycle").prefetch_related("lines", "cycle__postings").order_by(
+        ).select_related("cycle").prefetch_related("lines").order_by(
             "-cycle__period_start", "-pk",
         )[:24]
         serialized = PayrollResultSerializer(rows, many=True).data
