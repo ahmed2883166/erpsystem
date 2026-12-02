@@ -112,6 +112,14 @@ def approve_salary_increase(decision_id, actor):
     if decision.status != SalaryIncreaseDecision.Status.DRAFT:
         raise ValidationError("لا يمكن اعتماد القرار إلا إذا كان مسودة.")
     preview = preview_salary_increase(decision, lock=True)
+    for row in preview["employees"]:
+        SalaryIncreaseLine.objects.create(
+            decision=decision,
+            employee_id=row["employee_id"],
+            previous_salary=Decimal(row["previous_salary"]),
+            increase_amount=Decimal(row["increase_amount"]),
+            new_salary=Decimal(row["new_salary"]),
+        )
     decision.status = SalaryIncreaseDecision.Status.APPROVED
     decision.approved_by = actor
     decision.approved_at = timezone.now()
@@ -124,25 +132,38 @@ def apply_salary_increase(decision_id, actor):
     decision = SalaryIncreaseDecision.objects.select_for_update().get(pk=decision_id)
     if decision.status != SalaryIncreaseDecision.Status.APPROVED:
         raise ValidationError("يجب اعتماد قرار الزيادة قبل تطبيقه.")
+    approved_lines = list(
+        SalaryIncreaseLine.objects.select_for_update()
+        .filter(decision=decision).select_related("employee").order_by("employee_id")
+    )
+    if not approved_lines or any(line.salary_history_id for line in approved_lines):
+        raise ValidationError("تفاصيل القرار المعتمدة غير موجودة أو سبق تطبيقها.")
     preview = preview_salary_increase(decision, lock=True)
-    by_id = {row["employee_id"]: row for row in preview["employees"]}
-    employees = list(_employees_for_decision(decision, lock=True).filter(pk__in=by_id).order_by("pk"))
-    for employee in employees:
-        row = by_id[employee.pk]
+    current_rows = {row["employee_id"]: row for row in preview["employees"]}
+    approved_by_id = {line.employee_id: line for line in approved_lines}
+    if set(current_rows) != set(approved_by_id):
+        raise ValidationError("تغير نطاق الموظفين بعد اعتماد القرار؛ لا يمكن التطبيق قبل إعادة إصدار القرار.")
+    for employee_id, row in current_rows.items():
+        line = approved_by_id[employee_id]
+        if (
+            Decimal(row["previous_salary"]) != line.previous_salary
+            or Decimal(row["increase_amount"]) != line.increase_amount
+            or Decimal(row["new_salary"]) != line.new_salary
+        ):
+            raise ValidationError("تغير الراتب أو قيمة الزيادة بعد اعتماد القرار؛ لا يمكن التطبيق.")
+    employees = [line.employee for line in approved_lines]
+    for line in approved_lines:
+        employee = line.employee
         history = EmployeeSalaryHistory.objects.create(
             employee=employee, effective_date=decision.effective_month,
-            previous_salary=Decimal(row["previous_salary"]),
-            new_salary=Decimal(row["new_salary"]),
+            previous_salary=line.previous_salary,
+            new_salary=line.new_salary,
             change_type=EmployeeSalaryHistory.ChangeType.ANNUAL_RAISE,
             reason=f"قرار زيادة رقم {decision.number}: {decision.reason}",
             changed_by=actor,
         )
-        SalaryIncreaseLine.objects.create(
-            decision=decision, employee=employee,
-            previous_salary=Decimal(row["previous_salary"]),
-            increase_amount=Decimal(row["increase_amount"]),
-            new_salary=Decimal(row["new_salary"]), salary_history=history,
-        )
+        line.salary_history = history
+        line.save(update_fields=("salary_history",))
         if decision.effective_month <= timezone.localdate().replace(day=1):
             employee.basic_salary = Decimal(row["new_salary"])
             employee._salary_history_update = True
