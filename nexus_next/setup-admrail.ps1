@@ -98,6 +98,15 @@ try {
         }
         $DatabaseName = [string]$SetupState.DatabaseName
         if ([string]::IsNullOrWhiteSpace([string]$SetupState.DbRole)) {
+            $legacyDbOwner = Invoke-Psql "postgres" "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '$DatabaseName';"
+            if ($legacyDbOwner -eq "admrail_app") {
+                $SetupState | Add-Member -NotePropertyName DbRole -NotePropertyValue "admrail_app" -Force
+            } else {
+                $SetupState | Add-Member -NotePropertyName DbRole -NotePropertyValue ("ar_" + $DatabaseName.Substring(0, [Math]::Min(40, $DatabaseName.Length)) + "_" + ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($DatabaseName))).Replace("-", "").Substring(0,8).ToLowerInvariant())) -Force
+            }
+            [IO.File]::WriteAllText($StateFile, ($SetupState | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
+        }
+        if ([string]::IsNullOrWhiteSpace([string]$SetupState.DbRole)) {
             $legacyRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = 'admrail_app';"
             if ($legacyRole) { $SetupState | Add-Member -NotePropertyName DbRole -NotePropertyValue "admrail_app" -Force }
             else { $DbRole = "ar_" + $DatabaseName.Substring(0, [Math]::Min(40, $DatabaseName.Length)) + "_" + ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($DatabaseName))).Replace("-", "").Substring(0,8).ToLowerInvariant()); $SetupState | Add-Member -NotePropertyName DbRole -NotePropertyValue $DbRole -Force }
@@ -228,17 +237,17 @@ try {
         & $Python manage.py seed_reference_data
         if ($LASTEXITCODE -ne 0) { throw "Could not prepare default currencies and reference data." }
 
-        $Username = Read-Host "Choose the first Admrail administrator username"
+        $Username = Read-Host "Choose the platform owner username (separate from every company manager)"
         if ([string]::IsNullOrWhiteSpace($Username) -or $Username -notmatch "^[A-Za-z0-9_.@+-]{3,150}$") {
             throw "Username must be 3-150 characters and use only letters, numbers, . _ @ + -"
         }
-        $Email = Read-Host "Administrator email address"
+        $Email = Read-Host "Platform owner email address"
         if ([string]::IsNullOrWhiteSpace($Email)) { throw "Administrator email is required." }
         try { $ParsedEmail = [System.Net.Mail.MailAddress]::new($Email.Trim()) }
         catch { throw "Enter a valid administrator email address." }
         if ($ParsedEmail.Address -cne $Email.Trim()) { throw "Enter only the email address, without a display name." }
         $Email = $ParsedEmail.Address
-        $AdminAppPassword = Read-PlainSecret "Choose administrator password (minimum 12 characters)"
+        $AdminAppPassword = Read-PlainSecret "Choose platform owner password (minimum 12 characters)"
         if ($AdminAppPassword.Length -lt 12) { throw "Administrator password must be at least 12 characters." }
 
         $env:DJANGO_SUPERUSER_USERNAME = $Username
@@ -254,14 +263,14 @@ validate_password(os.environ["DJANGO_SUPERUSER_PASSWORD"], candidate)
         & $Python manage.py shell -c $ValidationCode
         if ($LASTEXITCODE -ne 0) { throw "Administrator password did not pass the configured Django password validators." }
         & $Python manage.py createsuperuser --noinput
-        if ($LASTEXITCODE -ne 0) { throw "Could not create the administrator account." }
+        if ($LASTEXITCODE -ne 0) { throw "Could not create the platform owner account." }
         Remove-Item Env:DJANGO_SUPERUSER_PASSWORD -ErrorAction SilentlyContinue
         Remove-Item Env:DJANGO_SUPERUSER_USERNAME -ErrorAction SilentlyContinue
         Remove-Item Env:DJANGO_SUPERUSER_EMAIL -ErrorAction SilentlyContinue
         $AdminAppPassword = $null
 
         & $Python manage.py bootstrap_platform_owner --username $Username
-        if ($LASTEXITCODE -ne 0) { throw "Could not register the administrator as the platform owner." }
+        if ($LASTEXITCODE -ne 0) { throw "Could not register the separate platform owner identity." }
     }
     finally {
         Remove-Item Env:DJANGO_SUPERUSER_PASSWORD -ErrorAction SilentlyContinue
@@ -272,7 +281,7 @@ validate_password(os.environ["DJANGO_SUPERUSER_PASSWORD"], candidate)
     }
 
     Write-Host ""
-    Write-Host "Admrail first-time setup completed successfully." -ForegroundColor Green
+    Write-Host "Admrail first-time setup completed. The platform owner account is separate from all company manager accounts." -ForegroundColor Green
     Write-Host "Local-only test: double-click run-admrail.cmd, then open http://127.0.0.1:8000" -ForegroundColor Green
     Write-Host "For private LAN use: run Configure-Admrail-LAN.cmd, then open Admrail-Control-Center.cmd." -ForegroundColor Green
     Write-Host "The database password and Django secret are stored in backend\.env. Keep that file private." -ForegroundColor Yellow
