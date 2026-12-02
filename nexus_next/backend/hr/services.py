@@ -328,7 +328,21 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         # whose date range contains their effective date.
         for bonus_line in bonus_by_employee.get(employee.pk, []):
             component = bonus_line.run.component
+            if unpaid_leave_employee and not component.pay_during_unpaid_leave:
+                # One-off bonuses follow the same unpaid-leave eligibility rule as
+                # recurring earning components; a fully unpaid month must not pay them.
+                continue
             amount = money(bonus_line.amount)
+            if (
+                unpaid_leave_active and not unpaid_leave_employee
+                and not component.pay_during_unpaid_leave
+                and component.method in (
+                    component.Method.FIXED, component.Method.PERCENT_BASIC, component.Method.MANUAL,
+                )
+            ):
+                amount = money(amount * payable_days / base_payable_days) if base_payable_days else Decimal("0.00")
+            if amount <= 0:
+                continue
             earnings += amount
             if component.affects_taxable_base:
                 taxable_base += amount
