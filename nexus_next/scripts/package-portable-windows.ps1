@@ -179,7 +179,7 @@ Never expose ports 8000 or 5432 to employee devices.
   }
 
   # Parse the exact staged scripts with Windows PowerShell 5.1, not only PowerShell 7.
-  $WindowsPowerShell51 = Join-Path $env:SystemRoot "System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+  $WindowsPowerShell51 = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
   if (-not (Test-Path -LiteralPath $WindowsPowerShell51 -PathType Leaf)) {
     throw "Windows PowerShell 5.1 was not found; cannot validate client compatibility."
   }
