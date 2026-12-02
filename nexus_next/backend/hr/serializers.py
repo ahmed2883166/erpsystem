@@ -513,6 +513,11 @@ class PayrollComponentSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         """التحقق من صحة البيانات والعلاقات المرتبطة قبل حفظ السجل."""
+        if self.instance and self.instance.is_bonus and self.instance.bonus_runs.exists():
+            if set(attrs) - {"is_active"}:
+                raise serializers.ValidationError(
+                    "تعريف المكافأة الذي استُخدم في دفعات سابقة لا يُعدل حفاظًا على السجل التاريخي؛ أنشئ تعريفًا جديدًا عند تغيير طريقة الحساب أو القيمة."
+                )
         company = attrs.get("company", getattr(self.instance, "company", None))
         for field in ("expense_account", "payable_account"):
             account = attrs.get(field, getattr(self.instance, field, None))
