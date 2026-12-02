@@ -176,6 +176,20 @@ Never expose ports 8000 or 5432 to employee devices.
     if ($Bytes.Length -lt 3 -or $Bytes[0] -ne 0xEF -or $Bytes[1] -ne 0xBB -or $Bytes[2] -ne 0xBF) {
       throw "PowerShell script was not written as UTF-8 with BOM: $($PowerShellFile.FullName)"
     }
+
+    # Parse every staged script after encoding normalization. This catches malformed
+    # output before it is zipped and prevents shipping a launcher that Windows cannot parse.
+    $Tokens = $null
+    $ParseErrors = $null
+    [System.Management.Automation.Language.Parser]::ParseFile(
+      $PowerShellFile.FullName,
+      [ref]$Tokens,
+      [ref]$ParseErrors
+    ) | Out-Null
+    if ($ParseErrors.Count -gt 0) {
+      $Messages = ($ParseErrors | ForEach-Object { $_.Message }) -join "; "
+      throw "Packaged PowerShell script failed parsing after UTF-8 BOM normalization: $($PowerShellFile.FullName): $Messages"
+    }
   }
 
   # Parse the exact staged scripts with Windows PowerShell 5.1, not only PowerShell 7.
