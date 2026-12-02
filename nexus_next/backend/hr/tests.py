@@ -906,6 +906,21 @@ class EmployeePayrollReportApiTests(TestCase):
         self.assertEqual(outside.data["employee_count"], 0)
         self.assertEqual(invalid.status_code, 400)
 
+    def test_employee_pay_report_can_be_filtered_to_one_authorized_employee(self):
+        response = self.client.get(
+            f"/api/hr/payroll-cycles/employee-pay-report/?company={self.company.pk}"
+            f"&date_from=2026-01-01&date_to=2026-01-31&employee={self.employee.pk}"
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["employee_count"], 1)
+        self.assertEqual(response.data["employees"][0]["employee_id"], self.employee.pk)
+
+        invalid = self.client.get(
+            f"/api/hr/payroll-cycles/employee-pay-report/?company={self.company.pk}"
+            "&date_from=2026-01-01&date_to=2026-01-31&employee=not-a-number"
+        )
+        self.assertEqual(invalid.status_code, 400)
+
     def test_employee_pay_report_does_not_expose_other_company(self):
         other_currency = Currency.objects.get_or_create(code="SAR", defaults={"name_ar": "ريال سعودي"})[0]
         other = Company.objects.create(
