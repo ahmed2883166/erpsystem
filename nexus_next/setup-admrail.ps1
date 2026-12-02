@@ -113,7 +113,7 @@ try {
     } else {
         $DatabaseName = Read-DatabaseName "Enter the NEW AdmRail database name [admrail_db]"
         $ExistingDb = Invoke-Psql "postgres" "SELECT 1 FROM pg_database WHERE datname = '$DatabaseName';"
-        $DbRole = "ar_" + $DatabaseName.Substring(0, [Math]::Min(40, $DatabaseName.Length)) + "_" + ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($DatabaseName))).Replace("-", "").Substring(0,8).ToLowerInvariant())
+        $DbRole = "ar_" + $DatabaseName.Substring(0, [Math]::Min(40, $DatabaseName.Length)) + "_" + [guid]::NewGuid().ToString("N").Substring(0,8)
         $ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = '$DbRole';"
         if ($ExistingRole -or $ExistingDb) {
             throw "The application role ($DbRole) or requested database ($DatabaseName) already exists. Nothing was changed. Choose another database name or use Existing Client; do not delete existing data."
