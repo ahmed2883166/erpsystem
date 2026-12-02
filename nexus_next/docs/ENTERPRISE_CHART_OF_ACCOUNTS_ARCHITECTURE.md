@@ -116,3 +116,30 @@ For each path, record whether it creates lines directly or delegates to a shared
 ### Safe next implementation boundary
 
 Do not introduce a generic dimension schema or alter journal posting in this audit step. First complete the writer inventory and test-coverage map. Then implement a non-posting configuration foundation behind a feature flag, followed by draft-only line assignments. Posting remains blocked for accounts with required dimensions until every writer listed above enforces the same policy. Existing accounts default to the current behavior, and existing cost-center values remain untouched.
+
+## Journal-line writer inventory — source scan on 2026-12-02
+
+A source scan of the current `admrail-v2` branch found production journal-line creation in the following files. This is a writer inventory, not yet a proof that each workflow has complete dimension propagation; individual call sites and tests still need to be traced.
+
+| Area | Production writer file(s) | Observed write pattern / audit note |
+|---|---|---|
+| Core accounting and reversals | `accounting/services.py`, `accounting/api.py` | Shared `post_journal` service; reversal path bulk-creates inverse lines. Verify dimension-copy behavior in any future extension. |
+| Inventory posting and valuation | `inventory/posting.py`, `inventory/valuation.py` | Bulk-created posting lines; verify receipts/issues/adjustments/transfers all route through the expected service. |
+| Sales and customer receipts | `sales/services.py`, `sales/return_services.py`, `sales/customer_refund_services.py`, `sales/receipt_batch_services.py` | Multiple invoice, receipt, return/refund, and batch posting paths create lines independently. |
+| Purchasing and supplier settlement | `purchasing/services.py` | Multiple invoice, GRNI/accrual, allocation, payment, FX, and return posting call sites. |
+| Treasury and bank/cash | `treasury/api.py`, `treasury/services.py` | API actions and service methods create journal lines; include bank statement adjustments and petty-cash/fund flows in detailed tracing. |
+| Fixed assets | `assets/services.py` | Shared helper plus asset lifecycle postings; trace acquisition, depreciation, disposal, and payment paths. |
+| HR / payroll | `hr/services.py` | Payroll posting helper creates each line directly and currently passes the employee's cost center. Future dimension propagation must preserve this source context. |
+| FX subledger | `accounting/fx_subledger_services.py` | Revaluation postings create lines directly; determine whether dimensions should inherit from source invoice/subledger or remain unassigned by policy. |
+
+### Cross-cutting observations
+
+- Most operational modules create journal lines with `bulk_create`; payroll uses `objects.create` through a local helper. A future dimension feature cannot rely only on serializer validation because these services bypass the journal API serializer.
+- The common `post_journal` service is a central validation boundary, but it runs after line creation. Required-dimension policy must be enforced before posting there as a final guard, while source workflows must also populate the intended values.
+- Reversal creation is a separate path and must copy dimension assignments exactly from the original line when dimensions are introduced.
+- The current accounting model's `JournalLine.cost_center` is not a generic dimension collection. Do not retrofit projects/departments into that field or overload its meaning.
+- The inventory scan did not find a generic dimension model in the inspected accounting model/API/serializer. A similarly named analytic-dimension test path found by repository-wide search was not present at this branch path and is not evidence of an implementation in `admrail-v2`.
+
+### Remaining audit work
+
+For every writer above, trace the business entry point to its exact service function and add focused tests for: assignment propagation, cross-company rejection, inactive dimension/value rejection, required/prohibited policy, reversal copying, draft compatibility, and exact ledger reconciliation. Also inspect import/bulk-import code and any less common admin or migration utilities before enabling posting enforcement. Until this is complete, generic dimension integration remains blocked.
