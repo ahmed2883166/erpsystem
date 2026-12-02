@@ -158,9 +158,14 @@ jobs:
           New-Item -ItemType Directory -Force -Path $source, $installerOutput | Out-Null
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source -Force
           $env:ADMRAIL_PORTABLE_DIR = $source
-          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          foreach ($required in @("runtime\\python.exe", "backend\\manage.py", "frontend\\dist\\index.html", "Setup-Admrail.cmd", "Admrail-Owner-Toolkit\\Start-Owner-Toolkit.cmd")) {
+            if (-not (Test-Path (Join-Path $source $required) -PathType Leaf)) {
+              throw "Extracted portable source is missing required file: $required"
+            }
+          }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\\ISCC.exe"
           if (-not (Test-Path -LiteralPath $iscc)) { throw "Inno Setup compiler was not found: $iscc" }
-          & $iscc "nexus_next\installer\AdmRail-ERP-v2.iss"
+          & $iscc "nexus_next\\installer\\AdmRail-ERP-v2.iss"
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
           $builtInstaller = Join-Path $installerOutput "AdmRail-ERP-v2-Setup.exe"
           if (-not (Test-Path -LiteralPath $builtInstaller -PathType Leaf)) {
@@ -171,11 +176,16 @@ jobs:
           }
           $installDir = Join-Path $env:ProgramFiles "AdmRail ERP v2"
           if (Test-Path $installDir) { Remove-Item $installDir -Recurse -Force }
-          & $builtInstaller /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
-          if ($LASTEXITCODE -ne 0) { throw "Silent installer smoke test failed." }
-          foreach ($required in @("runtime\python.exe", "backend\manage.py", "frontend\dist\index.html", "Setup-Admrail.cmd", "Admrail-Owner-Toolkit\Start-Owner-Toolkit.cmd")) {
-            if (-not (Test-Path (Join-Path $installDir $required))) {
-              throw "Installed application is missing required file: $required"
+          $installLog = Join-Path $env:RUNNER_TEMP "AdmRail-Installer-SmokeTest.log"
+          & $builtInstaller /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="$installDir" /LOG="$installLog"
+          if ($LASTEXITCODE -ne 0) { throw "Silent installer smoke test failed. Log: $installLog" }
+          if (-not (Test-Path -LiteralPath $installDir -PathType Container)) {
+            throw "Installer did not create its requested destination: $installDir"
+          }
+          foreach ($required in @("runtime\\python.exe", "backend\\manage.py", "frontend\\dist\\index.html", "Setup-Admrail.cmd", "Admrail-Owner-Toolkit\\Start-Owner-Toolkit.cmd")) {
+            if (-not (Test-Path (Join-Path $installDir $required) -PathType Leaf)) {
+              Get-ChildItem -LiteralPath $installDir -Force | Format-Table -AutoSize | Out-String | Write-Host
+              throw "Installed application is missing required file: $required. Installer log: $installLog"
             }
           }
           $uninstaller = Join-Path $installDir "unins000.exe"
