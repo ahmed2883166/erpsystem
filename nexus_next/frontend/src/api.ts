@@ -1637,6 +1637,11 @@ export const hrApi = {
   payrollComponents: (companyId:number) => request<HrPayrollComponent[]>(`/api/hr/payroll-components/?company=${companyId}&ordering=kind,code`),
   // إنشاء مكون مرتبات جديد.
   createPayrollComponent: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrPayrollComponent>("/api/hr/payroll-components/", {method:"POST",body:JSON.stringify(payload)}); },
+  // تعريفات المكافآت ودفعات الاحتساب المستقلة.
+  bonusRuns: (companyId:number) => request<HrEmployeeBonusRun[]>(`/api/hr/bonus-runs/?company=${companyId}&ordering=-effective_date`),
+  createBonusRun: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrEmployeeBonusRun>("/api/hr/bonus-runs/", {method:"POST",body:JSON.stringify(payload)}); },
+  calculateBonusRun: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<HrEmployeeBonusRun>(`/api/hr/bonus-runs/${id}/calculate/`, {method:"POST",body:"{}"}); },
+  approveBonusRun: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<HrEmployeeBonusRun>(`/api/hr/bonus-runs/${id}/approve/`, {method:"POST",body:"{}"}); },
   // جلب مكونات الأجر المخصصة للموظفين.
   employeeComponents: (companyId:number) => request<HrEmployeeComponent[]>(`/api/hr/employee-components/?company=${companyId}`),
   // ربط مكون أجر بموظف وتحديد فترة سريانه.
@@ -1796,7 +1801,14 @@ export type HrEndOfServiceSettlement = {
   treasury_transaction:number|null;settlement_expense_account?:number|null;settlement_payable_account?:number|null;settlement_journal_entry?:number|null;approval_pending?:boolean;detail?:string;
 };
 
-export type HrPayrollComponent = {id:number;company:number;code:string;name_ar:string;kind:"earning"|"deduction"|"employer_share";method:"fixed"|"percent_basic"|"per_day"|"per_hour"|"friday_double_day"|"employee_insurance"|"employer_insurance"|"progressive_tax"|"manual";default_value:string;affects_taxable_base:boolean;affects_insurance_base:boolean;pay_during_unpaid_leave:boolean;requires_approval:boolean;is_active:boolean;expense_account:number|null;payable_account:number|null};
+export type HrPayrollComponent = {id:number;company:number;code:string;name_ar:string;kind:"earning"|"deduction"|"employer_share";method:"fixed"|"percent_basic"|"per_day"|"per_hour"|"friday_double_day"|"employee_insurance"|"employer_insurance"|"progressive_tax"|"manual";default_value:string;affects_taxable_base:boolean;affects_insurance_base:boolean;pay_during_unpaid_leave:boolean;requires_approval:boolean;is_active:boolean;is_bonus:boolean;expense_account:number|null;payable_account:number|null};
+export type HrEmployeeBonusRun = {
+  id:number;company:number;number:string;component:number;component_name:string;effective_date:string;
+  scope:"all"|"department"|"selected";department:number|null;employee_ids:number[];excluded_employee_ids:number[];
+  status:"draft"|"calculated"|"approved"|"included";reason:string;notes:string;payroll_cycle:number|null;
+  created_by:number|null;approved_by:number|null;approved_at:string|null;created_at:string;updated_at:string;
+  lines:{id:number;employee_id:number;employee_code:string;employee_name:string;department:string;currency:string;basic_salary_snapshot:string;amount:string;calculation:Record<string,unknown>}[];
+};
 export type HrEmployeeComponent = {id:number;employee:number;component:number;component_name:string;value:string|null;effective_from:string;effective_to:string|null;is_active:boolean};
 export type HrAttendance = {id:number;employee:number;employee_code:string;employee_name:string;work_date:string;status:"present"|"absent"|"leave"|"unpaid_leave"|"holiday";worked_hours:string;overtime_hours:string;friday_worked:boolean;late_minutes:number;notes:string;entered_by:number|null;entered_by_name:string|null};
 export type HrLeaveBalance = {id:number;employee:number;employee_name:string;kind:"annual"|"sick"|"emergency"|"unpaid";year:number;opening_days:string;accrued_days:string;carryover_days:string;adjustment_days:string;used_days:string;available_days:string;notes:string;updated_by:number|null;updated_at:string};
