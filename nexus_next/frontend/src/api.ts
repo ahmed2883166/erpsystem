@@ -1611,7 +1611,13 @@ export type HrEmployeePayReport = {
     employee_id:number;employee_code:string;employee_name:string;branch:string;department:string;currency:string;cycle_count:number;
     earnings:string;employee_deductions:string;employer_share:string;net_pay:string;company_cost:string;
     components:{code:string;name:string;kind:string;amount:string}[];
-    periods:{cycle_id:number;period_start:string;period_end:string;status:string;net_pay:string}[];
+    periods:{
+      cycle_id:number;period_start:string;period_end:string;payment_date:string;status:string;
+      posted_at:string|null;paid_at:string|null;basic_salary:string;earnings:string;employee_deductions:string;
+      employer_share:string;net_pay:string;company_cost:string;
+      journal_entries:{journal_entry_id:number;payment_journal_entry_id:number|null}[];
+      lines:{code:string;name:string;kind:string;amount:string;calculation:Record<string,unknown>}[];
+    }[];
   }[];
 };
 // واجهات الموارد البشرية والمرتبات: تجمع طلبات القراءة والإنشاء والتعديل والإجراءات الخاصة بهذه الوحدة.
