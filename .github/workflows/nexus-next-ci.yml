@@ -1,3 +1,4 @@
+# AdmRail v2 validation: backend/PostgreSQL, frontend, Windows scripts, and EXE packaging.
 name: Admrail ERP v2 CI
 
 on:
