@@ -1,3 +1,4 @@
+# Validation trigger for PostgreSQL, frontend, Windows packaging, and security on admrail-v2.
 # AdmRail v2 validation: backend/PostgreSQL, frontend, Windows scripts, and EXE packaging.
 name: Admrail ERP v2 CI
 
