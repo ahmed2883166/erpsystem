@@ -620,6 +620,37 @@ class EmployeePayrollReportApiTests(TestCase):
         self.assertFalse(march_employee_result.lines.filter(code_snapshot=f"BONUS-{run_id}").exists())
 
 
+    def test_bonus_duplicate_for_same_employee_component_and_date_is_rejected(self):
+        component = PayrollComponent.objects.create(
+            company=self.company, code="BONUS-DUPLICATE", name_ar="مكافأة لا تتكرر",
+            kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
+            default_value=Decimal("300"), is_bonus=True,
+        )
+        payload = {
+            "company": self.company.pk, "component": component.pk,
+            "effective_date": "2026-02-15", "scope": "selected",
+            "employee_ids": [self.employee.pk], "excluded_employee_ids": [],
+        }
+        first = self.client.post("/api/hr/bonus-runs/", payload, format="json")
+        self.assertEqual(first.status_code, 201, first.data)
+        calculated = self.client.post(
+            f"/api/hr/bonus-runs/{first.data['id']}/calculate/", {}, format="json",
+        )
+        self.assertEqual(calculated.status_code, 200, calculated.data)
+        self.assertEqual(EmployeeBonusLine.objects.filter(run_id=first.data["id"]).count(), 1)
+
+        second = self.client.post("/api/hr/bonus-runs/", payload, format="json")
+        self.assertEqual(second.status_code, 201, second.data)
+        duplicate = self.client.post(
+            f"/api/hr/bonus-runs/{second.data['id']}/calculate/", {}, format="json",
+        )
+        self.assertEqual(duplicate.status_code, 400, duplicate.data)
+        self.assertFalse(EmployeeBonusLine.objects.filter(run_id=second.data["id"]).exists())
+        first_run = EmployeeBonusRun.objects.get(pk=first.data["id"])
+        second_run = EmployeeBonusRun.objects.get(pk=second.data["id"])
+        self.assertEqual(first_run.status, EmployeeBonusRun.Status.CALCULATED)
+        self.assertEqual(second_run.status, EmployeeBonusRun.Status.DRAFT)
+
     def test_bonus_respects_full_unpaid_leave_and_is_not_paid(self):
         self.employee.employment_status = Employee.EmploymentStatus.UNPAID_LEAVE
         self.employee.save(update_fields=("employment_status", "updated_at"))
