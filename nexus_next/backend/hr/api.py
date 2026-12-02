@@ -806,6 +806,18 @@ class EmployeeBonusRunViewSet(CompanyScopedViewSet):
         for employee in selected:
             if not can_access_branch(request.user, employee.branch_id, run.company_id):
                 raise PermissionDenied("لا تملك صلاحية الوصول إلى أحد فروع الموظفين المستهدفين.")
+            duplicate = EmployeeBonusLine.objects.filter(
+                employee=employee,
+                run__component=component,
+                run__effective_date=run.effective_date,
+                run__status__in=(
+                    EmployeeBonusRun.Status.CALCULATED,
+                    EmployeeBonusRun.Status.APPROVED,
+                    EmployeeBonusRun.Status.INCLUDED,
+                ),
+            ).exclude(run=run).exists()
+            if duplicate:
+                raise ValidationError(f"المكافأة {component.name_ar} مسجلة بالفعل للموظف {employee.code} في نفس تاريخ الاستحقاق.")
         value = component.default_value
         run.lines.all().delete()
         for employee in selected:
