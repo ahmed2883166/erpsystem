@@ -1720,9 +1720,10 @@ export const hrApi = {
   // إلغاء إعداد الصرف قبل ترحيل أي سند، مع إعادة الدورة لحالة الاستحقاق المرحلة.
   cancelPayrollPaymentPreparation: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<Record<string,unknown>>(`/api/hr/payroll-cycles/${id}/cancel_payment_preparation/`, {method:"POST"}); },
   // جلب تقرير مستحقات الموظفين للفترة والفرع.
-  employeePayReport: (companyId:number, dateFrom:string, dateTo:string, branchId?:number) => {
+  employeePayReport: (companyId:number, dateFrom:string, dateTo:string, branchId?:number, employeeId?:number) => {
     const q = new URLSearchParams({company:String(companyId),date_from:dateFrom,date_to:dateTo});
     if(branchId) q.set("branch",String(branchId));
+    if(employeeId) q.set("employee",String(employeeId));
     return request<HrEmployeePayReport>(`/api/hr/payroll-cycles/employee-pay-report/?${q.toString()}`);
   },
   // تقارير تفصيلية للمرتبات والضرائب والتأمينات والسلف وتكلفة الموظفين.
