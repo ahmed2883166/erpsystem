@@ -293,7 +293,7 @@ const renderNode = (item: Account, depth = 0, ancestors: ReadonlySet<number> = n
     const hasChildren = children.length > 0;
     const isExpanded = expanded.has(item.id) || autoExpanded.has(item.id);
     const mappedRoles = rolesByAccount.get(item.id) || [];
-    return <li className={`account-tree-node ${item.is_group ? "is-group" : "is-detail"} ${item.is_active ? "" : "is-inactive"}`} key={item.id}>
+    return <li className={`account-tree-node ${item.is_group ? "is-group" : "is-detail"} ${item.is_active ? "" : "is-inactive"} ${selectedAccountId === item.id ? "is-selected" : ""}`} key={item.id}>
       <div className="account-tree-row" style={{ paddingInlineStart: `${depth * 18 + 10}px` }}>
         <button type="button" className={`account-tree-toggle ${item.is_group ? "group-toggle" : "leaf-toggle"}`}
           onClick={() => hasChildren && toggle(item.id)} disabled={!hasChildren} aria-label={hasChildren ? (isExpanded ? "طي المجموعة" : "توسيع المجموعة") : "حساب تفصيلي"}>
