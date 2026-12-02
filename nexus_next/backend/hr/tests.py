@@ -669,6 +669,48 @@ class EmployeePayrollReportApiTests(TestCase):
         self.assertEqual(annual_row["periods"][0]["cycle_id"], february.pk)
 
 
+    def test_bonus_all_scope_excludes_resigned_and_retired_without_service_dates(self):
+        resigned = Employee.objects.create(
+            company=self.company, code="EMP-RESIGNED-NO-DATE",
+            full_name_ar="موظف مستقيل بلا تاريخ", branch=self.branch,
+            hire_date=date(2025, 1, 1), basic_salary=Decimal("9000"),
+            currency=self.currency, status=Employee.Status.RESIGNED,
+            employment_status=Employee.EmploymentStatus.RESIGNED,
+        )
+        retired = Employee.objects.create(
+            company=self.company, code="EMP-RETIRED-NO-DATE",
+            full_name_ar="موظف معاش بلا تاريخ", branch=self.branch,
+            hire_date=date(2025, 1, 1), basic_salary=Decimal("9000"),
+            currency=self.currency, status=Employee.Status.RETIRED,
+            employment_status=Employee.EmploymentStatus.RETIRED,
+        )
+        component = PayrollComponent.objects.create(
+            company=self.company, code="BONUS-ALL-STATUS", name_ar="مكافأة كل العاملين",
+            kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
+            default_value=Decimal("250"), is_bonus=True,
+        )
+        created = self.client.post(
+            "/api/hr/bonus-runs/",
+            {
+                "company": self.company.pk, "component": component.pk,
+                "effective_date": "2026-02-15", "scope": "all",
+                "employee_ids": [], "excluded_employee_ids": [],
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        calculated = self.client.post(
+            f"/api/hr/bonus-runs/{created.data['id']}/calculate/", {}, format="json",
+        )
+        self.assertEqual(calculated.status_code, 200, calculated.data)
+        self.assertEqual(
+            [line["employee_id"] for line in calculated.data["lines"]],
+            [self.employee.pk],
+        )
+        self.assertFalse(EmployeeBonusLine.objects.filter(
+            run_id=created.data["id"], employee_id__in=(resigned.pk, retired.pk),
+        ).exists())
+
     def test_bonus_duplicate_for_same_employee_component_and_date_is_rejected(self):
         component = PayrollComponent.objects.create(
             company=self.company, code="BONUS-DUPLICATE", name_ar="مكافأة لا تتكرر",
