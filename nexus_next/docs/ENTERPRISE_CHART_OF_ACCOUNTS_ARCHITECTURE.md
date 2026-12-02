@@ -176,3 +176,19 @@ This map identifies existing test suites that exercise the same business areas a
 ### Gate decision
 
 The audit is not yet complete enough to enable generic dimensions on posted entries. The next safe step is to finish the remaining import/admin and source-entry-point trace, then build an explicit per-writer inheritance matrix. No model/schema, posting, report, or balance changes are authorized by this audit document. Existing accounting behavior remains the compatibility baseline.
+
+
+## Supplemental writer findings — accruals and administrative paths
+
+A second targeted trace on the same branch identified two additional paths that must be included in the writer checklist:
+
+- **Accrual installments:** `accounting/accruals.py::post_accrual_installment` creates the accrual journal and its two lines directly with `JournalLine.objects.create`, then calls `post_journal`. It is invoked both from the accrual API and from `accounting/management/commands/post_due_accruals.py`. The focused regression suite is `accounting/tests_accrual_schedules.py`. Future dimension policy must define whether each installment inherits the source journal's line dimensions, and how a multi-line source is allocated; silently copying one arbitrary source line would be unsafe.
+- **Django admin journal editing:** `accounting/admin.py` exposes `JournalLine` as an inline under `JournalEntry`, but its admin permissions restrict edits to draft entries. This is another ORM write path that bypasses DRF serializer validation. The final `post_journal` validation must remain authoritative, and admin draft editing must either expose valid dimension selectors or reject/clear invalid assignments consistently.
+- **Chart-of-account spreadsheet import:** `accounting/account_imports.py::import_account_rows` imports chart-of-account rows; the inspected file does not create journal lines. It is therefore not itself a journal writer, but account import can affect future dimension-policy defaults and should be checked when dimension policy is introduced.
+- **Accrual scheduled command:** the management command delegates to the same accrual installment function; it is not a separate line writer, but must be covered by a command-level integration test proving it cannot bypass validation.
+
+The writer inventory therefore explicitly includes accrual installments and the draft-only admin inline in addition to the operational services listed above. No journal import writer was found in the inspected chart-of-account import module. Other import/bulk integrations still require a repository-wide writer search before enabling dimensions.
+
+### Supplemental coverage requirement
+
+Extend `accounting/tests_accrual_schedules.py` with source-to-installment dimension inheritance cases (including multi-line source journals), and add admin/API parity tests for draft assignment validation. Keep existing no-dimension behavior as the default and assert that the generated debit/credit totals remain unchanged.
