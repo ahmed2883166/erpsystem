@@ -120,7 +120,7 @@ const loadMeta = async () => {
   }, [companyId, activity, activityAssignments]);
 
   useEffect(() => {
-    setExpanded(new Set(accounts.filter(item => item.is_group).map(item => item.id)));
+    setExpanded(new Set(accounts.filter(item => item.is_group && !item.parent).map(item => item.id)));
   }, [accounts]);
 
   const rolesByAccount = useMemo(() => {
@@ -147,6 +147,35 @@ const loadMeta = async () => {
       }
     });
     return visible;
+  }, [accountKind, accounts, nature, search, showInactive]);
+
+  const autoExpanded = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    const hasFilter = Boolean(query) || nature !== "all" || accountKind !== "all" || showInactive;
+    const expandedIds = new Set<number>();
+    if (!hasFilter) return expandedIds;
+    const byId = new Map(accounts.map(item => [item.id, item]));
+    accounts.forEach(item => {
+      const matches = (showInactive || item.is_active) &&
+        (nature === "all" || item.nature === nature) &&
+        (accountKind === "all" || (accountKind === "group" ? item.is_group : !item.is_group)) &&
+        (!query || item.code.toLocaleLowerCase().includes(query) || item.name_ar.toLocaleLowerCase().includes(query));
+      if (!matches) return;
+      let parent = item.parent ? byId.get(item.parent) : undefined;
+      while (parent) {
+        if (parent.is_group) expandedIds.add(parent.id);
+        parent = parent.parent ? byId.get(parent.parent) : undefined;
+      }
+    });
+    return expandedIds;
+  }, [accountKind, accounts, nature, search, showInactive]);
+
+  const matchingCount = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return accounts.filter(item => (showInactive || item.is_active) &&
+      (nature === "all" || item.nature === nature) &&
+      (accountKind === "all" || (accountKind === "group" ? item.is_group : !item.is_group)) &&
+      (!query || item.code.toLocaleLowerCase().includes(query) || item.name_ar.toLocaleLowerCase().includes(query))).length;
   }, [accountKind, accounts, nature, search, showInactive]);
 
   const childrenByParent = useMemo(() => {
@@ -262,7 +291,7 @@ const renderNode = (item: Account, depth = 0, ancestors: ReadonlySet<number> = n
     nextAncestors.add(item.id);
     const children = (childrenByParent.get(item.id) || []).filter(child => visibleIds.has(child.id));
     const hasChildren = children.length > 0;
-    const isExpanded = expanded.has(item.id);
+    const isExpanded = expanded.has(item.id) || autoExpanded.has(item.id);
     const mappedRoles = rolesByAccount.get(item.id) || [];
     return <li className={`account-tree-node ${item.is_group ? "is-group" : "is-detail"} ${item.is_active ? "" : "is-inactive"}`} key={item.id}>
       <div className="account-tree-row" style={{ paddingInlineStart: `${depth * 18 + 10}px` }}>
@@ -370,7 +399,7 @@ const renderNode = (item: Account, depth = 0, ancestors: ReadonlySet<number> = n
     </section>
 
     <div className="account-tree-toolbar">
-      <div className="account-tree-toolbar-title"><div><h3>الشجرة المحاسبية</h3><p>افتح المجموعات للوصول إلى الحسابات التفصيلية والأدوار المرتبطة بها.</p></div><span>{visibleIds.size.toLocaleString("ar-EG")} ظاهر</span></div>
+      <div className="account-tree-toolbar-title"><div><h3>الشجرة المحاسبية</h3><p>ابدأ بالمجموعات الرئيسية، وافتح السهم للوصول للمستويات الداخلية ثم الحساب التفصيلي.</p></div><span>{matchingCount.toLocaleString("ar-EG")} نتيجة</span></div>
       <div className="account-tree-controls">
         <label className="account-tree-search"><span>⌕</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder="ابحث برقم الحساب أو اسمه…" /></label>
         <select value={nature} onChange={event => setNature(event.target.value)} aria-label="تصفية حسب طبيعة الحساب">
@@ -381,9 +410,12 @@ const renderNode = (item: Account, depth = 0, ancestors: ReadonlySet<number> = n
         </select>
         <label className="account-tree-inactive"><input type="checkbox" checked={showInactive} onChange={event => setShowInactive(event.target.checked)} /> إظهار الموقوف</label>
         <button type="button" className="subtle-button" onClick={() => setExpanded(new Set(accounts.filter(item => item.is_group).map(item => item.id)))}><AdmIcon name="add" size={16} /> فتح الكل</button>
-        <button type="button" className="subtle-button" onClick={() => setExpanded(new Set())}><AdmIcon name="close" size={16} /> طي الكل</button>
+        <button type="button" className="subtle-button" onClick={() => setExpanded(new Set(accounts.filter(item => item.is_group && !item.parent).map(item => item.id)))}><AdmIcon name="close" size={16} /> عرض المستويات الرئيسية</button>
+        {(search || nature !== "all" || accountKind !== "all" || showInactive) && <button type="button" className="subtle-button" onClick={() => { setSearch(""); setNature("all"); setAccountKind("all"); setShowInactive(false); }}><AdmIcon name="close" size={16} /> مسح البحث والفلاتر</button>}
       </div>
     </div>
+
+    <div className="account-tree-legend"><span><i className="nature-dot asset"></i>المجموعة: عنوان يجمع الحسابات ولا تُرحّل عليه قيود</span><span><i className="nature-dot equity"></i>التفصيلي: الحساب الذي تُسجل عليه القيود</span></div>
 
     <div className="account-tree-legend">
       {Object.entries(natureNames).map(([key, label]) => <span key={key}><i className={`nature-dot ${key}`}></i>{label}</span>)}
