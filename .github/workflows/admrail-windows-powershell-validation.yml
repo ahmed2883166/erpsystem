@@ -1,3 +1,4 @@
+# Keep Windows validation aligned with per-database generated application roles.
 name: AdmRail Windows PowerShell validation
 
 on:
@@ -68,16 +69,16 @@ jobs:
             throw "Existing Client repair must not require Node.js or npm on the client computer."
           }
           if ($manager -notmatch 'Assert-OwnerPin') { throw "Database Manager must enforce the owner PIN even when launched directly." }
-          if ($setup -notmatch '\[switch\]\$OwnerToolkitLaunch' -or $setup -notmatch '\.first-setup-state\.json' -or $setup -notmatch 'ALTER ROLE admrail_app LOGIN PASSWORD') {
+          if ($setup -notmatch '\[switch\]\$OwnerToolkitLaunch' -or $setup -notmatch '\.first-setup-state\.json' -or $setup -notmatch 'ALTER ROLE.*LOGIN PASSWORD' -or $setup -notmatch 'CREATE ROLE') {
             throw "First-time setup must require the Owner Toolkit, persist a protected resume checkpoint, and reuse an existing app role safely."
           }
-          if ($setup -notmatch 'DatabaseOwner -ne "admrail_app"' -or $setup -notmatch 'DatabaseObjects -gt 0' -or $setup -notmatch 'pg_class' -or $setup -notmatch 'pg_namespace') {
+          if ($setup -notmatch 'DatabaseOwner -ne \$DbRole' -or $setup -notmatch 'DatabaseObjects -gt 0' -or $setup -notmatch 'pg_class' -or $setup -notmatch 'pg_namespace') {
             throw "Resumed first-time setup must verify database ownership and reject unknown relations or custom schemas, not only public tables."
           }
           if ($setup -notmatch 'Move-Item -LiteralPath \$EnvTemp -Destination \$EnvFile') {
             throw "The protected backend environment file must be published atomically so a crash cannot leave a partial .env."
           }
-          if ($setup -match 'DROP DATABASE|DROP ROLE' -or $setup -notmatch 'CREATE DATABASE admrail_db OWNER admrail_app') {
+          if ($setup -match 'DROP DATABASE|DROP ROLE' -or $setup -notmatch 'CREATE DATABASE.*OWNER') {
             throw "First-time setup must never drop existing PostgreSQL objects and must create the database only for the new installation."
           }
           if ($setupLauncher -notmatch 'Start-Owner-Toolkit\.cmd' -or $legacyLauncher -notmatch 'Setup-Admrail\.cmd') {
