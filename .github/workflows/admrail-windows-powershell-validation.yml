@@ -174,12 +174,14 @@ jobs:
           if ((Get-Item -LiteralPath $builtInstaller).Length -lt 10000000) {
             throw "Installer is unexpectedly small; portable runtime may be missing."
           }
-          $installDir = Join-Path $env:ProgramFiles "AdmRail ERP v2"
-          if (Test-Path $installDir) { Remove-Item $installDir -Recurse -Force }
+          $installDir = Join-Path $env:RUNNER_TEMP "AdmRail ERP v2 Smoke Install"
+          if (Test-Path -LiteralPath $installDir) { Remove-Item -LiteralPath $installDir -Recurse -Force }
           $installLog = Join-Path $env:RUNNER_TEMP "AdmRail-Installer-SmokeTest.log"
-          & $builtInstaller /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="$installDir" /LOG="$installLog"
-          if ($LASTEXITCODE -ne 0) { throw "Silent installer smoke test failed. Log: $installLog" }
+          $installerArgs = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $installDir + '" /LOG="' + $installLog + '"'
+          $installerProcess = Start-Process -FilePath $builtInstaller -ArgumentList $installerArgs -Wait -PassThru
+          if ($installerProcess.ExitCode -ne 0) { throw "Silent installer smoke test failed (exit $($installerProcess.ExitCode)). Log: $installLog" }
           if (-not (Test-Path -LiteralPath $installDir -PathType Container)) {
+            if (Test-Path -LiteralPath $installLog -PathType Leaf) { Get-Content -LiteralPath $installLog | Write-Host }
             throw "Installer did not create its requested destination: $installDir"
           }
           foreach ($required in @("runtime\\python.exe", "backend\\manage.py", "frontend\\dist\\index.html", "Setup-Admrail.cmd", "Admrail-Owner-Toolkit\\Start-Owner-Toolkit.cmd")) {
