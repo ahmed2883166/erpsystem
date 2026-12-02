@@ -139,13 +139,27 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         company=cycle.company, period_start__lte=cycle.period_end, period_end__gte=cycle.period_start
     ).exclude(pk=cycle.pk).exists():
         raise ValidationError("توجد دورة مرتبات أخرى تتداخل مع هذه الفترة؛ راجع الدورات قبل الاحتساب.")
+    # Employment and HR status are both authoritative: inconsistent legacy values
+    # must not keep a resigned/retired employee on payroll indefinitely.
+    active_employee = (
+        Q(status__in=(Employee.Status.ACTIVE, Employee.Status.LEAVE, Employee.Status.UNPAID_LEAVE))
+        & ~Q(employment_status__in=(Employee.EmploymentStatus.RESIGNED, Employee.EmploymentStatus.RETIRED))
+    )
+    resigned_in_period = (
+        (Q(status=Employee.Status.RESIGNED) | Q(employment_status=Employee.EmploymentStatus.RESIGNED))
+        & Q(termination_date__gte=cycle.period_start)
+    )
+    retired_in_period = (
+        (Q(status=Employee.Status.RETIRED) | Q(employment_status=Employee.EmploymentStatus.RETIRED))
+        & (Q(pension_date__gte=cycle.period_start)
+           | Q(pension_date__isnull=True, termination_date__gte=cycle.period_start))
+    )
     employees = Employee.objects.filter(
         company=cycle.company,
         hire_date__lte=cycle.period_end,
-    ).filter(
-        Q(status__in=(Employee.Status.ACTIVE, Employee.Status.LEAVE, Employee.Status.UNPAID_LEAVE))
-        | Q(status__in=(Employee.Status.RESIGNED, Employee.Status.RETIRED), termination_date__gte=cycle.period_start)
-    ).select_related("currency", "branch", "department")
+    ).filter(active_employee | resigned_in_period | retired_in_period).select_related(
+        "currency", "branch", "department",
+    )
     PayrollResultLine.objects.filter(result__cycle=cycle).delete()
     cycle.results.all().delete()
     totals = {"earnings": Decimal("0"), "employee_deductions": Decimal("0"), "employer_share": Decimal("0"), "net": Decimal("0"), "company_cost": Decimal("0")}
@@ -154,7 +168,20 @@ def calculate_payroll_cycle(cycle_id, actor=None):
             employee=employee, is_active=True, effective_from__lte=cycle.period_end
         ).filter(models_q_end(cycle.period_start)).select_related("component")
         employment_start = max(cycle.period_start, employee.hire_date)
-        employment_end = min(cycle.period_end, employee.termination_date or cycle.period_end)
+        employee_is_retired = (
+            employee.status == Employee.Status.RETIRED
+            or employee.employment_status == Employee.EmploymentStatus.RETIRED
+        )
+        employee_is_resigned = (
+            employee.status == Employee.Status.RESIGNED
+            or employee.employment_status == Employee.EmploymentStatus.RESIGNED
+        )
+        service_end_date = (
+            (employee.pension_date or employee.termination_date)
+            if employee_is_retired else employee.termination_date
+            if employee_is_resigned else None
+        )
+        employment_end = min(cycle.period_end, service_end_date or cycle.period_end)
         calendar_days = Decimal(max(0, (employment_end - employment_start).days + 1))
         last_day_of_month = ((cycle.period_end.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).day
         full_calendar_month = (
@@ -169,10 +196,10 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         unpaid_dates = set(attendance.filter(
             status__in=(AttendanceRecord.Status.ABSENT, AttendanceRecord.Status.UNPAID_LEAVE)
         ).values_list("work_date", flat=True))
-        approved_unpaid = LeaveRequest.objects.filter(
+        approved_unpaid = list(LeaveRequest.objects.filter(
             employee=employee, status=LeaveRequest.Status.APPROVED, kind=LeaveRequest.Kind.UNPAID,
             start_date__lte=employment_end, end_date__gte=employment_start,
-        ).values_list("start_date", "end_date")
+        ).values_list("start_date", "end_date"))
         for leave_start, leave_end in approved_unpaid:
             day = max(leave_start, employment_start)
             final_day = min(leave_end, employment_end)
@@ -190,9 +217,15 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         if not daily_divisor.is_finite() or daily_divisor <= 0:
             raise ValidationError("مقسم الراتب اليومي يجب أن يكون أكبر من صفر.")
         effective_basic_salary = salary_for_date(employee, cycle.period_end)
-        unpaid_leave_employee = (
-            employee.status == Employee.Status.UNPAID_LEAVE
-            or employee.employment_status == Employee.EmploymentStatus.UNPAID_LEAVE
+        has_unpaid_leave_record = LeaveRequest.objects.filter(
+            employee=employee, status=LeaveRequest.Status.APPROVED,
+            kind=LeaveRequest.Kind.UNPAID,
+        ).exists()
+        unpaid_leave_employee = bool(approved_unpaid) or (
+            not has_unpaid_leave_record and (
+                employee.status == Employee.Status.UNPAID_LEAVE
+                or employee.employment_status == Employee.EmploymentStatus.UNPAID_LEAVE
+            )
         )
         basic_amount = (
             Decimal("0.00")
@@ -219,11 +252,12 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         statutory_assignments = []
         for assignment in assignments:
             component = assignment.component
-            if (
-                unpaid_leave_employee
-                and component.kind == component.Kind.EARNING
-                and not component.pay_during_unpaid_leave
+            if unpaid_leave_employee and (
+                component.kind != component.Kind.EARNING
+                or not component.pay_during_unpaid_leave
             ):
+                # During unpaid leave only explicitly permitted earnings continue.
+                # Employee/employer insurance, tax and ordinary deductions are paused.
                 continue
             if component.method == component.Method.PROGRESSIVE_TAX and cycle.company.country == "SA":
                 raise ValidationError("لا توجد ضريبة دخل على رواتب الموظفين في السعودية؛ أوقف عنصر ضريبة الشرائح واستخدم قواعد GOSI فقط.")
@@ -291,7 +325,7 @@ def calculate_payroll_cycle(cycle_id, actor=None):
                 "taxable_base": str(taxable_base),
                 "insurance_base": str(insurance_base),
             }))
-        installments = LoanInstallment.objects.filter(
+        installments = LoanInstallment.objects.none() if unpaid_leave_employee else LoanInstallment.objects.filter(
             loan__employee=employee,
             loan__status=EmployeeLoan.Status.ACTIVE,
             due_date__range=(cycle.period_start, cycle.period_end),
@@ -308,7 +342,7 @@ def calculate_payroll_cycle(cycle_id, actor=None):
                 ))
         # Approved one-time disciplinary deductions are included only in the
         # payroll period containing their effective date (or incident date).
-        disciplinary_actions = EmployeeDisciplinaryAction.objects.select_for_update().filter(
+        disciplinary_actions = EmployeeDisciplinaryAction.objects.none() if unpaid_leave_employee else EmployeeDisciplinaryAction.objects.select_for_update().filter(
             employee=employee,
             kind=EmployeeDisciplinaryAction.Kind.DEDUCTION,
             status=EmployeeDisciplinaryAction.Status.APPROVED,
