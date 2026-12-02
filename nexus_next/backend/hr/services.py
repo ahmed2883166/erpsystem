@@ -192,11 +192,13 @@ def calculate_payroll_cycle(cycle_id, actor=None):
             employee=employee, status=LeaveRequest.Status.APPROVED, kind=LeaveRequest.Kind.UNPAID,
             start_date__lte=employment_end, end_date__gte=employment_start,
         ).values_list("start_date", "end_date"))
+        approved_unpaid_dates = set()
         for leave_start, leave_end in approved_unpaid:
             day = max(leave_start, employment_start)
             final_day = min(leave_end, employment_end)
             while day <= final_day:
                 unpaid_dates.add(day)
+                approved_unpaid_dates.add(day)
                 day += timedelta(days=1)
         if not attendance_count and employee.status == Employee.Status.UNPAID_LEAVE and not approved_unpaid:
             payable_days = Decimal("0")
@@ -213,11 +215,13 @@ def calculate_payroll_cycle(cycle_id, actor=None):
             employee=employee, status=LeaveRequest.Status.APPROVED,
             kind=LeaveRequest.Kind.UNPAID,
         ).exists()
-        unpaid_leave_employee = bool(approved_unpaid) or (
-            not has_unpaid_leave_record and (
-                employee.status == Employee.Status.UNPAID_LEAVE
-                or employee.employment_status == Employee.EmploymentStatus.UNPAID_LEAVE
-            )
+        static_unpaid_leave = not has_unpaid_leave_record and (
+            employee.status == Employee.Status.UNPAID_LEAVE
+            or employee.employment_status == Employee.EmploymentStatus.UNPAID_LEAVE
+        )
+        unpaid_leave_active = bool(approved_unpaid_dates) or static_unpaid_leave
+        unpaid_leave_employee = static_unpaid_leave or (
+            calendar_days > 0 and Decimal(len(approved_unpaid_dates)) >= calendar_days
         )
         basic_amount = (
             Decimal("0.00")
@@ -265,6 +269,15 @@ def calculate_payroll_cycle(cycle_id, actor=None):
                 overtime_hours, daily_divisor, friday_days, rule_configuration,
                 taxable_base, insurance_base,
             )
+            if (
+                unpaid_leave_active and not unpaid_leave_employee
+                and component.kind == component.Kind.EARNING
+                and not component.pay_during_unpaid_leave
+                and component.method in (
+                    component.Method.FIXED, component.Method.PERCENT_BASIC, component.Method.MANUAL,
+                )
+            ):
+                amount = money(amount * payable_days / base_payable_days) if base_payable_days else Decimal("0.00")
             if component.kind == component.Kind.EARNING:
                 earnings += amount
                 if component.affects_taxable_base:
@@ -317,7 +330,7 @@ def calculate_payroll_cycle(cycle_id, actor=None):
                 "taxable_base": str(taxable_base),
                 "insurance_base": str(insurance_base),
             }))
-        installments = LoanInstallment.objects.none() if unpaid_leave_employee else LoanInstallment.objects.filter(
+        installments = LoanInstallment.objects.none() if unpaid_leave_active else LoanInstallment.objects.filter(
             loan__employee=employee,
             loan__status=EmployeeLoan.Status.ACTIVE,
             due_date__range=(cycle.period_start, cycle.period_end),
@@ -334,7 +347,7 @@ def calculate_payroll_cycle(cycle_id, actor=None):
                 ))
         # Approved one-time disciplinary deductions are included only in the
         # payroll period containing their effective date (or incident date).
-        disciplinary_actions = EmployeeDisciplinaryAction.objects.none() if unpaid_leave_employee else EmployeeDisciplinaryAction.objects.select_for_update().filter(
+        disciplinary_actions = EmployeeDisciplinaryAction.objects.none() if unpaid_leave_active else EmployeeDisciplinaryAction.objects.select_for_update().filter(
             employee=employee,
             kind=EmployeeDisciplinaryAction.Kind.DEDUCTION,
             status=EmployeeDisciplinaryAction.Status.APPROVED,
