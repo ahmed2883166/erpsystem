@@ -144,6 +144,55 @@ jobs:
           if ($archives.Count -ne 1 -or $hashFiles.Count -ne 1) { throw "Expected one portable ZIP and one SHA256 file." }
           Write-Host "Portable package and SHA256 manifest were created."
 
+      - name: Build and smoke-test Windows EXE installer
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
+          $archive = Get-ChildItem -LiteralPath "nexus_next/release" -Filter "*.zip" -File | Select-Object -First 1
+          if (-not $archive) { throw "Portable package ZIP is missing; cannot build installer." }
+          $source = Join-Path $env:RUNNER_TEMP "AdmRailInstallerSource"
+          $installerOutput = Join-Path $env:RUNNER_TEMP "release"
+          if (Test-Path $source) { Remove-Item $source -Recurse -Force }
+          if (Test-Path $installerOutput) { Remove-Item $installerOutput -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $source, $installerOutput | Out-Null
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source -Force
+          $env:ADMRAIL_PORTABLE_DIR = $source
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path -LiteralPath $iscc)) { throw "Inno Setup compiler was not found: $iscc" }
+          & $iscc "nexus_next\installer\AdmRail-ERP-v2.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
+          $builtInstaller = Join-Path $installerOutput "AdmRail-ERP-v2-Setup.exe"
+          if (-not (Test-Path -LiteralPath $builtInstaller -PathType Leaf)) {
+            throw "Expected AdmRail-ERP-v2-Setup.exe was not produced."
+          }
+          if ((Get-Item -LiteralPath $builtInstaller).Length -lt 10000000) {
+            throw "Installer is unexpectedly small; portable runtime may be missing."
+          }
+          $installDir = Join-Path $env:ProgramFiles "AdmRail ERP v2"
+          if (Test-Path $installDir) { Remove-Item $installDir -Recurse -Force }
+          & $builtInstaller /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+          if ($LASTEXITCODE -ne 0) { throw "Silent installer smoke test failed." }
+          foreach ($required in @("runtime\python.exe", "backend\manage.py", "frontend\dist\index.html", "Setup-Admrail.cmd", "Admrail-Owner-Toolkit\Start-Owner-Toolkit.cmd")) {
+            if (-not (Test-Path (Join-Path $installDir $required))) {
+              throw "Installed application is missing required file: $required"
+            }
+          }
+          $uninstaller = Join-Path $installDir "unins000.exe"
+          if (-not (Test-Path $uninstaller)) { throw "Installer did not register its uninstaller." }
+          & $uninstaller /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+          if ($LASTEXITCODE -ne 0) { throw "Installer uninstall smoke test failed." }
+          Copy-Item -LiteralPath $builtInstaller -Destination "nexus_next/release/AdmRail-ERP-v2-Setup.exe" -Force
+          Write-Host "EXE installer compiled, installed, verified, and uninstalled successfully."
+
+      - name: Upload EXE installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AdmRail-v2-installer-windows
+          path: nexus_next/release/AdmRail-ERP-v2-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload portable package artifact
         uses: actions/upload-artifact@v4
         with:
