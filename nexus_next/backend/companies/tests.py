@@ -167,8 +167,29 @@ class PlatformOwnerCompanyCreationApiTests(APITestCase):
         self.assertTrue(membership.is_active)
         self.assertFalse(manager.is_superuser)
         self.assertFalse(manager.is_staff)
+        self.assertFalse(PlatformOwner.objects.filter(user=manager).exists())
         self.assertFalse(CompanyMembership.objects.filter(company=company, user=self.owner).exists())
         self.assertEqual(Branch.objects.filter(company=company, is_head_office=True).count(), 1)
+
+    def test_company_manager_cannot_create_another_company_or_become_platform_owner(self):
+        created = self.client.post(
+            "/api/setup/companies/create-with-admin/",
+            self.payload(),
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        manager = get_user_model().objects.get(username="new-company-manager")
+        self.client.force_authenticate(manager)
+        second_payload = self.payload(username="second-company-manager")
+        second_payload["company"]["code"] = "SECOND-COMPANY"
+        response = self.client.post(
+            "/api/setup/companies/create-with-admin/",
+            second_payload,
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Company.objects.filter(code="SECOND-COMPANY").exists())
+        self.assertFalse(PlatformOwner.objects.filter(user=manager).exists())
 
     def test_duplicate_manager_username_does_not_create_company(self):
         get_user_model().objects.create_user(
