@@ -9,7 +9,7 @@ const statusLabels: Record<string,string> = {
 const kindLabels: Record<string,string> = { earning:"استحقاق", deduction:"خصم", employer_share:"حصة صاحب العمل" };
 const csvCell = (value: unknown) => {
   const text = String(value ?? "");
-  const safe = /^\\s*[=+\\-@]/.test(text) ? "'" + text : text;
+  const safe = /^\s*[=+@-]/.test(text) ? "'" + text : text;
   return '"' + safe.replace(/"/g,'""') + '"';
 };
 
