@@ -162,6 +162,55 @@ bound to localhost. DNS mapping and trusting the public root.crt on each client 
 Never expose ports 8000 or 5432 to employee devices.
 '@ | Set-Content -LiteralPath (Join-Path $Stage "PORTABLE-README.txt") -Encoding UTF8
 
+  # Windows PowerShell 5.1 reads UTF-8 scripts without a BOM using the active ANSI code page.
+  # Normalize every distributable PowerShell script to UTF-8 with BOM before packaging.
+  $Utf8WithBom = New-Object System.Text.UTF8Encoding($true)
+  $PackagedPowerShellFiles = @(Get-ChildItem -LiteralPath $Stage -Filter "*.ps1" -File -Recurse -Force)
+  if ($PackagedPowerShellFiles.Count -lt 1) { throw "No PowerShell scripts were staged for the portable package." }
+  foreach ($PowerShellFile in $PackagedPowerShellFiles) {
+    $Reader = New-Object System.IO.StreamReader($PowerShellFile.FullName, [System.Text.Encoding]::UTF8, $true)
+    try { $PowerShellText = $Reader.ReadToEnd() }
+    finally { $Reader.Dispose() }
+    [System.IO.File]::WriteAllText($PowerShellFile.FullName, $PowerShellText, $Utf8WithBom)
+    $Bytes = [System.IO.File]::ReadAllBytes($PowerShellFile.FullName)
+    if ($Bytes.Length -lt 3 -or $Bytes[0] -ne 0xEF -or $Bytes[1] -ne 0xBB -or $Bytes[2] -ne 0xBF) {
+      throw "PowerShell script was not written as UTF-8 with BOM: $($PowerShellFile.FullName)"
+    }
+  }
+
+  # Parse the exact staged scripts with Windows PowerShell 5.1, not only PowerShell 7.
+  $WindowsPowerShell51 = Join-Path $env:SystemRoot "System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+  if (-not (Test-Path -LiteralPath $WindowsPowerShell51 -PathType Leaf)) {
+    throw "Windows PowerShell 5.1 was not found; cannot validate client compatibility."
+  }
+  $ParserScriptPath = Join-Path ([System.IO.Path]::GetTempPath()) ("admrail-ps51-parse-" + [guid]::NewGuid().ToString("N") + ".ps1")
+  $ParserScript = @'
+param([Parameter(Mandatory = $true)][string]$Root)
+$ErrorActionPreference = "Stop"
+$files = @(Get-ChildItem -LiteralPath $Root -Filter "*.ps1" -File -Recurse -Force)
+$failed = $false
+foreach ($file in $files) {
+  $tokens = $null
+  $parseErrors = $null
+  [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$parseErrors) | Out-Null
+  if ($parseErrors.Count -gt 0) {
+    $failed = $true
+    foreach ($parseError in $parseErrors) {
+      Write-Error ("{0}:{1}: {2}" -f $file.FullName, $parseError.Extent.StartLineNumber, $parseError.Message) -ErrorAction Continue
+    }
+  }
+}
+Write-Host ("Windows PowerShell 5.1 parsed {0} packaged scripts." -f $files.Count)
+if ($failed) { exit 1 }
+'@
+  try {
+    [System.IO.File]::WriteAllText($ParserScriptPath, $ParserScript, $Utf8WithBom)
+    & $WindowsPowerShell51 -NoLogo -NoProfile -ExecutionPolicy Bypass -File $ParserScriptPath $Stage
+    if ($LASTEXITCODE -ne 0) { throw "Windows PowerShell 5.1 rejected one or more packaged scripts." }
+  } finally {
+    if (Test-Path -LiteralPath $ParserScriptPath) { Remove-Item -LiteralPath $ParserScriptPath -Force }
+  }
+
   $env:DJANGO_SECRET_KEY = "portable-build-check-only-secret"
   $env:DJANGO_DEBUG = "False"
   $env:MFA_ENCRYPTION_KEY = "portable-build-check-only-mfa-key"
