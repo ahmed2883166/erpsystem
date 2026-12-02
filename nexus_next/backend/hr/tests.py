@@ -1822,7 +1822,10 @@ class SalaryIncreaseDecisionServiceTests(TestCase):
         self.assertEqual(preview["employees"][0]["previous_salary"], "10000.0000")
         self.assertEqual(preview["employees"][0]["new_salary"], "11000.00")
         approve_salary_increase(first.pk, None)
+        self.assertEqual(first.lines.count(), 1)
+        self.assertIsNone(first.lines.get().salary_history_id)
         apply_salary_increase(first.pk, None)
+        self.assertIsNotNone(first.lines.get().salary_history_id)
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.basic_salary, Decimal("11000.00"))
 
@@ -1852,4 +1855,20 @@ class SalaryIncreaseDecisionServiceTests(TestCase):
 
         with self.assertRaises(DjangoValidationError):
             preview_salary_increase(decision)
+        self.assertFalse(EmployeeSalaryHistory.objects.filter(employee=self.employee).exists())
+
+
+    def test_apply_rejects_employee_scope_changes_after_approval(self):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from hr.salary_increase_services import approve_salary_increase, apply_salary_increase
+        decision = self.decision("RAISE-004", date.today().replace(day=1))
+        approve_salary_increase(decision.pk, None)
+        self.employee.status = Employee.Status.RESIGNED
+        self.employee.termination_date = date.today()
+        self.employee.save(update_fields=("status", "termination_date", "updated_at"))
+
+        with self.assertRaises(DjangoValidationError):
+            apply_salary_increase(decision.pk, None)
+        decision.refresh_from_db()
+        self.assertEqual(decision.status, self.Decision.Status.APPROVED)
         self.assertFalse(EmployeeSalaryHistory.objects.filter(employee=self.employee).exists())
