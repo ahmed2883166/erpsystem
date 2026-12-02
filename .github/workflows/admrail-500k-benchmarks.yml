@@ -1,6 +1,7 @@
 name: AdmRail 500K Performance Benchmarks
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - admrail-v2
