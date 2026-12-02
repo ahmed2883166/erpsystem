@@ -502,7 +502,9 @@ function FinancialStatementsPanel({ companyId }: { companyId: number | null }) {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchId, setBranchId] = useState("");
   const [balance, setBalance] = useState<BalanceSheetReport|null>(null);
+  const [priorBalance, setPriorBalance] = useState<BalanceSheetReport|null>(null);
   const [income, setIncome] = useState<IncomeStatementReport|null>(null);
+  const [priorIncome, setPriorIncome] = useState<IncomeStatementReport|null>(null);
   const [selectedLedger, setSelectedLedger] = useState<GeneralLedgerReport|null>(null);
   const [ledgerBusy, setLedgerBusy] = useState(false);
   const [ledgerError, setLedgerError] = useState("");
@@ -515,11 +517,22 @@ function FinancialStatementsPanel({ companyId }: { companyId: number | null }) {
     if (!companyId) return;
     setBusy(true); setError("");
     try {
-      const [balanceData, incomeData] = await Promise.all([
-        api.balanceSheet(companyId, to, branchId ? Number(branchId) : undefined),
-        api.incomeStatement(companyId, from, to, branchId ? Number(branchId) : undefined),
+      const shiftYear = (value: string) => {
+        const [year, month, day] = value.split("-").map(Number);
+        const targetYear = year - 1;
+        const lastDay = new Date(Date.UTC(targetYear, month, 0)).getUTCDate();
+        return `${targetYear}-${String(month).padStart(2,"0")}-${String(Math.min(day,lastDay)).padStart(2,"0")}`;
+      };
+      const priorFrom = shiftYear(from), priorTo = shiftYear(to), priorAsOf = shiftYear(to);
+      const branch = branchId ? Number(branchId) : undefined;
+      const [balanceData, priorBalanceData, incomeData, priorIncomeData] = await Promise.all([
+        api.balanceSheet(companyId, to, branch),
+        api.balanceSheet(companyId, priorAsOf, branch),
+        api.incomeStatement(companyId, from, to, branch),
+        api.incomeStatement(companyId, priorFrom, priorTo, branch),
       ]);
-      setBalance(balanceData); setIncome(incomeData);
+      setBalance(balanceData); setPriorBalance(priorBalanceData);
+      setIncome(incomeData); setPriorIncome(priorIncomeData);
       setSelectedLedger(null); setSelectedJournal(null);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل القوائم المالية."); }
     finally { setBusy(false); }
@@ -545,8 +558,18 @@ function FinancialStatementsPanel({ companyId }: { companyId: number | null }) {
     catch (reason) { setJournalError(reason instanceof Error ? reason.message : "تعذر فتح القيد."); }
     finally { setJournalBusy(false); }
   };
-  const rows = (items: {account_id:number|null;code:string;name_ar:string;balance:string}[]) => items.map(item=><tr key={item.account_id ?? item.code}><td>{item.code}</td><td>{item.name_ar}</td><td>{money(item.balance)}</td><td><button type="button" className="text-action-button" disabled={item.account_id===null || ledgerBusy} onClick={()=>void openLedger(item.account_id)}>عرض الحركة ←</button></td></tr>);
-  const incomeRows = (items: {account_id:number;code:string;name_ar:string;amount:string}[]) => items.map(item=><tr key={item.account_id}><td>{item.code}</td><td>{item.name_ar}</td><td>{money(item.amount)}</td><td><button type="button" className="text-action-button" disabled={ledgerBusy} onClick={()=>void openLedger(item.account_id)}>عرض الحركة ←</button></td></tr>);
+  const rows = (items: {account_id:number|null;code:string;name_ar:string;balance:string}[], previous: BalanceSheetReport["assets"]) => {
+    const priorByCode = new Map(previous.map(item=>[item.code,item]));
+    const currentCodes = new Set(items.map(item=>item.code));
+    const merged = [...items,...previous.filter(item=>!currentCodes.has(item.code)).map(item=>({...item,balance:"0"}))];
+    return merged.map(item=>{const prior=priorByCode.get(item.code);return <tr key={item.account_id ?? item.code}><td>{item.code}</td><td>{item.name_ar}</td><td>{money(item.balance)}</td><td>{money(prior?.balance ?? "0")}</td><td><button type="button" className="text-action-button" disabled={item.account_id===null || ledgerBusy} onClick={()=>void openLedger(item.account_id)}>عرض الحركة ←</button></td></tr>;});
+  };
+  const incomeRows = (items: {account_id:number;code:string;name_ar:string;amount:string}[], previous: IncomeStatementReport["revenues"]) => {
+    const priorByCode = new Map(previous.map(item=>[item.code,item]));
+    const currentCodes = new Set(items.map(item=>item.code));
+    const merged = [...items,...previous.filter(item=>!currentCodes.has(item.code)).map(item=>({...item,amount:"0"}))];
+    return merged.map(item=>{const prior=priorByCode.get(item.code);return <tr key={item.account_id}><td>{item.code}</td><td>{item.name_ar}</td><td>{money(item.amount)}</td><td>{money(prior?.amount ?? "0")}</td><td><button type="button" className="text-action-button" disabled={ledgerBusy} onClick={()=>void openLedger(item.account_id)}>عرض الحركة ←</button></td></tr>;});
+  };
   return <div className="asset-reports">
     <div className="work-panel-head"><div><h2>القوائم المالية</h2><p>الميزانية العمومية وقائمة الدخل من القيود المرحلة فقط</p></div><div className="report-actions"><button type="button" className="subtle-button" disabled={!balance} onClick={()=>balance&&downloadCsv(`balance-sheet-${balance.as_of}.csv`,["القسم","كود الحساب","الحساب","الرصيد"],[...balance.assets.map(x=>["الأصول",x.code,x.name_ar,x.balance]),...balance.liabilities.map(x=>["الالتزامات",x.code,x.name_ar,x.balance]),...balance.equity.map(x=>["حقوق الملكية",x.code,x.name_ar,x.balance])])}>CSV للميزانية (Excel)</button><button type="button" className="subtle-button" onClick={(event)=>{const target=event.currentTarget.closest(".asset-reports");if(target){target.classList.add("print-active");window.print();target.classList.remove("print-active");}}}>طباعة / PDF</button><button type="button" className="subtle-button" disabled={!income} onClick={()=>income&&downloadCsv(`income-statement-${income.date_from}-${income.date_to}.csv`,["القسم","كود الحساب","الحساب","القيمة"],[...income.revenues.map(x=>["الإيرادات",x.code,x.name_ar,x.amount]),...income.cost_of_sales.map(x=>["تكلفة المبيعات",x.code,x.name_ar,x.amount]),...income.operating_and_other_expenses.map(x=>["المصروفات",x.code,x.name_ar,x.amount])])}>CSV لقائمة الدخل</button><button className="primary-button" disabled={busy || !companyId} onClick={()=>void load()}>{busy?"جارٍ التحميل…":"تحديث القوائم"}</button></div></div>
     <div className="asset-report-filters">
@@ -555,29 +578,29 @@ function FinancialStatementsPanel({ companyId }: { companyId: number | null }) {
       <label>الفرع<select value={branchId} onChange={e=>setBranchId(e.target.value)}><option value="">كل الفروع المسموح بها</option>{branches.map(item=><option key={item.id} value={item.id}>{item.name_ar} ({item.code})</option>)}</select></label>
     </div>
     {error && <div className="error-banner">{error}</div>}
-    {balance && income && <>
-      <h3>الميزانية العمومية حتى {balance.as_of}</h3>
+    {balance && priorBalance && income && priorIncome && <>
+      <h3>مقارنة الميزانية العمومية: {balance.as_of} مقابل {priorBalance.as_of}</h3>
       <div className="asset-cashflow-totals">
-        <span>إجمالي الأصول: {money(balance.total_assets)}</span>
-        <span>إجمالي الالتزامات: {money(balance.total_liabilities)}</span>
-        <span>حقوق الملكية: {money(balance.total_equity)}</span>
-        <b>فرق الميزانية: {money(balance.difference)}</b>
+        <span>إجمالي الأصول — الحالية: {money(balance.total_assets)} · السابقة: {money(priorBalance.total_assets)}</span>
+        <span>إجمالي الالتزامات — الحالية: {money(balance.total_liabilities)} · السابقة: {money(priorBalance.total_liabilities)}</span>
+        <span>حقوق الملكية — الحالية: {money(balance.total_equity)} · السابقة: {money(priorBalance.total_equity)}</span>
+        <b>فرق الميزانية الحالية: {money(balance.difference)}</b>
       </div>
-      {[["الأصول",balance.assets],["الالتزامات",balance.liabilities],["حقوق الملكية",balance.equity]].map(([label,items])=><div key={label as string}>
+      {[["الأصول",balance.assets,priorBalance.assets],["الالتزامات",balance.liabilities,priorBalance.liabilities],["حقوق الملكية",balance.equity,priorBalance.equity]].map(([label,items,priorItems])=><div key={label as string}>
         <h3>{label as string}</h3>
-        <div className="data-table-wrap"><table><thead><tr><th>كود الحساب</th><th>الحساب</th><th>الرصيد</th><th>التفاصيل</th></tr></thead><tbody>{rows(items as BalanceSheetReport["assets"])}</tbody></table></div>
+        <div className="data-table-wrap"><table><thead><tr><th>كود الحساب</th><th>الحساب</th><th>السنة الحالية</th><th>السنة السابقة</th><th>التفاصيل</th></tr></thead><tbody>{rows(items as BalanceSheetReport["assets"],priorItems as BalanceSheetReport["assets"])}</tbody></table></div>
       </div>)}
-      <h3>قائمة الدخل من {income.date_from} إلى {income.date_to}</h3>
+      <h3>مقارنة قائمة الدخل: {income.date_from} إلى {income.date_to} مقابل {priorIncome.date_from} إلى {priorIncome.date_to}</h3>
       <div className="asset-cashflow-totals">
-        <span>الإيرادات: {money(income.revenue_total)}</span>
-        <span>تكلفة المبيعات: {money(income.cost_of_sales_total)}</span>
-        <span>مجمل الربح: {money(income.gross_profit)}</span>
-        <span>المصروفات الأخرى: {money(income.expenses_total)}</span>
-        <b>صافي الربح: {money(income.net_profit)}</b>
+        <span>الإيرادات — الحالية: {money(income.revenue_total)} · السابقة: {money(priorIncome.revenue_total)}</span>
+        <span>تكلفة المبيعات — الحالية: {money(income.cost_of_sales_total)} · السابقة: {money(priorIncome.cost_of_sales_total)}</span>
+        <span>مجمل الربح — الحالية: {money(income.gross_profit)} · السابقة: {money(priorIncome.gross_profit)}</span>
+        <span>المصروفات — الحالية: {money(income.expenses_total)} · السابقة: {money(priorIncome.expenses_total)}</span>
+        <b>صافي الربح — الحالية: {money(income.net_profit)} · السابقة: {money(priorIncome.net_profit)}</b>
       </div>
-      {[["الإيرادات",income.revenues],["تكلفة المبيعات",income.cost_of_sales],["المصروفات التشغيلية والأخرى",income.operating_and_other_expenses]].map(([label,items])=><div key={label as string}>
+      {[["الإيرادات",income.revenues,priorIncome.revenues],["تكلفة المبيعات",income.cost_of_sales,priorIncome.cost_of_sales],["المصروفات التشغيلية والأخرى",income.operating_and_other_expenses,priorIncome.operating_and_other_expenses]].map(([label,items,priorItems])=><div key={label as string}>
         <h3>{label as string}</h3>
-        <div className="data-table-wrap"><table><thead><tr><th>كود الحساب</th><th>الحساب</th><th>القيمة</th><th>التفاصيل</th></tr></thead><tbody>{incomeRows(items as IncomeStatementReport["revenues"])}</tbody></table></div>
+        <div className="data-table-wrap"><table><thead><tr><th>كود الحساب</th><th>الحساب</th><th>السنة الحالية</th><th>السنة السابقة</th><th>التفاصيل</th></tr></thead><tbody>{incomeRows(items as IncomeStatementReport["revenues"],priorItems as IncomeStatementReport["revenues"])}</tbody></table></div>
       </div>)}
       <p className="asset-report-note">{income.note}</p>
       {ledgerError && <div className="error-banner">{ledgerError}</div>}
