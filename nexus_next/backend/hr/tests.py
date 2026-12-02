@@ -1879,3 +1879,38 @@ class SalaryIncreaseDecisionServiceTests(TestCase):
         decision.refresh_from_db()
         self.assertEqual(decision.status, self.Decision.Status.APPROVED)
         self.assertFalse(EmployeeSalaryHistory.objects.filter(employee=self.employee).exists())
+
+
+    def test_partial_unpaid_leave_prorates_basic_and_fixed_allowances(self):
+        employee = self.employee("EMP-UNPAID-PARTIAL")
+        LeaveRequest.objects.create(
+            employee=employee, kind=LeaveRequest.Kind.UNPAID,
+            start_date=date(2026, 1, 16), end_date=date(2026, 1, 30),
+            days=Decimal("15"), reason="إجازة بدون راتب جزئية",
+            status=LeaveRequest.Status.APPROVED,
+        )
+        cycle = self.cycle(date(2026, 1, 1))
+        regular_allowance = PayrollComponent.objects.create(
+            company=self.company, code="PART-REG", name_ar="بدل يتناسب مع أيام العمل",
+            kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
+        )
+        continuing_allowance = PayrollComponent.objects.create(
+            company=self.company, code="PART-CONT", name_ar="بدل يستمر أثناء الإجازة",
+            kind=PayrollComponent.Kind.EARNING, method=PayrollComponent.Method.FIXED,
+            pay_during_unpaid_leave=True,
+        )
+        EmployeeComponent.objects.create(
+            employee=employee, component=regular_allowance,
+            value=Decimal("600"), effective_from=date(2026, 1, 1),
+        )
+        EmployeeComponent.objects.create(
+            employee=employee, component=continuing_allowance,
+            value=Decimal("200"), effective_from=date(2026, 1, 1),
+        )
+
+        calculate_payroll_cycle(cycle.pk)
+        result = cycle.results.get(employee=employee)
+
+        self.assertEqual(result.lines.get(code_snapshot="BASIC").amount, Decimal("5000.00"))
+        self.assertEqual(result.lines.get(code_snapshot="PART-REG").amount, Decimal("300.00"))
+        self.assertEqual(result.lines.get(code_snapshot="PART-CONT").amount, Decimal("200.00"))
