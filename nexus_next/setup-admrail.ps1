@@ -102,6 +102,7 @@ try {
     } else {
         $ExistingRole = Invoke-Psql "postgres" "SELECT 1 FROM pg_roles WHERE rolname = 'admrail_app';"
         $DatabaseName = Read-DatabaseName "Enter the NEW AdmRail database name [admrail_db]"
+        $ExistingDb = Invoke-Psql "postgres" "SELECT 1 FROM pg_database WHERE datname = '$DatabaseName';"
         if ($ExistingRole -or $ExistingDb) {
             throw "The AdmRail application role or requested database ($DatabaseName) already exists. Nothing was changed. Choose a different database name or use Existing Client; do not delete existing data."
         }
@@ -280,7 +281,7 @@ catch {
     } elseif (Test-Path -LiteralPath $StateFile) {
         Write-Host "A protected first-time setup checkpoint was retained. Start Owner Toolkit > New Client and run Initialize/Resume again; it reuses the same generated credentials and checks the existing database before continuing." -ForegroundColor Yellow
     } else {
-        Write-Host "No resumable checkpoint exists. Do not rerun blindly and do not delete admrail_db or admrail_app; use diagnostics and contact support." -ForegroundColor Yellow
+        Write-Host "No resumable checkpoint exists. Do not rerun blindly or delete the selected database or admrail_app; use diagnostics and contact support." -ForegroundColor Yellow
     }
     Read-Host "Press Enter to close"
     exit 1
