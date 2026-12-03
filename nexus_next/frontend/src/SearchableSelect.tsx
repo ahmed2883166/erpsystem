@@ -46,7 +46,7 @@ export function SearchableSelect({ options, value, onChange, placeholder = "اخ
     {required && <span className="adm-picker-required" aria-hidden="true">*</span>}
     {open && <div className="adm-search-picker-popover" dir="rtl">
       <div className="adm-search-picker-search"><span aria-hidden="true">⌕</span><input ref={searchRef} type="search" value={query} placeholder="ابحث بالاسم أو الكود..." aria-label="ابحث داخل القائمة" onChange={event => { setQuery(event.target.value); setActive(0); setVisibleCount(MAX_VISIBLE_OPTIONS); }} onKeyDown={event => {
-        if (event.key === "ArrowDown") { event.preventDefault(); setActive(index => Math.min(index + 1, filtered.length - 1)); }
+        if (event.key === "ArrowDown") { event.preventDefault(); setActive(index => { const next = Math.min(index + 1, filtered.length - 1); if (next >= visibleCount) setVisibleCount(Math.min(next + 1, filtered.length)); return next; }); }
         else if (event.key === "ArrowUp") { event.preventDefault(); setActive(index => Math.max(index - 1, 0)); }
         else if (event.key === "Enter" && filtered[active]) { event.preventDefault(); choose(filtered[active]); }
         else if (event.key === "Escape") { event.preventDefault(); close(); triggerRef.current?.focus(); }
@@ -144,7 +144,8 @@ export function SearchableNativeSelect({ children, value, defaultValue, onChange
   const display = multiple ? (values.length ? `${values.length} عناصر محددة` : (placeholder || "اختر")) : (shown[0]?.label || placeholder || "اختر");
   return <div className={"adm-search-picker adm-search-native-picker" + (multiple ? " adm-search-picker-multiple" : "") + (className ? " " + className : "")} ref={root} style={style}>
     <select className="adm-search-picker-native-proxy" id={id ? id + "-native" : undefined} name={name} value={multiple ? values : (values[0] ?? "")} required={required} disabled={disabled} multiple={multiple} tabIndex={-1} aria-hidden="true" onChange={() => {}}>
-      {options.filter((option) => values.includes(option.value)).map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+      <option value="" />
+      {options.filter((option) => values.includes(option.value) && option.value !== "").map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
     </select>
     <button ref={triggerRef} id={id} type="button" className="adm-search-picker-trigger" role="combobox" aria-label={attributes["aria-label"] || placeholder || "اختر"} aria-expanded={open} aria-haspopup="listbox" aria-required={required} disabled={disabled} title={attributes.title} onClick={() => setOpen((current) => !current)}>
       <span className={values.length ? "adm-search-picker-value" : "adm-search-picker-placeholder"}><strong>{display}</strong>{multiple && values.length > 0 && <small>{shown.slice(0, 2).map((option) => option.label).join("، ")}{values.length > 2 ? " +" + (values.length - 2) : ""}</small>}</span><span className="adm-search-picker-chevron" aria-hidden="true">⌄</span>
@@ -152,7 +153,7 @@ export function SearchableNativeSelect({ children, value, defaultValue, onChange
     {required && <span className="adm-picker-required" aria-hidden="true">*</span>}
     {open && <div className="adm-search-picker-popover" dir="rtl">
       <div className="adm-search-picker-search"><span aria-hidden="true">⌕</span><input ref={searchRef} type="search" value={query} placeholder="ابحث بالاسم أو الكود..." aria-label="ابحث داخل القائمة" onChange={(event) => { setQuery(event.target.value); setActive(0); setVisibleCount(MAX_VISIBLE_OPTIONS); }} onKeyDown={(event) => {
-        if (event.key === "ArrowDown") { event.preventDefault(); setActive((index) => Math.min(index + 1, filtered.length - 1)); }
+        if (event.key === "ArrowDown") { event.preventDefault(); setActive((index) => { const next = Math.min(index + 1, filtered.length - 1); if (next >= visibleCount) setVisibleCount(Math.min(next + 1, filtered.length)); return next; }); }
         else if (event.key === "ArrowUp") { event.preventDefault(); setActive((index) => Math.max(index - 1, 0)); }
         else if (event.key === "Enter" && filtered[active]) { event.preventDefault(); choose(filtered[active]); }
         else if (event.key === "Escape") { event.preventDefault(); close(); triggerRef.current?.focus(); }
