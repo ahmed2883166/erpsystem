@@ -164,6 +164,8 @@ def _module_action_for_request(request, view):
     module = next((key for prefix, key in _MODULE_PREFIXES if module_path.startswith(prefix)), None)
     if module is None:
         return None, None
+    if module == "accounting" and view.__class__.__name__ == "TaxCodeViewSet":
+        module = "tax"
     if request.method in SAFE_METHODS:
         return module, "view"
     action = getattr(view, "action", None)
