@@ -863,3 +863,224 @@ body { margin:0; background:var(--ui-bg); color:var(--ui-text); }
 @media(prefers-reduced-motion:reduce) {
   .app-shell .sidebar,.app-shell .topbar,.app-shell button { transition:none!important; }
 }
+
+
+/* Dark appearance completion: module-specific legacy surfaces now use the same
+   semantic palette as the application shell without changing status meaning. */
+html[data-theme="dark"] .app-shell {
+  color-scheme:dark;
+  background:var(--ui-bg);
+  color:var(--ui-text);
+}
+html[data-theme="dark"] .app-shell .sidebar {
+  color:var(--ui-text);
+  background:var(--ui-surface)!important;
+  border-color:var(--ui-border)!important;
+}
+html[data-theme="dark"] .app-shell .sidebar .workspace,
+html[data-theme="dark"] .app-shell .sidebar .help-card,
+html[data-theme="dark"] .app-shell .sidebar .admin-link,
+html[data-theme="dark"] .app-shell .topbar .period-select,
+html[data-theme="dark"] .app-shell .user-identity,
+html[data-theme="dark"] .app-shell .account-tree-search,
+html[data-theme="dark"] .app-shell .account-tree-controls>select,
+html[data-theme="dark"] .app-shell .account-tree-shell,
+html[data-theme="dark"] .app-shell .account-role-item,
+html[data-theme="dark"] .app-shell .account-role-manager-row,
+html[data-theme="dark"] .app-shell .accounts-stat-grid article,
+html[data-theme="dark"] .app-shell .account-import-controls input[type=file],
+html[data-theme="dark"] .app-shell .account-role-manager-row select,
+html[data-theme="dark"] .app-shell .finance-balance-strip>div,
+html[data-theme="dark"] .app-shell .setup-company-summary>div,
+html[data-theme="dark"] .app-shell .dashboard-chart-panel,
+html[data-theme="dark"] .app-shell .dashboard-balance-panel,
+html[data-theme="dark"] .app-shell .inventory-overview-card,
+html[data-theme="dark"] .app-shell .access-overview-card,
+html[data-theme="dark"] .app-shell .treasury-summary-grid>div,
+html[data-theme="dark"] .app-shell .customer-statement,
+html[data-theme="dark"] .app-shell .report-drilldown,
+html[data-theme="dark"] .app-shell .journal-detail-inline,
+html[data-theme="dark"] .app-shell .payroll-slip,
+html[data-theme="dark"] .app-shell .hr-employee-table-scroll,
+html[data-theme="dark"] .app-shell .asset-form,
+html[data-theme="dark"] .app-shell .treasury-form,
+html[data-theme="dark"] .app-shell .inventory-form,
+html[data-theme="dark"] .app-shell .company-access-panel .customer-toolbar,
+html[data-theme="dark"] .app-shell .company-access-panel .inventory-form,
+html[data-theme="dark"] .app-shell .account-import-card,
+html[data-theme="dark"] .app-shell .account-role-manager,
+html[data-theme="dark"] .app-shell .setup-intro,
+html[data-theme="dark"] .app-shell .setup-subform,
+html[data-theme="dark"] .app-shell .company-profile-form {
+  color:var(--ui-text);
+  background:var(--ui-surface-raised);
+  border-color:var(--ui-border);
+}
+html[data-theme="dark"] .app-shell .sidebar .workspace select,
+html[data-theme="dark"] .app-shell .account-tree-controls>select,
+html[data-theme="dark"] .app-shell .account-role-manager-row select,
+html[data-theme="dark"] .app-shell .asset-form input,
+html[data-theme="dark"] .app-shell .asset-form select,
+html[data-theme="dark"] .app-shell .treasury-form input,
+html[data-theme="dark"] .app-shell .treasury-form select,
+html[data-theme="dark"] .app-shell .inventory-form input,
+html[data-theme="dark"] .app-shell .inventory-form select,
+html[data-theme="dark"] .app-shell .asset-report-filters input,
+html[data-theme="dark"] .app-shell .asset-report-filters select,
+html[data-theme="dark"] .app-shell .journal-form input,
+html[data-theme="dark"] .app-shell .journal-form select,
+html[data-theme="dark"] .app-shell .customer-form input,
+html[data-theme="dark"] .app-shell .customer-form select,
+html[data-theme="dark"] .app-shell .customer-form textarea {
+  color:var(--ui-text);
+  background:var(--ui-surface-muted);
+  border-color:var(--ui-border-strong);
+}
+html[data-theme="dark"] .app-shell .sidebar .workspace,
+html[data-theme="dark"] .app-shell .sidebar .help-card,
+html[data-theme="dark"] .app-shell .sidebar .admin-link,
+html[data-theme="dark"] .app-shell .sidebar .nav-item:hover,
+html[data-theme="dark"] .app-shell .sidebar .nav-item.nav-active,
+html[data-theme="dark"] .app-shell .sidebar .nav-group-toggle:hover,
+html[data-theme="dark"] .app-shell .sidebar .nav-group-active {
+  background:var(--ui-surface-muted)!important;
+  color:var(--ui-text)!important;
+}
+html[data-theme="dark"] .app-shell .sidebar .nav-item,
+html[data-theme="dark"] .app-shell .sidebar .nav-group-toggle,
+html[data-theme="dark"] .app-shell .sidebar .user-profile,
+html[data-theme="dark"] .app-shell .sidebar .workspace strong,
+html[data-theme="dark"] .app-shell .sidebar .workspace small,
+html[data-theme="dark"] .app-shell .sidebar .help-card,
+html[data-theme="dark"] .app-shell .sidebar .admin-link,
+html[data-theme="dark"] .app-shell .topbar,
+html[data-theme="dark"] .app-shell .topbar .breadcrumb,
+html[data-theme="dark"] .app-shell .topbar .period-select,
+html[data-theme="dark"] .app-shell .user-identity strong,
+html[data-theme="dark"] .app-shell .user-identity small {
+  color:var(--ui-text);
+  border-color:var(--ui-border);
+}
+html[data-theme="dark"] .app-shell .dashboard-hero,
+html[data-theme="dark"] .app-shell .accounts-hero {
+  background:linear-gradient(115deg,#14243b 0%,#1b385b 58%,#244d78 100%)!important;
+  color:#f4f8ff!important;
+}
+html[data-theme="dark"] .app-shell .dashboard-hero p,
+html[data-theme="dark"] .app-shell .accounts-hero p {
+  color:#c2d2e7!important;
+}
+html[data-theme="dark"] .app-shell .dashboard-hero-side,
+html[data-theme="dark"] .app-shell .accounts-hero-mark,
+html[data-theme="dark"] .app-shell .accounts-company-line span {
+  color:#dce9fa;
+  background:rgba(255,255,255,.08);
+  border-color:rgba(255,255,255,.16);
+}
+html[data-theme="dark"] .app-shell .account-import-heading>span,
+html[data-theme="dark"] .app-shell .account-role-manager-heading>span,
+html[data-theme="dark"] .app-shell .setup-step-heading>span,
+html[data-theme="dark"] .app-shell .inventory-overview-icon,
+html[data-theme="dark"] .app-shell .access-overview-icon {
+  color:var(--ui-primary);
+  background:var(--ui-blue-soft,var(--ui-surface-muted));
+}
+html[data-theme="dark"] .app-shell .account-import-summary span {
+  color:var(--ui-muted);
+  background:var(--ui-surface-muted);
+}
+html[data-theme="dark"] .app-shell .data-table-wrap,
+html[data-theme="dark"] .app-shell .journal-lines-wrap,
+html[data-theme="dark"] .app-shell .data-table-wrap table,
+html[data-theme="dark"] .app-shell .account-tree-shell {
+  background:var(--ui-surface);
+  border-color:var(--ui-border);
+}
+html[data-theme="dark"] .app-shell .data-table-wrap th,
+html[data-theme="dark"] .app-shell .journal-lines-table th,
+html[data-theme="dark"] .app-shell table thead th {
+  color:var(--ui-text)!important;
+  background:var(--ui-surface-muted)!important;
+  border-color:var(--ui-border-strong);
+}
+html[data-theme="dark"] .app-shell .data-table-wrap td,
+html[data-theme="dark"] .app-shell .journal-lines-table td,
+html[data-theme="dark"] .app-shell table th,
+html[data-theme="dark"] .app-shell table td {
+  color:var(--ui-text);
+  border-color:var(--ui-border);
+}
+html[data-theme="dark"] .app-shell .data-table-wrap tbody tr:nth-child(even),
+html[data-theme="dark"] .app-shell .journal-lines-table tbody tr:nth-child(even) {
+  background:var(--ui-surface-raised);
+}
+html[data-theme="dark"] .app-shell .data-table-wrap tbody tr:hover,
+html[data-theme="dark"] .app-shell .journal-lines-table tbody tr:hover,
+html[data-theme="dark"] .app-shell .account-tree-row:hover,
+html[data-theme="dark"] .app-shell .company-access-panel .data-table-wrap tbody tr:hover {
+  background:var(--ui-surface-muted);
+}
+html[data-theme="dark"] .app-shell .inventory-tabs button,
+html[data-theme="dark"] .app-shell .module-tabs button,
+html[data-theme="dark"] .app-shell .hr-tabs button,
+html[data-theme="dark"] .app-shell .monitor-tabs button {
+  color:var(--ui-muted);
+  background:var(--ui-surface-raised);
+  border-color:var(--ui-border);
+}
+html[data-theme="dark"] .app-shell .inventory-tabs button.active,
+html[data-theme="dark"] .app-shell .module-tabs button.active,
+html[data-theme="dark"] .app-shell .hr-tabs button.active,
+html[data-theme="dark"] .app-shell .monitor-tabs button.active {
+  color:var(--ui-primary);
+  background:var(--ui-surface-muted);
+  border-color:var(--ui-primary);
+}
+html[data-theme="dark"] .app-shell .status-pill.posted,
+html[data-theme="dark"] .app-shell .status-badge.success {
+  color:#9be2bd;
+  background:#1d4035;
+}
+html[data-theme="dark"] .app-shell .status-pill.draft,
+html[data-theme="dark"] .app-shell .coming-soon {
+  color:#f3d18b;
+  background:#493b25;
+}
+html[data-theme="dark"] .app-shell .status-pill.reversed,
+html[data-theme="dark"] .app-shell .status-badge.danger {
+  color:#ffb2b2;
+  background:#492d35;
+}
+html[data-theme="dark"] .app-shell .status-badge,
+html[data-theme="dark"] .app-shell .status-pill {
+  border-color:transparent;
+}
+html[data-theme="dark"] .app-shell .error-banner {
+  color:#ffb5b5;
+  background:#482b35;
+  border-color:#70404a;
+}
+html[data-theme="dark"] .app-shell .success-banner {
+  color:#9be2bd;
+  background:#1d4035;
+  border-color:#315f4e;
+}
+html[data-theme="dark"] .app-shell .warning-banner,
+html[data-theme="dark"] .app-shell .asset-report-note,
+html[data-theme="dark"] .app-shell .inventory-report-note {
+  color:var(--ui-muted);
+  background:var(--ui-surface-muted);
+  border-color:var(--ui-border);
+}
+html[data-theme="dark"] .app-shell .empty-state,
+html[data-theme="dark"] .app-shell .empty-message,
+html[data-theme="dark"] .app-shell .table-empty,
+html[data-theme="dark"] .app-shell .work-panel-head p,
+html[data-theme="dark"] .app-shell .asset-report-filters label {
+  color:var(--ui-muted);
+}
+html[data-theme="dark"] .app-shell .account-template-card {
+  color:var(--ui-text);
+  background:var(--ui-surface-raised);
+  border-color:var(--ui-border);
+}
