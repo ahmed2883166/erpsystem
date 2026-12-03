@@ -2314,3 +2314,16 @@ html { scrollbar-width: thin; scrollbar-color: #aebdd0 #f2f5f9; }
 .hr-employee-table-scroll thead th{position:sticky;top:0;z-index:2;background:var(--ui-surface,var(--surface,#f7f9fc));box-shadow:0 1px 0 var(--ui-border,#dfe6ef)}
 .hr-employee-table-scroll table{border-collapse:separate;border-spacing:0}
 @media(max-width:760px){.adm-search-picker-popover{max-height:min(320px,55vh)}.hr-employee-table-scroll{max-height:55vh}}
+
+
+/* Unified searchable picker for operational data lists across ERP modules. */
+.adm-search-native-picker{min-width:0}
+.adm-search-picker-native-proxy{position:absolute!important;inset-inline-start:0!important;top:0!important;width:1px!important;height:1px!important;min-height:1px!important;padding:0!important;opacity:0!important;pointer-events:none!important;border:0!important}
+.adm-search-native-picker .adm-search-picker-trigger{min-height:38px}
+.adm-search-native-picker .adm-search-picker-popover{max-height:min(360px,55vh)}
+.adm-search-native-picker .adm-search-picker-options{max-height:270px}
+.adm-search-native-picker .adm-search-picker-option{min-height:38px}
+.adm-search-native-picker .adm-search-picker-option-copy strong{font-size:12px}
+
+.adm-search-picker-more{flex:0 0 auto;margin:4px 8px;padding:7px 10px;border:1px solid var(--ui-border,#e3e9f1);border-radius:7px;background:var(--ui-surface,var(--surface,#fff));color:var(--admrail-blue,#2865c7);font-size:11px;cursor:pointer}
+.adm-search-picker-more:hover{background:var(--ui-surface-muted,var(--surface-hover,#f0f5fb))}
