@@ -638,3 +638,37 @@ body { margin:0; background:var(--ui-bg); color:var(--ui-text); }
 @media(prefers-reduced-motion:reduce) {
   .app-shell,.app-shell * { transition:none!important;animation:none!important;scroll-behavior:auto!important; }
 }
+
+
+/* Odoo-style page scrolling: reserve vertical scrolling for the page and true popovers. */
+.app-shell .modal-backdrop {
+  overflow: hidden !important;
+}
+.app-shell .journal-modal {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+.app-shell .system-monitor .data-table-wrap,
+.app-shell .account-import-preview .data-table-wrap,
+.app-shell .custom-export-preview .data-table-wrap,
+.app-shell .hr-employee-table-scroll {
+  max-height: none !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.app-shell .hr-employee-table-scroll thead th {
+  position: static !important;
+  top: auto !important;
+}
+.app-shell .custom-export-fields {
+  max-height: none !important;
+  overflow: visible !important;
+}
+.app-shell .inventory-tabs {
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  overscroll-behavior-x: contain;
+}
