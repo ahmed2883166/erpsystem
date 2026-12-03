@@ -168,6 +168,19 @@ class CompanySetupApiTests(APITestCase):
         self.assertEqual(customers.status_code, 403, customers.data)
         self.assertEqual(tax_codes.status_code, 403, tax_codes.data)
 
+    def test_screen_level_denials_block_direct_journal_and_fiscal_year_api_access(self):
+        CompanyMembership.objects.create(
+            user=self.user, company=self.company, role="admin", all_branches=True,
+            module_denials={"screen:journals": ["view"], "screen:fiscal-years": ["view"]},
+        )
+        self.client.force_authenticate(self.user)
+
+        journals = self.client.get(f"/api/accounting/journal-entries/?company={self.company.pk}")
+        fiscal_years = self.client.get(f"/api/setup/fiscal-years/?company={self.company.pk}")
+
+        self.assertEqual(journals.status_code, 403, journals.data)
+        self.assertEqual(fiscal_years.status_code, 403, fiscal_years.data)
+
     def test_branch_access_can_be_limited_to_selected_branches(self):
         company = Company.objects.create(
             code="BRANCH", name_ar="شركة الفروع", country="EG",
