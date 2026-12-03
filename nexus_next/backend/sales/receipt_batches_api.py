@@ -59,6 +59,17 @@ class CustomerReceiptBatchViewSet(SalesBaseViewSet):
         if not can_access_branch(self.request.user, batch.branch_id, batch.company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع سند القبض.")
 
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        self._check_batch_write_access(instance)
+        if instance.status != CustomerReceiptBatch.Status.DRAFT:
+            raise ValidationError("لا يمكن حذف سند قبض مجمع مرحّل أو معكوس.")
+        if instance.refunds.exists():
+            raise ValidationError("لا يمكن حذف سند قبض مرتبط بمردود؛ راجع مردود العميل أولاً.")
+        for allocation in instance.allocations.all():
+            allocation.delete()
+        instance.delete()
+
     @decorators.action(detail=True, methods=("post",))
     @transaction.atomic
     def post(self, request, pk=None):
