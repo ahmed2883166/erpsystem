@@ -1,6 +1,7 @@
 # Temporary CI validation branch: run Windows setup checks against current admrail-v2 source.
 # Re-run after aligning assertions with per-database role provisioning.
 # Keep Windows validation aligned with per-database generated application roles.
+# CI-only marker: validate the repaired setup script from the current AdmRail v2 head.
 name: AdmRail Windows PowerShell validation
 
 on:
