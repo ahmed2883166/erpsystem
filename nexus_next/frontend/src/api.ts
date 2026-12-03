@@ -1079,6 +1079,12 @@ export const stockApi = {
   pendingMovements: (companyId:number) => request<{count:number;truncated:boolean;results:StockMovement[]}>(`/api/inventory/movements/pending/?company=${companyId}`),
   // جلب حركات المخزون مرتبة من الأحدث.
   movements: (companyId: number) => request<StockMovement[]>(`/api/inventory/movements/recent/?company=${companyId}&limit=100`),
+  movementsPage: (companyId: number, page: number, pageSize = 50, search = "", status = "all") => {
+    const q = new URLSearchParams({ company: String(companyId), page: String(page), page_size: String(pageSize) });
+    if (search.trim()) q.set("search", search.trim());
+    if (status !== "all") q.set("status", status);
+    return request<ApiPageResult<StockMovement>>(`/api/inventory/movements/recent/?${q.toString()}`);
+  },
   // تحليل أعمار الحركة من قاعدة البيانات دون تنزيل سجل الحركات الكامل.
   stockAging: (companyId: number, branchId?: number) => request<InventoryStockAging>(`/api/inventory/balances/stock-aging/?company=${companyId}${branchId ? `&branch=${branchId}` : ""}`),
   // جلب مستندات الجرد الفعلي للشركة.
