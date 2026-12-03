@@ -183,6 +183,36 @@ class CompanySetupApiTests(APITestCase):
         self.assertEqual(fiscal_years.status_code, 403, fiscal_years.data)
         self.assertEqual(tax_codes.status_code, 403, tax_codes.data)
 
+    def test_report_screen_denials_block_direct_report_api_actions(self):
+        screen_keys = (
+            "trial-balance", "balance-sheet", "income-statement", "general-ledger",
+            "equity-changes", "cash-flow-direct", "cash-flow-indirect",
+            "expense-analysis", "cash-flow-activity", "party-statements",
+        )
+        CompanyMembership.objects.create(
+            user=self.user, company=self.company, role="admin", all_branches=True,
+            module_denials={f"screen:{key}": ["view"] for key in screen_keys},
+        )
+        self.client.force_authenticate(self.user)
+        company_query = f"?company={self.company.pk}&date_from=2026-01-01&date_to=2026-12-31"
+        endpoints = (
+            f"/api/accounting/journal-entries/trial-balance/{company_query}",
+            f"/api/accounting/journal-entries/balance-sheet/{company_query}",
+            f"/api/accounting/journal-entries/income-statement/{company_query}",
+            f"/api/accounting/journal-entries/general-ledger/{company_query}",
+            f"/api/accounting/journal-entries/changes-in-equity/{company_query}",
+            f"/api/accounting/journal-entries/direct-cash-flow/{company_query}",
+            f"/api/accounting/journal-entries/indirect-cash-flow/{company_query}",
+            f"/api/accounting/journal-entries/expense-analysis/{company_query}",
+            f"/api/treasury/transactions/cash-flow/{company_query}",
+            f"/api/sales-documents/invoices/customer-statement/{company_query}&customer=1",
+            f"/api/purchasing/invoices/supplier-statement/{company_query}&supplier=1",
+        )
+        for endpoint in endpoints:
+            with self.subTest(endpoint=endpoint):
+                response = self.client.get(endpoint)
+                self.assertEqual(response.status_code, 403, response.data)
+
     def test_branch_access_can_be_limited_to_selected_branches(self):
         company = Company.objects.create(
             code="BRANCH", name_ar="شركة الفروع", country="EG",
