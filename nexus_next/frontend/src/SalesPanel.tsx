@@ -95,6 +95,9 @@ const refreshSequence = useRef(0);
     } catch (reason) { if (requestId === refreshSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المبيعات."); }
     finally { if (requestId === refreshSequence.current) setBusy(false); }
   };
+  useEffect(() => {
+    setReceipts([]); setReceiptBatches([]); setReturns([]); setQuotations([]);
+  }, [companyId]);
   useEffect(() => { setTaxCodes([]); setCompanyProfile(null); setInvoiceLines(old => old.map(line => ({ ...line, tax_code: "", tax_rate: "0" }))); setQuoteLines(old => old.map(line => ({ ...line, tax_code: "", tax_rate: "0" }))); void refresh(); return () => { refreshSequence.current += 1; }; }, [companyId, tab]);
 
   const invoicedQuantityByDeliveryLine = useMemo(() => {
