@@ -2659,3 +2659,29 @@ html { scrollbar-width: thin; scrollbar-color: #aebdd0 #f2f5f9; }
   .sidebar { height: 100dvh; min-height: 0; overflow: hidden; }
   .navigation { min-height: 0; }
 }
+
+/* Consistent controls and personal account workspace. */
+.app-shell select {
+  border: 1px solid var(--admrail-border, #dce4ee);
+  border-radius: 9px;
+  background-color: var(--surface, #fff);
+  color: var(--text, #203047);
+  min-height: 38px;
+  padding: 7px 11px;
+  accent-color: var(--admrail-blue, #2865c7);
+}
+.app-shell select:focus-visible,
+.app-shell input:focus-visible,
+.app-shell textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--admrail-blue, #2865c7) 35%, transparent);
+  outline-offset: 1px;
+}
+.account-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.account-settings-grid > .journal-form { min-width: 0; align-content: start; }
+.account-settings-grid > .journal-form > h3 { margin: 0; color: var(--admrail-ink, #172b45); }
+.account-settings-grid > .journal-form > p { margin: 0; color: var(--text-muted, #718198); line-height: 1.7; }
+.account-settings-grid > .journal-form:last-child { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .account-settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .account-settings-grid > .journal-form:last-child { grid-column: auto; }
+}
