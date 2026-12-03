@@ -2,7 +2,7 @@
  * إدارة العملاء: البحث وعرض بيانات العملاء وإنشاءها وتعديلها.
  * تشمل بيانات التعريف والاتصال والحد الائتماني وشروط السداد.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AdmIcon from "./AdmIcon";
 import { formatMoney } from "./formatters";
 import CustomExcelExportButton from "./CustomExcelExportButton";
@@ -15,6 +15,7 @@ const money = (value: string) => formatMoney(value);
 // شاشة إدارة العملاء والبحث في السجل وفتح نموذج الإضافة أو التعديل.
 export default function CustomersPanel({ companyId }: Props) {
   const [rows, setRows] = useState<Customer[]>([]);
+  const refreshSequence = useRef(0);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ count: 0, next: null as string | null, previous: null as string | null });
   const [loading, setLoading] = useState(false);
@@ -49,13 +50,25 @@ export default function CustomersPanel({ companyId }: Props) {
 
   // تحميل صفحة العملاء المطلوبة من الخادم مع تطبيق البحث والحالة قبل إرجاع النتائج.
 const refresh = async (pageNumber = page) => {
-    if (!companyId) { setRows([]); setPage(1); setPagination({ count: 0, next: null, previous: null }); return; }
+    const requestId = ++refreshSequence.current;
+    const activeCompanyId = companyId;
+    const activeSearch = search;
+    const activeStatusFilter = statusFilter;
+    if (!activeCompanyId) {
+      setRows([]); setPage(1); setPagination({ count: 0, next: null, previous: null });
+      setLoading(false);
+      return;
+    }
     setLoading(true); setError("");
     try {
-      const result = await api.customerPage(companyId, pageNumber, 50, search, statusFilter);
+      const result = await api.customerPage(activeCompanyId, pageNumber, 50, activeSearch, activeStatusFilter);
+      if (requestId !== refreshSequence.current) return;
       setRows(result.results); setPagination({ count: result.count, next: result.next, previous: result.previous }); setPage(pageNumber);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل العملاء."); }
-    finally { setLoading(false); }
+    } catch (reason) {
+      if (requestId === refreshSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل العملاء.");
+    } finally {
+      if (requestId === refreshSequence.current) setLoading(false);
+    }
   };
 
   const refreshDiscountRules = async () => {
