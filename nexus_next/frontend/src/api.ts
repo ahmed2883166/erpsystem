@@ -2,6 +2,7 @@
  * طبقة الاتصال الخلفية للواجهة: تعريف أنواع البيانات ودوال طلب واجهات Django API.
  * توحّد مسارات الطلبات ومعالجة الاستجابات المستخدمة في شاشات النظام.
  */
+import { companyAccessErrorMessage } from "./companyAccessErrors";
 export type Currency = { id: number; code: string; name_ar: string; name_en: string; symbol: string; decimal_places: number; is_active: boolean };
 export type Company = { id: number; code: string; name_ar: string; name_en?: string; country: "EG" | "SA"; activity?: "commercial" | "service" | "medical" | "restaurants" | "industrial"; activities?: ("commercial" | "service" | "medical" | "restaurants" | "industrial")[]; activity_assignments?: { id: number; activity: "commercial" | "service" | "medical" | "restaurants" | "industrial"; is_active: boolean }[]; base_currency: number; base_currency_code: string; tax_registration_number?: string; address?: string; phone?: string; email?: string; is_active?: boolean; created_at?: string; updated_at?: string };
 export type BranchPurchasePolicy = { id:number; branch:number; branch_id:number; branch_name:string; purchase_enabled:boolean; restrict_suppliers:boolean; allowed_supplier_ids:number[]; updated_at:string };
@@ -267,9 +268,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       }
     } catch { /* بعض أخطاء الحماية تعيد صفحة HTML بدل JSON */ }
     if (response.status === 401 && !message) message = "انتهت جلسة الدخول. سجّل الدخول مرة أخرى.";
-    if (response.status === 403 && message === "لا تملك صلاحية الوصول إلى الشركة المحددة.") {
-      message = "لا توجد عضوية نشطة لحسابك في الشركة المحددة. اطلب من مالك المنصة أو مدير الشركة تفعيل عضويتك وإسناد دور مناسب. إذا كنت تستخدم حساب مالك المنصة، سجّل الدخول بحساب مدير الشركة لإدخال معاملات الشركة؛ لا يتم تجاوز عزل الشركات.";
-    }
+    if (response.status === 403) message = companyAccessErrorMessage(message);
     if (response.status === 403 && !message) message = "ليس لديك صلاحية لتنفيذ هذا الطلب.";
     throw Object.assign(new Error(message), { status: response.status });
   }
