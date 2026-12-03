@@ -438,3 +438,109 @@ class TotpLoginSecurityTests(TestCase):
         self.assertNotIn("mfa_required", response.json())
         self.user.refresh_from_db()
         self.assertFalse(self.user.totp_enabled)
+
+
+class SelfServiceAccountSecurityTests(TestCase):
+    MFA_KEY = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
+
+    def setUp(self):
+        self.override = override_settings(MFA_ENCRYPTION_KEY=self.MFA_KEY)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        self.user = get_user_model().objects.create_user(
+            username="self-service-user", password="strong-self-service-password",
+        )
+        currency = Currency.objects.create(code="EGP", name_ar="جنيه")
+        self.company = Company.objects.create(
+            code="SELF-SERVICE", name_ar="شركة اختبار", country="EG",
+            activity="commercial", base_currency=currency,
+        )
+        self.membership = CompanyMembership.objects.create(
+            user=self.user, company=self.company, role=CompanyMembership.Role.EMPLOYEE,
+        )
+        self.client.force_login(self.user)
+
+    @staticmethod
+    def _code(secret, counter):
+        import base64
+        import hashlib
+        import hmac
+        import struct
+        key = base64.b32decode(secret + "=" * ((8 - len(secret) % 8) % 8))
+        digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+        offset = digest[-1] & 0x0F
+        number = (struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1_000_000
+        return f"{number:06d}"
+
+    def test_user_can_update_only_own_display_name_and_email(self):
+        response = self.client.patch(
+            "/api/auth/profile/",
+            data=json.dumps({"display_name": "اسم الموظف", "email": "employee@example.test"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.display_name, "اسم الموظف")
+        self.assertEqual(self.user.email, "employee@example.test")
+        self.assertEqual(response.json()["user"]["id"], self.user.pk)
+
+    def test_user_can_change_own_password_with_current_password(self):
+        response = self.client.post(
+            "/api/auth/password/",
+            data=json.dumps({
+                "current_password": "strong-self-service-password",
+                "new_password": "A-new-strong-password-2026!",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("A-new-strong-password-2026!"))
+        self.assertTrue(self.client.get("/api/auth/session/").json()["authenticated"])
+
+    def test_optional_mfa_can_be_disabled_with_password_and_fresh_totp(self):
+        import time
+        from core.mfa import encrypt_totp_secret
+        secret = "JBSWY3DPEHPK3PXP"
+        counter = int(time.time() // 30)
+        self.user.totp_secret_encrypted = encrypt_totp_secret(secret)
+        self.user.totp_enabled = True
+        self.user.totp_last_counter = counter - 1
+        self.user.save(update_fields=["totp_secret_encrypted", "totp_enabled", "totp_last_counter"])
+        response = self.client.post(
+            "/api/auth/mfa/disable/",
+            data=json.dumps({
+                "current_password": "strong-self-service-password",
+                "token": self._code(secret, counter),
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.totp_enabled)
+        self.assertFalse(self.user.totp_secret_encrypted)
+        self.assertEqual(self.user.totp_recovery_codes, [])
+
+    def test_mandatory_mfa_cannot_be_disabled_by_company_admin(self):
+        import time
+        from core.mfa import encrypt_totp_secret
+        self.membership.role = CompanyMembership.Role.ADMIN
+        self.membership.all_branches = True
+        self.membership.save(update_fields=("role", "all_branches"))
+        secret = "JBSWY3DPEHPK3PXP"
+        counter = int(time.time() // 30)
+        self.user.totp_secret_encrypted = encrypt_totp_secret(secret)
+        self.user.totp_enabled = True
+        self.user.totp_last_counter = counter - 1
+        self.user.save(update_fields=["totp_secret_encrypted", "totp_enabled", "totp_last_counter"])
+        response = self.client.post(
+            "/api/auth/mfa/disable/",
+            data=json.dumps({
+                "current_password": "strong-self-service-password",
+                "token": self._code(secret, counter),
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403, response.content)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.totp_enabled)
