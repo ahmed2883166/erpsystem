@@ -672,3 +672,38 @@ body { margin:0; background:var(--ui-bg); color:var(--ui-text); }
   overflow-y: hidden !important;
   overscroll-behavior-x: contain;
 }
+
+
+/* Final contrast and interaction polish shared by all ERP modules. */
+.app-shell .data-table-wrap th,
+.app-shell .journal-lines-table th,
+.app-shell .table-scroll th,
+.app-shell .table-responsive th,
+.app-shell .dashboard-kpi-table th {
+  color:var(--ui-text)!important;
+}
+.app-shell :where(a:not(.nav-item):not(.admin-shortcut)) {
+  color:var(--ui-primary);
+  text-underline-offset:2px;
+}
+.app-shell :where(a:not(.nav-item):not(.admin-shortcut)):hover {
+  color:var(--ui-primary-hover);
+}
+.app-shell :where(.status-badge,.status-pill,.coming-soon,.status-label) {
+  border-color:var(--ui-border);
+}
+.app-shell :where(.data-table-wrap th,.data-table-wrap td) {
+  overflow-wrap:anywhere;
+}
+.app-shell :where(.data-table-wrap button,.table-toolbar button,.filter-bar button) {
+  white-space:nowrap;
+}
+.app-shell :where(.work-panel,.activity-panel,.report-panel,.settings-panel) {
+  min-width:0;
+}
+@media(max-width:760px) {
+  .app-shell .topbar-start { flex:1 1 auto; }
+  .app-shell .topbar-actions { flex:0 1 auto;min-width:0; }
+  .app-shell .topbar-actions>* { min-width:0; }
+  .app-shell .data-table-wrap { border-radius:8px!important; }
+}
