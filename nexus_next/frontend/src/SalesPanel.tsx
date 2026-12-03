@@ -550,7 +550,7 @@ const post = async (action: () => Promise<unknown>) => {
           {q.converted_delivery_number && <span>{q.converted_delivery_number}</span>}
         </div></td>
       </tr>)}
-    </tbody></table>{!quotationLoading && quotations.length===0 && <div className="table-empty">لا توجد عروض أسعار مطابقة.</div>}</div>
+    </tbody></table>{!quotationLoading && quotations.length===0 && <div className="table-empty">لا توجد عروض أسعار مطابقة.</div>}</div>}
     {tab === "quotations" && <div className="list-pagination"><span>إجمالي {quotationCount.toLocaleString("ar-EG")} · صفحة {quotationPage} · 50 سجلًا</span><div><button type="button" className="subtle-button" disabled={quotationLoading || !quotationHasPrevious} onClick={() => setQuotationPage(page => Math.max(1, page - 1))}>السابق</button><button type="button" className="subtle-button" disabled={quotationLoading || !quotationHasNext} onClick={() => setQuotationPage(page => page + 1)}>التالي</button></div></div>}
 
     {tab === "orders" && <div className="data-table-wrap"><table><thead><tr><th>رقم الأمر</th><th>العميل</th><th>تاريخ الأمر</th><th>التسليم المطلوب</th><th>أنشأ الأمر</th><th>اعتمد الأمر</th><th>الإجمالي</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>
