@@ -16,6 +16,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
+from core.pagination import OptionalPageNumberPagination
 from accounting.permissions import CompanyRolePermission
 from accounting.models import FxSubledgerRevaluation, JournalEntry, JournalLine
 from accounting.services import reverse_operational_journal
@@ -96,6 +97,8 @@ def _historical_sales_invoice_queryset(user, company_id):
 
 
 class SalesBaseViewSet(viewsets.ModelViewSet):
+    # Keep legacy array responses unless a list screen explicitly requests pagination.
+    pagination_class = OptionalPageNumberPagination
     permission_classes = (CompanyRolePermission,)
     write_roles = ("admin", "accountant", "sales_manager", "sales_officer")
 
