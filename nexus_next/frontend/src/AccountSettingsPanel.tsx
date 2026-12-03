@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { authApi, type SessionUser } from "./api";
 
+// Self-service controls are scoped to the authenticated account; the API enforces ownership.
+
 export default function AccountSettingsPanel({ user, onUserUpdated }: {
   user: SessionUser;
   onUserUpdated: (user: SessionUser) => void;
