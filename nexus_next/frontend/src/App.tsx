@@ -5,6 +5,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import LoginPanel from "./LoginPanel";
 import AdmIcon, { type AdmIconName } from "./AdmIcon";
+import { filterNavigationForRole } from "./navigationAccess";
 import DocumentAuditHistoryButton from "./DocumentAuditHistoryButton";
 import OwnerPortalPanel from "./OwnerPortalPanel";
 import AboutPanel from "./AboutPanel";
@@ -781,43 +782,10 @@ export default function App() {
   const [journalError, setJournalError] = useState("");
   const [draft, setDraft] = useState({ branch: "", fiscal_year: "", entry_number: "", entry_date: localISODate(), description: "", source_type: "manual" as "manual" | "opening" | "closing" });
   const [journalLines, setJournalLines] = useState<DraftLine[]>([{ account: "", debit: "", credit: "", description: "", cost_center: "" }, { account: "", debit: "", credit: "", description: "", cost_center: "" }]);
-  const visibleNavigation = useMemo(() => {
-    let roleNavigation = navigation;
-    if (membershipRole === "warehouse_clerk") {
-      roleNavigation = navigation.filter((item) => item.id === "inventory" || item.id === "about" || item.id === "my-account");
-    } else if (membershipRole === "internal_auditor") {
-      roleNavigation = navigation.filter((item) => !["hr", "setup", "backup", "approvals", "access"].includes(item.id) || item.id === "my-account");
-    } else if (membershipRole === "purchasing_manager" || membershipRole === "purchasing_officer") {
-      roleNavigation = navigation.filter((item) => ["purchasing", "suppliers", "inventory", "about", "my-account"].includes(item.id));
-    } else if (membershipRole === "sales_manager" || membershipRole === "sales_officer") {
-      roleNavigation = navigation.filter((item) => ["sales-workflow", "customers", "inventory", "about", "my-account"].includes(item.id));
-    } else if (membershipRole === "warehouse_manager") {
-      roleNavigation = navigation.filter((item) => ["inventory", "about", "my-account"].includes(item.id));
-    } else if (isHrOnlyRole(membershipRole)) {
-      const canReviewHrAudit = membershipRole === "hr_manager" || membershipRole === "hr_auditor";
-      roleNavigation = navigation.filter((item) =>
-        item.id === "hr" || item.id === "about" || item.id === "my-account" || (canReviewHrAudit && item.id === "audit")
-      );
-    }
-    const sectionModules: Partial<Record<Section, string>> = {
-      journals: "accounting", accounts: "accounting", "cost-centers": "accounting",
-      "fiscal-years": "accounting", accruals: "accounting",
-      customers: "customers", "sales-workflow": "sales", suppliers: "suppliers",
-      purchasing: "purchasing", inventory: "inventory", treasury: "treasury",
-      "fixed-assets": "fixed_assets", hr: "hr", "trial-balance": "reports",
-      "balance-sheet": "reports", "income-statement": "reports", "general-ledger": "reports",
-      "equity-changes": "reports", "cash-flow-activity": "reports", "cash-flow-direct": "reports",
-      "cash-flow-indirect": "reports", "expense-analysis": "reports", "party-statements": "reports",
-      "operational-reconciliation": "reports", tax: "tax",
-      approvals: "approvals", setup: "setup",
-    };
-    return roleNavigation.filter((item) => {
-      const module = sectionModules[item.id];
-      const moduleVisible = !module || !(membershipModuleDenials[module] || []).includes("view");
-      const screenVisible = !(membershipModuleDenials[`screen:${item.id}`] || []).includes("view");
-      return moduleVisible && screenVisible;
-    });
-  }, [membershipRole, membershipModuleDenials]);
+  const visibleNavigation = useMemo(
+    () => filterNavigationForRole(navigation, membershipRole, membershipModuleDenials),
+    [membershipRole, membershipModuleDenials],
+  );
   const current = useMemo(() => visibleNavigation.find((item) => item.id === active), [active, visibleNavigation]);
 
   useEffect(() => {
