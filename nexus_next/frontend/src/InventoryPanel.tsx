@@ -33,6 +33,13 @@ export default function InventoryPanel({ companyId, currency = "", activityAssig
   const [reorderForm, setReorderForm] = useState({ product: "", warehouse: "", min_stock: "0" });
   const [locations, setLocations] = useState<InventoryLocation[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
+  const [movementCount, setMovementCount] = useState(0);
+  const [movementPage, setMovementPage] = useState(1);
+  const [movementHasNext, setMovementHasNext] = useState(false);
+  const [movementHasPrevious, setMovementHasPrevious] = useState(false);
+  const [movementLoading, setMovementLoading] = useState(false);
+  const movementPageSequence = useRef(0);
+  const [movementReload, setMovementReload] = useState(0);
   const [movementStatusFilter, setMovementStatusFilter] = useState<"all" | "draft" | "posted">("all");
   const [stockAgeFilter, setStockAgeFilter] = useState<"all" | "active" | "slow" | "very_slow" | "stagnant" | "unknown">("all");
   const [balances, setBalances] = useState<StockBalance[]>([]);
@@ -81,9 +88,8 @@ const refresh = async () => {
     if (!activeCompanyId) { setBusy(false); return; }
     setBusy(true); setError("");
     try {
-      const [p, c, u, w, l, m, b, a, ar, ws, br, ct, sa, rs] = await Promise.all([
+      const [p, c, u, w, l, b, a, ar, ws, br, ct, sa, rs] = await Promise.all([
         inventoryApi.products(activeCompanyId), inventoryApi.categories(activeCompanyId), inventoryApi.units(activeCompanyId), inventoryApi.warehouses(activeCompanyId), inventoryApi.locations(activeCompanyId),
-        activeTab === "movements" ? stockApi.movements(activeCompanyId) : Promise.resolve([] as StockMovement[]),
         [ "balances", "reorder", "reports" ].includes(activeTab) ? stockApi.balances(activeCompanyId) : Promise.resolve([] as StockBalance[]),
         api.accounts(activeCompanyId), accountRoleApi.list(activeCompanyId),
         activeTab === "reorder" ? inventoryApi.warehouseProductSettings(activeCompanyId) : Promise.resolve([] as WarehouseProductSetting[]),
@@ -94,7 +100,6 @@ const refresh = async () => {
       ]);
       if (requestId !== refreshSequence.current) return;
       setProducts(p); setCategories(c); setUnits(u); setWarehouses(w); setLocations(l);
-      if (tab === "movements") setMovements(m);
       if ([ "balances", "reorder", "reports" ].includes(tab)) setBalances(b);
       setAccounts(a); setRoleAssignments(ar); setBranches(br);
       if (tab === "reorder") { setWarehouseSettings(ws); setReorderSuggestions(rs); }
@@ -118,9 +123,28 @@ const refresh = async () => {
     }
   };
   useEffect(() => {
-    setMovements([]); setBalances([]); setWarehouseSettings([]); setCounts([]); setStockAging(null); setReorderSuggestions(null);
+    setMovements([]); setMovementCount(0); setMovementPage(1); setBalances([]); setWarehouseSettings([]); setCounts([]); setStockAging(null); setReorderSuggestions(null);
+    movementPageSequence.current += 1;
   }, [companyId]);
   useEffect(() => { void refresh(); }, [companyId, tab]);
+  useEffect(() => {
+    if (!companyId || tab !== "movements") { movementPageSequence.current += 1; return; }
+    const requestId = ++movementPageSequence.current;
+    setMovementLoading(true);
+    stockApi.movementsPage(companyId, movementPage, 50, search, movementStatusFilter)
+      .then((result) => {
+        if (requestId !== movementPageSequence.current) return;
+        setMovements(result.results);
+        setMovementCount(result.count);
+        setMovementHasNext(Boolean(result.next));
+        setMovementHasPrevious(Boolean(result.previous));
+      })
+      .catch((reason) => {
+        if (requestId === movementPageSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل حركات المخزون.");
+      })
+      .finally(() => { if (requestId === movementPageSequence.current) setMovementLoading(false); });
+    return () => { movementPageSequence.current += 1; };
+  }, [companyId, tab, movementPage, search, movementStatusFilter, movementReload]);
   // تصدير بطاقة حركة الصنف إلى CSV متوافق مع Excel مع حماية الصيغ.
   const exportStockCard = () => {
     if (!stockCard) return;
@@ -261,7 +285,7 @@ const submit = async (event: React.FormEvent) => {
         setStockForm((old) => ({ ...old, movement_number: "", notes: "" }));
         setStockLines([{ product: String(products.find((item) => item.product_type === "goods" && item.is_active)?.id || ""), quantity: "1", unit_cost: "0", expiry_date: "" }]);
       }
-      setShowForm(false); await refresh();
+      setShowForm(false); await refresh(); setMovementReload((value) => value + 1);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر حفظ البيانات."); }
     finally { setBusy(false); }
   };
@@ -271,7 +295,7 @@ const submit = async (event: React.FormEvent) => {
     { id: "units", label: "وحدات القياس", count: units.length },
     { id: "warehouses", label: "المخازن", count: warehouses.length },
     { id: "locations", label: "مواقع التخزين", count: locations.length },
-    { id: "movements", label: "آخر 100 حركة", count: movements.length },
+    { id: "movements", label: "حركات المخزون", count: movementCount },
     { id: "transfers", label: "التحويل بين الفروع", count: 0 },
     { id: "counts", label: "الجرد الفعلي", count: counts.length },
     { id: "balances", label: "أرصدة المخزون", count: balances.length },
@@ -287,7 +311,7 @@ const submit = async (event: React.FormEvent) => {
     <div className="inventory-overview-grid" aria-label="ملخص المخزون">
       <div className="inventory-overview-card"><span className="inventory-overview-icon"><AdmIcon name="inventory" size={19} /></span><div className="inventory-overview-copy"><span>الأصناف المسجلة</span><strong>{products.length.toLocaleString("ar-EG")}</strong></div></div>
       <div className="inventory-overview-card"><span className="inventory-overview-icon"><AdmIcon name="suppliers" size={19} /></span><div className="inventory-overview-copy"><span>المخازن</span><strong>{warehouses.length.toLocaleString("ar-EG")}</strong></div></div>
-      <div className="inventory-overview-card"><span className="inventory-overview-icon"><AdmIcon name="refresh" size={19} /></span><div className="inventory-overview-copy"><span>الحركات المحمّلة</span><strong>{movements.length.toLocaleString("ar-EG")}</strong></div></div>
+      <div className="inventory-overview-card"><span className="inventory-overview-icon"><AdmIcon name="refresh" size={19} /></span><div className="inventory-overview-copy"><span>إجمالي الحركات</span><strong>{movementCount.toLocaleString("ar-EG")}</strong></div></div>
       <div className="inventory-overview-card"><span className="inventory-overview-icon"><AdmIcon name="reports" size={19} /></span><div className="inventory-overview-copy"><span>أرصدة الأصناف</span><strong>{balances.length.toLocaleString("ar-EG")}</strong></div></div>
     </div>
     <div className="inventory-tabs">{tabs.map((item) => <button key={item.id} className={tab === item.id ? "inventory-tab active" : "inventory-tab"} onClick={() => { setTab(item.id); setShowForm(false); setSearch(""); }}>{item.label}<b>{item.count}</b></button>)}</div>
@@ -357,7 +381,7 @@ const submit = async (event: React.FormEvent) => {
       </>}
       <div className="inventory-actions"><button className="primary-button" disabled={busy} type="submit"><>{busy ? "جارٍ الحفظ…" : <><AdmIcon name="save" size={16} /> حفظ</>}</></button><button className="subtle-button" type="button" onClick={() => setShowForm(false)}>إلغاء</button></div>
     </form>}
-    <div className="table-toolbar" style={tab === "transfers" ? { display: "none" } : undefined}><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث سريع…" /><span className="module-count">{busy ? "جارٍ التحديث…" : "تحديث"}</span><button className="subtle-button" onClick={() => void refresh()}><AdmIcon name="refresh" size={16} /></button></div>
+    <div className="table-toolbar" style={tab === "transfers" ? { display: "none" } : undefined}><input value={search} onChange={(e) => { setSearch(e.target.value); setMovementPage(1); }} placeholder="بحث سريع…" /><span className="module-count">{busy ? "جارٍ التحديث…" : "تحديث"}</span><button className="subtle-button" onClick={() => void refresh()}><AdmIcon name="refresh" size={16} /></button></div>
     <div className="data-table-wrap" style={tab === "transfers" ? { display: "none" } : undefined}>
       {tab === "products" && <table><thead><tr><th>الكود</th><th>الصنف</th><th>الباركود</th><th>النوع</th><th>تصنيف المخزون</th><th>الوحدة</th><th>سعر البيع</th><th>طريقة التقييم</th><th>الحالة</th></tr></thead><tbody>{filteredProducts.map((p) => <tr key={p.id}><td className="code-cell">{p.code}</td><td>{p.name_ar}</td><td>{p.barcode || "—"}</td><td>{p.product_type === "goods" ? "مخزني" : "خدمة"}</td><td>{p.stock_class === "raw_material" ? "مواد خام" : p.stock_class === "finished_goods" ? "منتجات تامة" : p.stock_class === "operating_supplies" ? "مستلزمات تشغيل" : p.stock_class === "spare_parts" ? "قطع غيار" : "—"}</td><td>{p.unit_name}</td><td>{formatMoney(p.sale_price)}</td><td>{p.costing_method === "fifo" ? "FIFO" : "متوسط مرجح"}</td><td><span className={p.is_active ? "customer-status-active" : "customer-status-inactive"}>{p.is_active ? "نشط" : "موقوف"}</span></td></tr>)}</tbody></table>}
       {tab === "categories" && <table><thead><tr><th>الكود</th><th>اسم المجموعة</th><th>الحالة</th></tr></thead><tbody>{categories.filter((x) => `${x.code} ${x.name_ar}`.toLowerCase().includes(search.toLowerCase())).map((x) => <tr key={x.id}><td className="code-cell">{x.code}</td><td>{x.name_ar}</td><td>{x.is_active ? "نشط" : "موقوف"}</td></tr>)}</tbody></table>}
@@ -370,11 +394,14 @@ const submit = async (event: React.FormEvent) => {
       {tab === "locations" && <table><thead><tr><th>المخزن</th><th>الكود</th><th>اسم الموقع</th><th>النوع</th><th>الموقع الأب</th><th>الحالة</th></tr></thead><tbody>{locations.filter((x) => `${x.code} ${x.name_ar} ${x.warehouse_name}`.toLowerCase().includes(search.toLowerCase())).map((x) => <tr key={x.id}><td>{x.warehouse_name}</td><td className="code-cell">{x.code}</td><td>{x.name_ar}</td><td>{{ floor: "دور", area: "منطقة", rack: "رف", bin: "خانة" }[x.location_type]}</td><td>{locations.find((parent) => parent.id === x.parent)?.name_ar || "—"}</td><td>{x.is_active ? "نشط" : "موقوف"}</td></tr>)}</tbody></table>}
       {tab === "movements" && <>
         <div className="inventory-tabs movement-status-filters" role="group" aria-label="تصفية حالة الحركات">
-          <button type="button" className={movementStatusFilter === "all" ? "inventory-tab active" : "inventory-tab"} onClick={() => setMovementStatusFilter("all")}>كل الحركات <b>{movements.length}</b></button>
-          <button type="button" className={movementStatusFilter === "draft" ? "inventory-tab active" : "inventory-tab"} onClick={() => setMovementStatusFilter("draft")}>المعلقة <b>{movements.filter((m) => m.status === "draft").length}</b></button>
-          <button type="button" className={movementStatusFilter === "posted" ? "inventory-tab active" : "inventory-tab"} onClick={() => setMovementStatusFilter("posted")}>المرحّلة <b>{movements.filter((m) => m.status === "posted").length}</b></button>
+          <button type="button" className={movementStatusFilter === "all" ? "inventory-tab active" : "inventory-tab"} onClick={() => { setMovementStatusFilter("all"); setMovementPage(1); }}>كل الحركات</button>
+          <button type="button" className={movementStatusFilter === "draft" ? "inventory-tab active" : "inventory-tab"} onClick={() => { setMovementStatusFilter("draft"); setMovementPage(1); }}>المعلقة</button>
+          <button type="button" className={movementStatusFilter === "posted" ? "inventory-tab active" : "inventory-tab"} onClick={() => { setMovementStatusFilter("posted"); setMovementPage(1); }}>المرحّلة</button>
         </div>
-        <table><thead><tr><th>رقم الحركة</th><th>النوع</th><th>سبب التسوية</th><th>التاريخ</th><th>من</th><th>إلى</th><th>أنشأها</th><th>رحّلها</th><th>وقت الترحيل</th><th>الأصناف</th><th>قيمة الحركة</th><th>قيود اليومية</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>{movements.filter((m) => (movementStatusFilter === "all" || m.status === movementStatusFilter) && `${m.movement_number} ${m.notes}`.toLowerCase().includes(search.toLowerCase())).map((m) => <tr key={m.id}><td className="code-cell">{m.movement_number}</td><td>{{ receipt: "استلام", issue: "صرف", sup_return: "مرتجع مورد", sup_rev: "عكس مرتجع مورد", sal_rev: "عكس مردود مبيعات", transfer: "تحويل", adjustment: "تسوية" }[m.movement_type]}</td><td>{m.movement_type === "adjustment" ? (({ count: "جرد فعلي", damage: "تالف", expired: "منتهي الصلاحية", write_off: "شطب أو إعدام", other: "أخرى" } as Record<string, string>)[m.adjustment_reason] || "—") : "—"}</td><td>{m.movement_date}</td><td>{m.source_warehouse_name || "—"}</td><td>{m.destination_warehouse_name || "—"}</td><td>{m.created_by_name || "غير مسجل في السجل القديم"}</td><td>{m.posted_by_name || (m.status === "posted" ? "غير مسجل في السجل القديم" : "لم تُرحّل بعد")}</td><td>{m.posted_at ? new Date(m.posted_at).toLocaleString("ar-EG") : "—"}</td><td>{m.lines.length}</td><td>{formatMoney(sumDecimalToFixed(m.lines.map((line) => line.cost_amount || "0"), 4))}</td><td>{m.journal_entries.length ? m.journal_entries.map((entry) => entry.entry_number).join("، ") : "—"}</td><td>{m.status === "posted" ? "مرحّلة" : "مسودة"}</td><td><DocumentAuditHistoryButton companyId={companyId} documentId={m.id} documentType="inventory.stockmovement" /> {m.status === "draft" ? <button className="subtle-button" disabled={busy} onClick={async () => { setBusy(true); setError(""); try { await stockApi.postMovement(m.id); await refresh(); } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر ترحيل الحركة."); } finally { setBusy(false); } }}>ترحيل</button> : "—"}</td></tr>)}</tbody></table>
+        <table><thead><tr><th>رقم الحركة</th><th>النوع</th><th>سبب التسوية</th><th>التاريخ</th><th>من</th><th>إلى</th><th>أنشأها</th><th>رحّلها</th><th>وقت الترحيل</th><th>الأصناف</th><th>قيمة الحركة</th><th>قيود اليومية</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>{movements.map((m) => <tr key={m.id}><td className="code-cell">{m.movement_number}</td><td>{{ receipt: "استلام", issue: "صرف", sup_return: "مرتجع مورد", sup_rev: "عكس مرتجع مورد", sal_rev: "عكس مردود مبيعات", transfer: "تحويل", adjustment: "تسوية" }[m.movement_type]}</td><td>{m.movement_type === "adjustment" ? (({ count: "جرد فعلي", damage: "تالف", expired: "منتهي الصلاحية", write_off: "شطب أو إعدام", other: "أخرى" } as Record<string, string>)[m.adjustment_reason] || "—") : "—"}</td><td>{m.movement_date}</td><td>{m.source_warehouse_name || "—"}</td><td>{m.destination_warehouse_name || "—"}</td><td>{m.created_by_name || "غير مسجل في السجل القديم"}</td><td>{m.posted_by_name || (m.status === "posted" ? "غير مسجل في السجل القديم" : "لم تُرحّل بعد")}</td><td>{m.posted_at ? new Date(m.posted_at).toLocaleString("ar-EG") : "—"}</td><td>{m.lines.length}</td><td>{formatMoney(sumDecimalToFixed(m.lines.map((line) => line.cost_amount || "0"), 4))}</td><td>{m.journal_entries.length ? m.journal_entries.map((entry) => entry.entry_number).join("، ") : "—"}</td><td>{m.status === "posted" ? "مرحّلة" : "مسودة"}</td><td><DocumentAuditHistoryButton companyId={companyId} documentId={m.id} documentType="inventory.stockmovement" /> {m.status === "draft" ? <button className="subtle-button" disabled={busy} onClick={async () => { setBusy(true); setError(""); try { await stockApi.postMovement(m.id); await refresh(); setMovementReload((value) => value + 1); } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر ترحيل الحركة."); } finally { setBusy(false); } }}>ترحيل</button> : "—"}</td></tr>)}</tbody></table>
+        {movementLoading && <div className="table-empty">جارٍ تحميل الحركات…</div>}
+        {!movementLoading && !movements.length && <div className="table-empty">لا توجد حركات مطابقة للبحث أو الحالة المحددة.</div>}
+        <div className="list-pagination"><span>إجمالي {movementCount.toLocaleString("ar-EG")} · صفحة {movementPage} · 50 سجلًا</span><div><button type="button" className="subtle-button" disabled={movementLoading || !movementHasPrevious} onClick={() => setMovementPage((page) => Math.max(1, page - 1))}>السابق</button><button type="button" className="subtle-button" disabled={movementLoading || !movementHasNext} onClick={() => setMovementPage((page) => page + 1)}>التالي</button></div></div>
       </>}
       {tab === "counts" && <div className="inventory-reports">
         <section className="activity-panel inventory-report-section">
