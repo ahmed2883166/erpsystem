@@ -8,6 +8,7 @@ import AdmIcon, { type AdmIconName } from "./AdmIcon";
 import DocumentAuditHistoryButton from "./DocumentAuditHistoryButton";
 import OwnerPortalPanel from "./OwnerPortalPanel";
 import AboutPanel from "./AboutPanel";
+import AccountSettingsPanel from "./AccountSettingsPanel";
 import { formatMoney, sumDecimalToFixed } from "./formatters";
 import { api, authApi, salesApi, purchasingApi, treasuryApi, type Account, type Branch, type Company, type FiscalYear, type Journal, type TrialBalance, type CustomerAging, type SupplierAging, type CashFlowReport, type DirectCashFlowReport, type IndirectCashFlowReport, type BalanceSheetReport, type IncomeStatementReport, type GeneralLedgerReport, type EquityChangesReport, type TaxCode, type ThemePreference, type CostCenter, type CompanyMembership, type SessionUser } from "./api";
 const BackupPanel = lazy(() => import("./BackupPanel"));
@@ -48,7 +49,7 @@ const localISODate = () => {
   return `${year}-${month}-${day}`;
 };
 
-type Section = "overview" | "journals" | "accounts" | "cost-centers" | "fiscal-years" | "accruals" | "reports" | "tax" | "backup" | "customers" | "sales-workflow" | "suppliers" | "purchasing" | "inventory" | "treasury" | "fixed-assets" | "hr" | "setup" | "audit" | "approvals" | "access" | "about";
+type Section = "overview" | "journals" | "accounts" | "cost-centers" | "fiscal-years" | "accruals" | "reports" | "tax" | "backup" | "customers" | "sales-workflow" | "suppliers" | "purchasing" | "inventory" | "treasury" | "fixed-assets" | "hr" | "setup" | "audit" | "approvals" | "access" | "about" | "my-account";
 type DraftLine = { account: string; debit: string; credit: string; description: string; cost_center: string };
 
 // تجهيز ملف CSV للتنزيل مع تنسيق القيم وحماية النصوص من كسر الأعمدة.
@@ -90,6 +91,7 @@ const navigation: { id: Section; label: string; icon: string; group: string }[] 
   { id: "approvals", label: "الموافقات وحدود الخصم", icon: "approvals", group: "الإدارة" },
   { id: "access", label: "المستخدمون والصلاحيات", icon: "users", group: "الإدارة" },
   { id: "about", label: "حول البرنامج وحقوق الملكية", icon: "about", group: "الإدارة" },
+  { id: "my-account", label: "حسابي وبياناتي", icon: "users", group: "الإدارة" },
 ];
 const hrOnlyRoles: CompanyMembership["role"][] = [
   "hr_manager", "hr_officer", "payroll_officer", "attendance_officer", "hr_auditor", "employee",
@@ -709,7 +711,7 @@ export default function App() {
   const [active, setActive] = useState<Section>("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [openNavGroups, setOpenNavGroups] = useState<string[]>(["الرئيسية"]);
+  const [openNavGroups, setOpenNavGroups] = useState<string[]>(["الرئيسية", "المحاسبة"]);
 
   // Keep the mobile drawer modal to touch and keyboard users while it is open.
   useEffect(() => {
@@ -763,16 +765,16 @@ export default function App() {
   const [journalLines, setJournalLines] = useState<DraftLine[]>([{ account: "", debit: "", credit: "", description: "", cost_center: "" }, { account: "", debit: "", credit: "", description: "", cost_center: "" }]);
   const visibleNavigation = useMemo(() => {
     if (membershipRole === "warehouse_clerk") {
-      return navigation.filter((item) => item.id === "inventory" || item.id === "about");
+      return navigation.filter((item) => item.id === "inventory" || item.id === "about" || item.id === "my-account");
     }
     if (membershipRole === "internal_auditor") {
-      return navigation.filter((item) => !["hr", "setup", "backup", "approvals", "access"].includes(item.id));
+      return navigation.filter((item) => !["hr", "setup", "backup", "approvals", "access"].includes(item.id) || item.id === "my-account");
     }
     if (membershipRole === "purchasing_manager" || membershipRole === "purchasing_officer") {
-      return navigation.filter((item) => ["purchasing", "suppliers", "inventory", "about"].includes(item.id));
+      return navigation.filter((item) => ["purchasing", "suppliers", "inventory", "about", "my-account"].includes(item.id));
     }
     if (membershipRole === "sales_manager" || membershipRole === "sales_officer") {
-      return navigation.filter((item) => ["sales-workflow", "customers", "inventory", "about"].includes(item.id));
+      return navigation.filter((item) => ["sales-workflow", "customers", "inventory", "about", "my-account"].includes(item.id));
     }
     if (membershipRole === "warehouse_manager") {
       return navigation.filter((item) => ["inventory", "about"].includes(item.id));
@@ -780,7 +782,7 @@ export default function App() {
     if (isHrOnlyRole(membershipRole)) {
       const canReviewHrAudit = membershipRole === "hr_manager" || membershipRole === "hr_auditor";
       return navigation.filter((item) =>
-        item.id === "hr" || item.id === "about" || (canReviewHrAudit && item.id === "audit")
+        item.id === "hr" || item.id === "about" || item.id === "my-account" || (canReviewHrAudit && item.id === "audit")
       );
     }
     return navigation;
@@ -1148,6 +1150,7 @@ const postDraft = async (entry: Journal) => {
           {active === "access" && <Suspense fallback={panelFallback}><CompanyAccessPanel companyId={companyId} /></Suspense>}
           {active === "setup" && <Suspense fallback={panelFallback}><CompanySetupPanel companies={companies} companyId={companyId} onCompanyCreated={(company) => { setCompanies((rows) => [...rows, company]); setCompanyId(company.id); setActive("setup"); }} onCompanyUpdated={(company) => setCompanies((rows) => rows.map((row) => row.id === company.id ? company : row))} onStructureChanged={async () => { if (!companyId) return; try { const [branchRows, yearRows] = await Promise.all([api.branches(companyId), api.fiscalYears(companyId)]); setBranches(branchRows.filter((row) => row.company === companyId)); setFiscalYears(yearRows.filter((row) => row.company === companyId)); setDraft((old) => ({ ...old, branch: String(branchRows.find((row) => row.is_active)?.id || ""), fiscal_year: String(yearRows.find((row) => row.status === "open")?.id || "") })); } catch (reason) { setJournalError(reason instanceof Error ? reason.message : "تعذر تحديث إعدادات الفرع والسنة المالية."); } }} /></Suspense>}
           {active === "about" && <AboutPanel />}
+          {active === "my-account" && currentUser && <AccountSettingsPanel user={currentUser} onUserUpdated={setCurrentUser} />}
           {journalModal && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setJournalModal(false); }}>
             <section className="journal-modal journal-entry-workspace" role="dialog" aria-modal="true" aria-labelledby="journal-title">
               <div className="modal-heading"><div><h2 id="journal-title">{reviewingJournal ? "مراجعة القيد قبل الحفظ" : "إنشاء قيد يومية"}</h2><p>{reviewingJournal ? "راجع بيانات القيد وإجمالياته، ثم احفظه كمسودة دون ترحيل." : "أدخل البيانات والتفاصيل ثم انتقل إلى المراجعة قبل الحفظ."}</p></div><button type="button" className="icon-button" onClick={() => setJournalModal(false)} aria-label="إغلاق">×</button></div>
