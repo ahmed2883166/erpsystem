@@ -155,6 +155,19 @@ class CompanySetupApiTests(APITestCase):
         self.assertEqual([row["id"] for row in response.data], [allowed.pk])
         self.assertNotIn(hidden.pk, [row["id"] for row in response.data])
 
+    def test_module_view_denial_blocks_customer_and_tax_api_access(self):
+        CompanyMembership.objects.create(
+            user=self.user, company=self.company, role="accountant", all_branches=True,
+            module_denials={"customers": ["view"], "tax": ["view"]},
+        )
+        self.client.force_authenticate(self.user)
+
+        customers = self.client.get(f"/api/sales/customers/?company={self.company.pk}")
+        tax_codes = self.client.get(f"/api/accounting/tax-codes/?company={self.company.pk}")
+
+        self.assertEqual(customers.status_code, 403, customers.data)
+        self.assertEqual(tax_codes.status_code, 403, tax_codes.data)
+
     def test_branch_access_can_be_limited_to_selected_branches(self):
         company = Company.objects.create(
             code="BRANCH", name_ar="شركة الفروع", country="EG",
