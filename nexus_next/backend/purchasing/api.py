@@ -1588,6 +1588,10 @@ class SupplierReturnViewSet(PurchaseBaseViewSet):
         movement = StockMovement.objects.select_for_update().get(pk=document.stock_movement_id)
         if movement.status != StockMovement.Status.DRAFT:
             raise ValidationError("لا يمكن حذف المرتجع لأن حركة المخزون المرتبطة به ليست مسودة.")
+        # SupplierReturnLine protects both the return header and its
+        # StockMovementLine. Remove only the editable draft links first;
+        # then remove the draft header and its now-unreferenced movement.
+        document.lines.all().delete()
         document.delete()
         movement.delete()
 
