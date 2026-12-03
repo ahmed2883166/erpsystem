@@ -22,7 +22,7 @@ export default function HrEmployeeProfilePanel({
   const canEditFamily = ["admin", "accountant", "hr_manager", "hr_officer"].includes(membershipRole || "");
   const canEditContract = ["admin", "accountant", "hr_manager", "hr_officer"].includes(membershipRole || "");
   const canEditEvents = ["admin", "hr_manager"].includes(membershipRole || "");
-  const canViewContractSalary = ["admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor", "employee"].includes(membershipRole || "");
+  const canViewContractSalary = ["admin", "accountant", "hr_manager", "hr_auditor", "employee"].includes(membershipRole || "");
   const canViewCompensation = ["admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor", "employee"].includes(membershipRole || "");
   const [employeeId, setEmployeeId] = useState("");
   const [family, setFamily] = useState<HrEmployeeFamilyMember[]>([]);
