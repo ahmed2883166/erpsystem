@@ -39,6 +39,13 @@ export default function SalesPanel({ companyId }: Props) {
   const [receiptBatches, setReceiptBatches] = useState<CustomerReceiptBatch[]>([]);
   const [returns, setReturns] = useState<SalesReturn[]>([]);
   const [quotations, setQuotations] = useState<SalesQuotation[]>([]);
+  const [quotationPage, setQuotationPage] = useState(1);
+  const [quotationCount, setQuotationCount] = useState(0);
+  const [quotationHasNext, setQuotationHasNext] = useState(false);
+  const [quotationHasPrevious, setQuotationHasPrevious] = useState(false);
+  const [quotationLoading, setQuotationLoading] = useState(false);
+  const quotationPageSequence = useRef(0);
+  const [quotationReload, setQuotationReload] = useState(0);
   const [editingQuotationId,setEditingQuotationId]=useState<number|null>(null);
   const [companyProfile, setCompanyProfile] = useState<Company|null>(null);
   const [printTarget, setPrintTarget] = useState<{kind:"delivery"|"invoice"|"quotation"|"receipt"|"return"|"receipt_batch";id:number}|null>(null);
@@ -73,13 +80,12 @@ const refreshSequence = useRef(0);
     const requestId = ++refreshSequence.current;
     setBusy(true); setError("");
     try {
-      const [c, p, w, b, d, i, r, sr, t, ta, cur, fx, q, so, companyRows, rb] = await Promise.all([
+      const [c, p, w, b, d, i, r, sr, t, ta, cur, fx, so, companyRows, rb] = await Promise.all([
         api.customers(companyId), inventoryApi.products(companyId), inventoryApi.warehouses(companyId), api.allBranches(companyId),
         salesApi.deliveries(companyId), salesApi.invoices(companyId),
         tab === "receipts" ? salesApi.receipts(companyId) : Promise.resolve([] as CustomerReceipt[]),
         tab === "returns" ? salesApi.returns(companyId) : Promise.resolve([] as SalesReturn[]),
         api.taxCodes(companyId), treasuryApi.accounts(companyId), api.currencies(), api.exchangeRates(companyId),
-        tab === "quotations" ? salesApi.quotations(companyId) : Promise.resolve([] as SalesQuotation[]),
         salesApi.orders(companyId), api.companies(),
         tab === "receipt-batches" ? salesApi.receiptBatches(companyId) : Promise.resolve([] as CustomerReceiptBatch[]),
       ]);
@@ -88,9 +94,8 @@ const refreshSequence = useRef(0);
       setCustomers(c); setProducts(p); setWarehouses(w); setBranches(b); setDeliveries(d); setOrders(so); setInvoices(i);
       if (tab === "receipts") setReceipts(r);
       if (tab === "returns") setReturns(sr);
-      if (tab === "quotations") setQuotations(q);
       if (tab === "receipt-batches") setReceiptBatches(rb);
-      setCompanyProfile(activeCompany); setTaxCodes(t.filter(x => x.is_active && x.category !== "reverse_charge" && x.country === activeCompany?.country)); setTreasuryAccounts(ta.filter(x => x.is_active)); setCurrencies(cur.filter(x => x.is_active)); setExchangeRates(fx);
+      setCompanyProfile(activeCompany); setQuotationReload(value => value + 1); setTaxCodes(t.filter(x => x.is_active && x.category !== "reverse_charge" && x.country === activeCompany?.country)); setTreasuryAccounts(ta.filter(x => x.is_active)); setCurrencies(cur.filter(x => x.is_active)); setExchangeRates(fx);
       setReceiptForm((old) => ({ ...old, payment_account: String(ta.find(x => x.is_active && x.kind === old.method)?.account || "") }));
     } catch (reason) { if (requestId === refreshSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المبيعات."); }
     finally { if (requestId === refreshSequence.current) setBusy(false); }
@@ -99,6 +104,30 @@ const refreshSequence = useRef(0);
     setReceipts([]); setReceiptBatches([]); setReturns([]); setQuotations([]);
   }, [companyId]);
   useEffect(() => { setTaxCodes([]); setCompanyProfile(null); setInvoiceLines(old => old.map(line => ({ ...line, tax_code: "", tax_rate: "0" }))); setQuoteLines(old => old.map(line => ({ ...line, tax_code: "", tax_rate: "0" }))); void refresh(); return () => { refreshSequence.current += 1; }; }, [companyId, tab]);
+
+  const loadQuotationPage = async (pageNumber = quotationPage) => {
+    if (!companyId || tab !== "quotations") return;
+    const requestId = ++quotationPageSequence.current;
+    setQuotationLoading(true);
+    try {
+      const result = await salesApi.quotationsPage(companyId, pageNumber, 50, search);
+      if (requestId !== quotationPageSequence.current) return;
+      setQuotations(result.results);
+      setQuotationCount(result.count);
+      setQuotationHasNext(Boolean(result.next));
+      setQuotationHasPrevious(Boolean(result.previous));
+      setQuotationPage(pageNumber);
+    } catch (reason) {
+      if (requestId === quotationPageSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل عروض الأسعار.");
+    } finally {
+      if (requestId === quotationPageSequence.current) setQuotationLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (tab !== "quotations") { quotationPageSequence.current += 1; return; }
+    void loadQuotationPage(quotationPage);
+    return () => { quotationPageSequence.current += 1; };
+  }, [companyId, tab, search, quotationPage, quotationReload]);
 
   const invoicedQuantityByDeliveryLine = useMemo(() => {
     const totals = new Map<number, number>();
@@ -389,7 +418,7 @@ const post = async (action: () => Promise<unknown>) => {
     </div>}
     {tab === "reports" && <SalesReportsPanel companyId={companyId} customers={customers} products={products} branches={branches} />}
     {tab === "receipt-batches" && <CustomerReceiptBatchesPanel companyId={companyId} customers={customers} invoices={invoices} treasuryAccounts={treasuryAccounts} onRefresh={refresh} onPrint={batch=>setPrintTarget({kind:"receipt_batch",id:batch.id})} />}
-    <div className="customer-toolbar" style={{display:tab === "reports" || tab === "receipt-batches" ? "none" : undefined}}><div className="customer-count">عدد المستندات <strong>{(tab === "orders" ? orders : tab === "deliveries" ? deliveries : tab === "invoices" ? invoices : tab === "receipts" ? receipts : tab === "returns" ? returns : tab === "quotations" ? quotations : []).length.toLocaleString("ar-EG")}</strong></div><input placeholder="بحث برقم المستند أو العميل…" value={search} onChange={e => setSearch(e.target.value)} /><button type="button" className="subtle-button" disabled={busy} onClick={() => void refresh()}><AdmIcon name="refresh" size={16} /> تحديث</button><button type="button" className="primary-button" disabled={busy || tab === "aging" || tab === "reports" || tab === "receipt-batches"} onClick={() => { if (showForm) { setEditingInvoiceId(null); setInvoiceLines([]); setInvoiceForm(old => ({...old, delivery:"", invoice_number:""})); } if (tab === "quotations") { setEditingQuotationId(null); setQuoteForm(old => ({...old, customer:"", quotation_number:"", notes:""})); setQuoteLines([{product:"",quantity:"1",unit_price:"0",tax_rate:"0",tax_code:"",discount_percent:""}]); } setShowForm(v => !v); }}>{showForm ? "إغلاق النموذج" : tab === "orders" ? "أمر بيع جديد" : tab === "deliveries" ? "إذن تسليم جديد" : tab === "invoices" ? "فاتورة جديدة" : tab === "receipts" ? "سند قبض جديد" : tab === "returns" ? "مردود مبيعات جديد" : tab === "quotations" ? "عرض سعر جديد" : "التقرير"}</button></div>
+    <div className="customer-toolbar" style={{display:tab === "reports" || tab === "receipt-batches" ? "none" : undefined}}><div className="customer-count">عدد المستندات <strong>{(tab === "orders" ? orders : tab === "deliveries" ? deliveries : tab === "invoices" ? invoices : tab === "receipts" ? receipts : tab === "returns" ? returns : tab === "quotations" ? { length: quotationCount } : []).length.toLocaleString("ar-EG")}</strong></div><input placeholder="بحث برقم المستند أو العميل…" value={search} onChange={e => { setSearch(e.target.value); setQuotationPage(1); }} /><button type="button" className="subtle-button" disabled={busy} onClick={() => void refresh()}><AdmIcon name="refresh" size={16} /> تحديث</button><button type="button" className="primary-button" disabled={busy || tab === "aging" || tab === "reports" || tab === "receipt-batches"} onClick={() => { if (showForm) { setEditingInvoiceId(null); setInvoiceLines([]); setInvoiceForm(old => ({...old, delivery:"", invoice_number:""})); } if (tab === "quotations") { setEditingQuotationId(null); setQuoteForm(old => ({...old, customer:"", quotation_number:"", notes:""})); setQuoteLines([{product:"",quantity:"1",unit_price:"0",tax_rate:"0",tax_code:"",discount_percent:""}]); } setShowForm(v => !v); }}>{showForm ? "إغلاق النموذج" : tab === "orders" ? "أمر بيع جديد" : tab === "deliveries" ? "إذن تسليم جديد" : tab === "invoices" ? "فاتورة جديدة" : tab === "receipts" ? "سند قبض جديد" : tab === "returns" ? "مردود مبيعات جديد" : tab === "quotations" ? "عرض سعر جديد" : "التقرير"}</button></div>
 
     {showForm && tab === "orders" && <form className="inventory-form" onSubmit={createOrder}>
       <label>العميل<SearchableNativeSelect required value={orderForm.customer} onChange={e=>setOrderForm({...orderForm,customer:e.target.value})}><option value="">اختر العميل</option>{customers.filter(x=>x.is_active).map(x=><option key={x.id} value={x.id}>{x.code} · {x.name_ar}</option>)}</SearchableNativeSelect></label>
@@ -511,7 +540,7 @@ const post = async (action: () => Promise<unknown>) => {
     </form>}
 
     {tab === "quotations" && <div className="data-table-wrap"><table><thead><tr><th>رقم العرض</th><th>العميل</th><th>التاريخ</th><th>صالح حتى</th><th>أنشأ العرض</th><th>أرسل العرض</th><th>قبِل العرض</th><th>الخصم</th><th>الإجمالي</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>
-      {quotations.filter(q=>[q.quotation_number,q.customer_name].join(" ").toLowerCase().includes(search.toLowerCase())).map(q=><tr key={q.id}>
+      {quotations.map(q=><tr key={q.id}>
         <td className="code-cell">{q.quotation_number}</td><td>{q.customer_name}</td><td>{q.quotation_date}</td><td>{q.valid_until}</td><td>{q.created_by_name || "غير مسجل في السجل القديم"}</td><td>{q.sent_by_name || "—"}</td><td>{q.accepted_by_name || q.rejected_by_name || "—"}</td><td>{money(q.discount_total)}</td><td>{money(q.grand_total)}</td>
         <td><span className={statusPill(q.status)}>{q.status==="draft"?"مسودة":q.status==="sent"?"مرسل":q.status==="accepted"?"مقبول":q.status==="rejected"?"مرفوض":q.status==="expired"?"منتهي":"تم التحويل"}</span></td>
         <td><div className="table-actions"><DocumentAuditHistoryButton companyId={companyId} documentId={q.id} documentType="sales.salesquotation" /><button className="subtle-button" type="button" onClick={()=>setPrintTarget({kind:"quotation",id:q.id})}>معاينة / طباعة</button>
@@ -521,7 +550,8 @@ const post = async (action: () => Promise<unknown>) => {
           {q.converted_delivery_number && <span>{q.converted_delivery_number}</span>}
         </div></td>
       </tr>)}
-    </tbody></table>{!busy && quotations.length===0 && <div className="table-empty">لا توجد عروض أسعار.</div>}</div>}
+    </tbody></table>{!quotationLoading && quotations.length===0 && <div className="table-empty">لا توجد عروض أسعار مطابقة.</div>}</div>}
+    {tab === "quotations" && <div className="list-pagination"><span>إجمالي {quotationCount.toLocaleString("ar-EG")} · صفحة {quotationPage} · 50 سجلًا</span><div><button type="button" className="subtle-button" disabled={quotationLoading || !quotationHasPrevious} onClick={() => setQuotationPage(page => Math.max(1, page - 1))}>السابق</button><button type="button" className="subtle-button" disabled={quotationLoading || !quotationHasNext} onClick={() => setQuotationPage(page => page + 1)}>التالي</button></div></div>}
 
     {tab === "orders" && <div className="data-table-wrap"><table><thead><tr><th>رقم الأمر</th><th>العميل</th><th>تاريخ الأمر</th><th>التسليم المطلوب</th><th>أنشأ الأمر</th><th>اعتمد الأمر</th><th>الإجمالي</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>
       {orders.filter(o=>[o.order_number,o.customer_name].join(" ").toLowerCase().includes(search.toLowerCase())).map(o=><tr key={o.id}>
