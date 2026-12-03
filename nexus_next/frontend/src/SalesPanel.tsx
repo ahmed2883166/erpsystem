@@ -38,6 +38,13 @@ export default function SalesPanel({ companyId }: Props) {
   const [receipts, setReceipts] = useState<CustomerReceipt[]>([]);
   const [receiptBatches, setReceiptBatches] = useState<CustomerReceiptBatch[]>([]);
   const [returns, setReturns] = useState<SalesReturn[]>([]);
+  const [returnPage, setReturnPage] = useState(1);
+  const [returnCount, setReturnCount] = useState(0);
+  const [returnHasNext, setReturnHasNext] = useState(false);
+  const [returnHasPrevious, setReturnHasPrevious] = useState(false);
+  const [returnLoading, setReturnLoading] = useState(false);
+  const returnPageSequence = useRef(0);
+  const [returnReload, setReturnReload] = useState(0);
   const [quotations, setQuotations] = useState<SalesQuotation[]>([]);
   const [quotationPage, setQuotationPage] = useState(1);
   const [quotationCount, setQuotationCount] = useState(0);
@@ -80,11 +87,10 @@ const refreshSequence = useRef(0);
     const requestId = ++refreshSequence.current;
     setBusy(true); setError("");
     try {
-      const [c, p, w, b, d, i, r, sr, t, ta, cur, fx, so, companyRows, rb] = await Promise.all([
+      const [c, p, w, b, d, i, r, t, ta, cur, fx, so, companyRows, rb] = await Promise.all([
         api.customers(companyId), inventoryApi.products(companyId), inventoryApi.warehouses(companyId), api.allBranches(companyId),
         salesApi.deliveries(companyId), salesApi.invoices(companyId),
         tab === "receipts" ? salesApi.receipts(companyId) : Promise.resolve([] as CustomerReceipt[]),
-        tab === "returns" ? salesApi.returns(companyId) : Promise.resolve([] as SalesReturn[]),
         api.taxCodes(companyId), treasuryApi.accounts(companyId), api.currencies(), api.exchangeRates(companyId),
         salesApi.orders(companyId), api.companies(),
         tab === "receipt-batches" ? salesApi.receiptBatches(companyId) : Promise.resolve([] as CustomerReceiptBatch[]),
@@ -93,15 +99,14 @@ const refreshSequence = useRef(0);
       const activeCompany = companyRows.find(x=>x.id===companyId)||null;
       setCustomers(c); setProducts(p); setWarehouses(w); setBranches(b); setDeliveries(d); setOrders(so); setInvoices(i);
       if (tab === "receipts") setReceipts(r);
-      if (tab === "returns") setReturns(sr);
       if (tab === "receipt-batches") setReceiptBatches(rb);
-      setCompanyProfile(activeCompany); setQuotationReload(value => value + 1); setTaxCodes(t.filter(x => x.is_active && x.category !== "reverse_charge" && x.country === activeCompany?.country)); setTreasuryAccounts(ta.filter(x => x.is_active)); setCurrencies(cur.filter(x => x.is_active)); setExchangeRates(fx);
+      setCompanyProfile(activeCompany); setQuotationReload(value => value + 1); setReturnReload(value => value + 1); setTaxCodes(t.filter(x => x.is_active && x.category !== "reverse_charge" && x.country === activeCompany?.country)); setTreasuryAccounts(ta.filter(x => x.is_active)); setCurrencies(cur.filter(x => x.is_active)); setExchangeRates(fx);
       setReceiptForm((old) => ({ ...old, payment_account: String(ta.find(x => x.is_active && x.kind === old.method)?.account || "") }));
     } catch (reason) { if (requestId === refreshSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المبيعات."); }
     finally { if (requestId === refreshSequence.current) setBusy(false); }
   };
   useEffect(() => {
-    setReceipts([]); setReceiptBatches([]); setReturns([]); setQuotations([]);
+    setReceipts([]); setReceiptBatches([]); setReturns([]); setReturnPage(1); setReturnCount(0); setQuotations([]);
   }, [companyId]);
   useEffect(() => { setTaxCodes([]); setCompanyProfile(null); setInvoiceLines(old => old.map(line => ({ ...line, tax_code: "", tax_rate: "0" }))); setQuoteLines(old => old.map(line => ({ ...line, tax_code: "", tax_rate: "0" }))); void refresh(); return () => { refreshSequence.current += 1; }; }, [companyId, tab]);
 
@@ -129,6 +134,30 @@ const refreshSequence = useRef(0);
     return () => { quotationPageSequence.current += 1; };
   }, [companyId, tab, search, quotationPage, quotationReload]);
 
+  const loadReturnPage = async (pageNumber = returnPage) => {
+    if (!companyId || tab !== "returns") return;
+    const requestId = ++returnPageSequence.current;
+    setReturnLoading(true);
+    try {
+      const result = await salesApi.returnsPage(companyId, pageNumber, 50, search);
+      if (requestId !== returnPageSequence.current) return;
+      setReturns(result.results);
+      setReturnCount(result.count);
+      setReturnHasNext(Boolean(result.next));
+      setReturnHasPrevious(Boolean(result.previous));
+      setReturnPage(pageNumber);
+    } catch (reason) {
+      if (requestId === returnPageSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل مردودات المبيعات.");
+    } finally {
+      if (requestId === returnPageSequence.current) setReturnLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (tab !== "returns") { returnPageSequence.current += 1; return; }
+    void loadReturnPage(returnPage);
+    return () => { returnPageSequence.current += 1; };
+  }, [companyId, tab, search, returnPage, returnReload]);
+
   const invoicedQuantityByDeliveryLine = useMemo(() => {
     const totals = new Map<number, number>();
     invoices.forEach(invoice => invoice.invoice_lines.forEach(line => {
@@ -147,7 +176,6 @@ const refreshSequence = useRef(0);
   const filteredDeliveries = deliveries.filter(x => [x.delivery_number, x.customer_name, x.warehouse_name].join(" ").toLowerCase().includes(search.toLowerCase()));
   const filteredInvoices = invoices.filter(x => [x.invoice_number, x.customer_name, x.delivery_number].join(" ").toLowerCase().includes(search.toLowerCase()));
   const filteredReceipts = receipts.filter(x => [x.receipt_number, x.customer_name, x.invoice_number].join(" ").toLowerCase().includes(search.toLowerCase()));
-  const filteredReturns = returns.filter(x => [x.return_number,x.customer_name,x.invoice_number].join(" ").toLowerCase().includes(search.toLowerCase()));
 
   const findRate = (currencyId: string, onDate: string) => exchangeRates
     .filter(rate => rate.currency === Number(currencyId) && rate.rate_date <= onDate)
@@ -392,7 +420,7 @@ const post = async (action: () => Promise<unknown>) => {
       <button type="button" className={tab === "deliveries" ? "inventory-tab active" : "inventory-tab"} onClick={() => { setTab("deliveries"); setShowForm(false); setEditingInvoiceId(null); }}>أذون التسليم <b>{deliveries.length}</b></button>
       <button type="button" className={tab === "invoices" ? "inventory-tab active" : "inventory-tab"} onClick={() => { setTab("invoices"); setShowForm(false); setEditingInvoiceId(null); }}>فواتير المبيعات <b>{invoices.length}</b></button>
       <button type="button" className={tab === "receipts" ? "inventory-tab active" : "inventory-tab"} onClick={() => { setTab("receipts"); setShowForm(false); setEditingInvoiceId(null); }}>سندات القبض <b>{receipts.length}</b></button>
-      <button type="button" className={tab === "returns" ? "inventory-tab active" : "inventory-tab"} onClick={() => { setTab("returns"); setShowForm(false); setEditingInvoiceId(null); }}>مردودات المبيعات <b>{returns.length}</b></button>
+      <button type="button" className={tab === "returns" ? "inventory-tab active" : "inventory-tab"} onClick={() => { setTab("returns"); setShowForm(false); setEditingInvoiceId(null); }}>مردودات المبيعات <b>{returnCount.toLocaleString("ar-EG")}</b></button>
       <button type="button" className={tab === "aging" ? "inventory-tab active" : "inventory-tab"} onClick={() => { setTab("aging"); setShowForm(false); setEditingInvoiceId(null); setAging(null); }}>أعمار مديونية العملاء</button>
       <button type="button" className={tab === "reports" ? "inventory-tab active" : "inventory-tab"} onClick={() => { setTab("reports"); setShowForm(false); setEditingInvoiceId(null); }}>تقارير المبيعات</button>
       <button type="button" className={tab === "receipt-batches" ? "inventory-tab active" : "inventory-tab"} onClick={() => { setTab("receipt-batches"); setShowForm(false); setEditingInvoiceId(null); }}>تحصيل مجمع / دفعات مقدمة</button>
@@ -418,7 +446,7 @@ const post = async (action: () => Promise<unknown>) => {
     </div>}
     {tab === "reports" && <SalesReportsPanel companyId={companyId} customers={customers} products={products} branches={branches} />}
     {tab === "receipt-batches" && <CustomerReceiptBatchesPanel companyId={companyId} customers={customers} invoices={invoices} treasuryAccounts={treasuryAccounts} onRefresh={refresh} onPrint={batch=>setPrintTarget({kind:"receipt_batch",id:batch.id})} />}
-    <div className="customer-toolbar" style={{display:tab === "reports" || tab === "receipt-batches" ? "none" : undefined}}><div className="customer-count">عدد المستندات <strong>{(tab === "orders" ? orders : tab === "deliveries" ? deliveries : tab === "invoices" ? invoices : tab === "receipts" ? receipts : tab === "returns" ? returns : tab === "quotations" ? { length: quotationCount } : []).length.toLocaleString("ar-EG")}</strong></div><input placeholder="بحث برقم المستند أو العميل…" value={search} onChange={e => { setSearch(e.target.value); setQuotationPage(1); }} /><button type="button" className="subtle-button" disabled={busy} onClick={() => void refresh()}><AdmIcon name="refresh" size={16} /> تحديث</button><button type="button" className="primary-button" disabled={busy || tab === "aging" || tab === "reports" || tab === "receipt-batches"} onClick={() => { if (showForm) { setEditingInvoiceId(null); setInvoiceLines([]); setInvoiceForm(old => ({...old, delivery:"", invoice_number:""})); } if (tab === "quotations") { setEditingQuotationId(null); setQuoteForm(old => ({...old, customer:"", quotation_number:"", notes:""})); setQuoteLines([{product:"",quantity:"1",unit_price:"0",tax_rate:"0",tax_code:"",discount_percent:""}]); } setShowForm(v => !v); }}>{showForm ? "إغلاق النموذج" : tab === "orders" ? "أمر بيع جديد" : tab === "deliveries" ? "إذن تسليم جديد" : tab === "invoices" ? "فاتورة جديدة" : tab === "receipts" ? "سند قبض جديد" : tab === "returns" ? "مردود مبيعات جديد" : tab === "quotations" ? "عرض سعر جديد" : "التقرير"}</button></div>
+    <div className="customer-toolbar" style={{display:tab === "reports" || tab === "receipt-batches" ? "none" : undefined}}><div className="customer-count">عدد المستندات <strong>{(tab === "orders" ? orders : tab === "deliveries" ? deliveries : tab === "invoices" ? invoices : tab === "receipts" ? receipts : tab === "returns" ? { length: returnCount } : tab === "quotations" ? { length: quotationCount } : []).length.toLocaleString("ar-EG")}</strong></div><input placeholder="بحث برقم المستند أو العميل…" value={search} onChange={e => { setSearch(e.target.value); setQuotationPage(1); setReturnPage(1); }} /><button type="button" className="subtle-button" disabled={busy} onClick={() => void refresh()}><AdmIcon name="refresh" size={16} /> تحديث</button><button type="button" className="primary-button" disabled={busy || tab === "aging" || tab === "reports" || tab === "receipt-batches"} onClick={() => { if (showForm) { setEditingInvoiceId(null); setInvoiceLines([]); setInvoiceForm(old => ({...old, delivery:"", invoice_number:""})); } if (tab === "quotations") { setEditingQuotationId(null); setQuoteForm(old => ({...old, customer:"", quotation_number:"", notes:""})); setQuoteLines([{product:"",quantity:"1",unit_price:"0",tax_rate:"0",tax_code:"",discount_percent:""}]); } setShowForm(v => !v); }}>{showForm ? "إغلاق النموذج" : tab === "orders" ? "أمر بيع جديد" : tab === "deliveries" ? "إذن تسليم جديد" : tab === "invoices" ? "فاتورة جديدة" : tab === "receipts" ? "سند قبض جديد" : tab === "returns" ? "مردود مبيعات جديد" : tab === "quotations" ? "عرض سعر جديد" : "التقرير"}</button></div>
 
     {showForm && tab === "orders" && <form className="inventory-form" onSubmit={createOrder}>
       <label>العميل<SearchableNativeSelect required value={orderForm.customer} onChange={e=>setOrderForm({...orderForm,customer:e.target.value})}><option value="">اختر العميل</option>{customers.filter(x=>x.is_active).map(x=><option key={x.id} value={x.id}>{x.code} · {x.name_ar}</option>)}</SearchableNativeSelect></label>
@@ -571,7 +599,7 @@ const post = async (action: () => Promise<unknown>) => {
       <div className="inventory-form-actions inventory-wide"><button className="primary-button" type="submit" disabled={busy||!fxForm.rate}>{busy?"جارٍ التقييم…":"حفظ وإثبات فرق العملة"}</button><button className="subtle-button" type="button" onClick={()=>setFxInvoice(null)}>إغلاق</button></div>
       {fxHistory.length>0&&<div className="data-table-wrap inventory-wide"><table><thead><tr><th>تاريخ التقييم</th><th>سعر الصرف</th><th>الرصيد الأجنبي</th><th>الفرق</th><th>القيد</th><th>الحالة</th></tr></thead><tbody>{fxHistory.map(row=><tr key={row.id}><td>{row.revaluation_date}</td><td>{row.rate}</td><td>{money(row.foreign_balance)}</td><td>{money(row.difference)}</td><td>{row.journal_number||"—"}</td><td>{row.status==="reversed"?"معكوس":row.status==="no_difference"?"دون فرق":"مرحّل"}</td></tr>)}</tbody></table></div>}
     </form>}
-    {tab === "returns" && <div className="data-table-wrap"><table><thead><tr><th>رقم المردود</th><th>العميل</th><th>الفاتورة</th><th>التاريخ</th><th>أنشأ المردود</th><th>رحّل المردود</th><th>عكسه</th><th>الصافي</th><th>الضريبة</th><th>الإجمالي</th><th>الحالة</th><th>القيد</th><th>الإجراء</th></tr></thead><tbody>{filteredReturns.map(row=><tr key={row.id}><td className="code-cell">{row.return_number}</td><td>{row.customer_name}</td><td>{row.invoice_number}</td><td>{row.return_date}</td><td>{row.created_by_name || "غير مسجل في السجل القديم"}</td><td>{row.posted_by_name || (row.status === "draft" ? "لم يُرحّل بعد" : "غير مسجل في السجل القديم")}</td><td>{row.reversed_by_name || (row.status === "reversed" ? "غير مسجل في السجل القديم" : "—")}</td><td>{money(row.transaction_currency_code ? row.transaction_net_total || "0" : row.net_total)}{row.transaction_currency_code ? <small>{row.transaction_currency_code} · أساسي: {money(row.net_total)}</small> : null}</td><td>{money(row.transaction_currency_code ? row.transaction_tax_total || "0" : row.tax_total)}{row.transaction_currency_code ? <small>{row.transaction_currency_code} · أساسي: {money(row.tax_total)}</small> : null}</td><td>{money(row.transaction_currency_code ? row.transaction_grand_total || "0" : row.grand_total)}{row.transaction_currency_code ? <small>{row.transaction_currency_code} · أساسي: {money(row.grand_total)}</small> : null}</td><td><span className={statusPill(row.status)}>{row.status === "reversed" ? "معكوس" : row.status === "posted" ? "مرحّل" : "مسودة"}</span></td><td>{row.status==="reversed"?row.reversal_journal_number||"—":row.journal_number||"—"}</td><td><div className="table-actions"><DocumentAuditHistoryButton companyId={companyId} documentId={row.id} documentType="sales.salesreturn" /><button className="subtle-button" type="button" disabled={busy} onClick={()=>setPrintTarget({kind:"return",id:row.id})}>معاينة / طباعة</button>{row.status==="draft"?<button className="primary-button" type="button" disabled={busy} onClick={()=>void post(()=>salesApi.postReturn(row.id))}>ترحيل المردود</button>:row.status==="reversed"?<span>معكوس</span>:<button className="subtle-button" type="button" disabled={busy} onClick={()=>{if(window.confirm("سيتم صرف الأصناف المرتجعة من نفس طبقات التكلفة الأصلية وإنشاء قيد عكسي للمردود. إذا تم بيع أو نقل الكمية قد يرفض النظام العكس. هل تريد المتابعة؟")) void post(()=>salesApi.reverseReturn(row.id));}}>عكس المردود</button>}</div></td></tr>)}</tbody></table>{!busy&&!filteredReturns.length&&<div className="table-empty">لا توجد مردودات مبيعات.</div>}</div>}
+    {tab === "returns" && <div className="data-table-wrap"><table><thead><tr><th>رقم المردود</th><th>العميل</th><th>الفاتورة</th><th>التاريخ</th><th>أنشأ المردود</th><th>رحّل المردود</th><th>عكسه</th><th>الصافي</th><th>الضريبة</th><th>الإجمالي</th><th>الحالة</th><th>القيد</th><th>الإجراء</th></tr></thead><tbody>{returns.map(row=><tr key={row.id}><td className="code-cell">{row.return_number}</td><td>{row.customer_name}</td><td>{row.invoice_number}</td><td>{row.return_date}</td><td>{row.created_by_name || "غير مسجل في السجل القديم"}</td><td>{row.posted_by_name || (row.status === "draft" ? "لم يُرحّل بعد" : "غير مسجل في السجل القديم")}</td><td>{row.reversed_by_name || (row.status === "reversed" ? "غير مسجل في السجل القديم" : "—")}</td><td>{money(row.transaction_currency_code ? row.transaction_net_total || "0" : row.net_total)}{row.transaction_currency_code ? <small>{row.transaction_currency_code} · أساسي: {money(row.net_total)}</small> : null}</td><td>{money(row.transaction_currency_code ? row.transaction_tax_total || "0" : row.tax_total)}{row.transaction_currency_code ? <small>{row.transaction_currency_code} · أساسي: {money(row.tax_total)}</small> : null}</td><td>{money(row.transaction_currency_code ? row.transaction_grand_total || "0" : row.grand_total)}{row.transaction_currency_code ? <small>{row.transaction_currency_code} · أساسي: {money(row.grand_total)}</small> : null}</td><td><span className={statusPill(row.status)}>{row.status === "reversed" ? "معكوس" : row.status === "posted" ? "مرحّل" : "مسودة"}</span></td><td>{row.status==="reversed"?row.reversal_journal_number||"—":row.journal_number||"—"}</td><td><div className="table-actions"><DocumentAuditHistoryButton companyId={companyId} documentId={row.id} documentType="sales.salesreturn" /><button className="subtle-button" type="button" disabled={busy} onClick={()=>setPrintTarget({kind:"return",id:row.id})}>معاينة / طباعة</button>{row.status==="draft"?<button className="primary-button" type="button" disabled={busy} onClick={()=>void post(()=>salesApi.postReturn(row.id))}>ترحيل المردود</button>:row.status==="reversed"?<span>معكوس</span>:<button className="subtle-button" type="button" disabled={busy} onClick={()=>{if(window.confirm("سيتم صرف الأصناف المرتجعة من نفس طبقات التكلفة الأصلية وإنشاء قيد عكسي للمردود. إذا تم بيع أو نقل الكمية قد يرفض النظام العكس. هل تريد المتابعة؟")) void post(()=>salesApi.reverseReturn(row.id));}}>عكس المردود</button>}</div></td></tr>)}</tbody></table>{!returnLoading&&!returns.length&&<div className="table-empty">لا توجد مردودات مبيعات مطابقة.</div>}</div>}{tab === "returns" && <div className="list-pagination"><span>إجمالي {returnCount.toLocaleString("ar-EG")} · صفحة {returnPage} · 50 سجلًا</span><div><button type="button" className="subtle-button" disabled={returnLoading || !returnHasPrevious} onClick={() => setReturnPage(page => Math.max(1, page - 1))}>السابق</button><button type="button" className="subtle-button" disabled={returnLoading || !returnHasNext} onClick={() => setReturnPage(page => page + 1)}>التالي</button></div></div>}
     {tab === "receipts" && <div className="data-table-wrap"><table><thead><tr><th>رقم السند</th><th>العميل</th><th>الفاتورة</th><th>التاريخ</th><th>أنشأ السند</th><th>رحّل السند</th><th>عكس السند</th><th>الطريقة</th><th>حساب التحصيل</th><th>المبلغ</th><th>الحالة</th><th>القيد</th><th>الإجراء</th></tr></thead><tbody>{filteredReceipts.map(r=><tr key={r.id}><td className="code-cell">{r.receipt_number}</td><td>{r.customer_name}</td><td>{r.invoice_number}</td><td>{r.receipt_date}</td><td>{r.created_by_name || "غير مسجل في السجل القديم"}</td><td>{r.posted_by_name || (r.status === "draft" ? "لم يُرحّل بعد" : "غير مسجل في السجل القديم")}</td><td>{r.reversed_by_name || (r.status === "reversed" ? "غير مسجل في السجل القديم" : "—")}</td><td>{r.method === "cash" ? "نقدي" : "بنكي"}</td><td>{r.payment_account_name || "الحساب الافتراضي"}</td><td>{r.transaction_currency_code ? <>{money(r.transaction_amount || "0")} {r.transaction_currency_code}<small>أساسي: {money(r.amount)}</small></> : money(r.amount)}</td><td><span className={statusPill(r.status)}>{r.status === "reversed" ? "معكوس" : r.status === "posted" ? "مرحّل" : "مسودة"}</span></td><td>{r.journal_number || "—"}</td><td><button className="subtle-button" type="button" disabled={busy} onClick={()=>setPrintTarget({kind:"receipt",id:r.id})}>معاينة / طباعة</button> {r.status === "draft" ? <><button className="primary-button" type="button" disabled={busy} onClick={() => void post(() => salesApi.postReceipt(r.id))}>ترحيل سند القبض</button><button type="button" className="danger-button" disabled={busy} onClick={()=>void deleteDraft(()=>salesApi.deleteReceipt(r.id),"سند القبض")}>حذف المسودة</button></> : r.status === "reversed" ? <span>معكوس</span> : <div className="table-actions"><span>مرحّل</span><button className="subtle-button" type="button" disabled={busy} onClick={() => { if (window.confirm("سيتم إنشاء قيد عكسي وإلغاء أثر سند القبض على رصيد العميل. يجب عكس أحدث سند أولًا. هل تريد المتابعة؟")) void post(() => salesApi.reverseReceipt(r.id)); }}>عكس السند</button></div>}</td></tr>)}</tbody></table>{!busy && !filteredReceipts.length && <div className="table-empty">لا توجد سندات قبض.</div>}</div>}
     {printTarget && <SalesDocumentPrint
       company={companyProfile}
