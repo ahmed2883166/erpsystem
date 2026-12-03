@@ -1140,3 +1140,32 @@ html[data-theme="dark"] .app-shell .remove-line-button:not(:disabled):hover {
   color:#ffd0d0;
   background:#5a3540;
 }
+
+
+/* Compact, consistent native checkboxes across ERP forms, filters and tables. */
+.app-shell input[type="checkbox"] {
+  appearance:auto;
+  -webkit-appearance:checkbox;
+  box-sizing:border-box;
+  width:16px!important;
+  min-width:16px!important;
+  max-width:16px!important;
+  height:16px!important;
+  min-height:16px!important;
+  max-height:16px!important;
+  flex:0 0 16px;
+  margin:0 0 0 7px!important;
+  padding:0!important;
+  border-radius:4px;
+  accent-color:var(--ui-primary);
+  vertical-align:middle;
+  cursor:pointer;
+}
+.app-shell input[type="checkbox"]:disabled {
+  cursor:not-allowed;
+  opacity:.55;
+}
+.app-shell label:has(> input[type="checkbox"]),
+.app-shell .checkbox-filter {
+  align-items:center;
+}
