@@ -75,16 +75,27 @@ const refreshSequence = useRef(0);
     try {
       const [c, p, w, b, d, i, r, sr, t, ta, cur, fx, q, so, companyRows, rb] = await Promise.all([
         api.customers(companyId), inventoryApi.products(companyId), inventoryApi.warehouses(companyId), api.allBranches(companyId),
-        salesApi.deliveries(companyId), salesApi.invoices(companyId), salesApi.receipts(companyId), salesApi.returns(companyId), api.taxCodes(companyId), treasuryApi.accounts(companyId), api.currencies(), api.exchangeRates(companyId), salesApi.quotations(companyId), salesApi.orders(companyId), api.companies(), salesApi.receiptBatches(companyId),
+        salesApi.deliveries(companyId), salesApi.invoices(companyId),
+        tab === "receipts" ? salesApi.receipts(companyId) : Promise.resolve([] as CustomerReceipt[]),
+        tab === "returns" ? salesApi.returns(companyId) : Promise.resolve([] as SalesReturn[]),
+        api.taxCodes(companyId), treasuryApi.accounts(companyId), api.currencies(), api.exchangeRates(companyId),
+        tab === "quotations" ? salesApi.quotations(companyId) : Promise.resolve([] as SalesQuotation[]),
+        salesApi.orders(companyId), api.companies(),
+        tab === "receipt-batches" ? salesApi.receiptBatches(companyId) : Promise.resolve([] as CustomerReceiptBatch[]),
       ]);
       if (requestId !== refreshSequence.current) return;
       const activeCompany = companyRows.find(x=>x.id===companyId)||null;
-      setCustomers(c); setProducts(p); setWarehouses(w); setBranches(b); setDeliveries(d); setOrders(so); setInvoices(i); setReceipts(r); setReceiptBatches(rb); setReturns(sr); setQuotations(q); setCompanyProfile(activeCompany); setTaxCodes(t.filter(x => x.is_active && x.category !== "reverse_charge" && x.country === activeCompany?.country)); setTreasuryAccounts(ta.filter(x => x.is_active)); setCurrencies(cur.filter(x => x.is_active)); setExchangeRates(fx);
+      setCustomers(c); setProducts(p); setWarehouses(w); setBranches(b); setDeliveries(d); setOrders(so); setInvoices(i);
+      if (tab === "receipts") setReceipts(r);
+      if (tab === "returns") setReturns(sr);
+      if (tab === "quotations") setQuotations(q);
+      if (tab === "receipt-batches") setReceiptBatches(rb);
+      setCompanyProfile(activeCompany); setTaxCodes(t.filter(x => x.is_active && x.category !== "reverse_charge" && x.country === activeCompany?.country)); setTreasuryAccounts(ta.filter(x => x.is_active)); setCurrencies(cur.filter(x => x.is_active)); setExchangeRates(fx);
       setReceiptForm((old) => ({ ...old, payment_account: String(ta.find(x => x.is_active && x.kind === old.method)?.account || "") }));
     } catch (reason) { if (requestId === refreshSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المبيعات."); }
     finally { if (requestId === refreshSequence.current) setBusy(false); }
   };
-  useEffect(() => { setTaxCodes([]); setCompanyProfile(null); setInvoiceLines(old => old.map(line => ({ ...line, tax_code: "", tax_rate: "0" }))); setQuoteLines(old => old.map(line => ({ ...line, tax_code: "", tax_rate: "0" }))); void refresh(); return () => { refreshSequence.current += 1; }; }, [companyId]);
+  useEffect(() => { setTaxCodes([]); setCompanyProfile(null); setInvoiceLines(old => old.map(line => ({ ...line, tax_code: "", tax_rate: "0" }))); setQuoteLines(old => old.map(line => ({ ...line, tax_code: "", tax_rate: "0" }))); void refresh(); return () => { refreshSequence.current += 1; }; }, [companyId, tab]);
 
   const invoicedQuantityByDeliveryLine = useMemo(() => {
     const totals = new Map<number, number>();
