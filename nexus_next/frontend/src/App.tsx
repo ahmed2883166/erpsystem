@@ -709,7 +709,7 @@ export default function App() {
   const [active, setActive] = useState<Section>("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [openNavGroups, setOpenNavGroups] = useState<string[]>(["الرئيسية", "المحاسبة", "المبيعات", "المشتريات", "المخزون", "المالية", "الموارد البشرية", "التقارير", "الإدارة"]);
+  const [openNavGroups, setOpenNavGroups] = useState<string[]>(["الرئيسية"]);
 
   // Keep the mobile drawer modal to touch and keyboard users while it is open.
   useEffect(() => {
@@ -1040,7 +1040,7 @@ const postDraft = async (entry: Journal) => {
               <button type="button" className={`nav-group-toggle ${containsActive ? "nav-group-active" : ""}`}
                 aria-expanded={expanded}
                 onClick={() => setOpenNavGroups(current => current.includes(group) ? current.filter(item => item !== group) : [...current, group])}>
-                <span>{group}</span><span className="nav-group-chevron" aria-hidden="true">{expanded ? "⌃" : "⌄"}</span>
+                <span className="nav-group-label">{group}</span><span className="nav-group-short" aria-hidden="true">{group.slice(0, 1)}</span><span className="nav-group-chevron" aria-hidden="true">{expanded ? "⌃" : "⌄"}</span>
               </button>
               {expanded && <div className="nav-group-items">
                 {groupItems.map((item) => <button key={item.id} className={`nav-item ${active === item.id ? "nav-active" : ""}`} title={item.label} aria-label={item.label}
