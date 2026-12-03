@@ -244,7 +244,7 @@ export type PurchaseInvoice = {
     cost_center:number|null; cost_center_name:string|null; quantity:string; billed_quantity:string;
     receipt_quantity:string|null; unit_price:string; transaction_unit_price:string|null;
     transaction_net_amount:string|null; transaction_tax_amount:string|null; transaction_total_amount:string|null;
-    tax_rate:string; net_amount:string; tax_amount:string; total_amount:string;
+    tax_rate:string; tax_code:number|null; net_amount:string; tax_amount:string; total_amount:string;
   }[];
   created_at:string; posted_at:string|null;
 };
@@ -293,7 +293,7 @@ export type SupplierRefund = {
 export type SupplierStatement = {
   company: number; supplier: number; supplier_name: string; date_from: string | null; date_to: string | null;
   opening_balance: string; closing_balance: string;
-  rows: { date: string; document_type: "invoice" | "payment" | "supplier_return" | "supplier_return_reversal" | "supplier_refund" | "asset_invoice" | "asset_payment"; document_number: string; description: string; debit: string; credit: string; balance: string }[];
+  rows: { date: string; document_type: "invoice" | "payment" | "payment_reversal" | "supplier_return" | "supplier_return_reversal" | "supplier_refund" | "supplier_refund_reversal" | "asset_invoice" | "asset_payment"; document_number: string; description: string; debit: string; credit: string; balance: string }[];
 };
 export type SupplierAging = {
   company: number; as_of: string;
@@ -1201,7 +1201,7 @@ export type CustomerReceipt = { id: number; company: number; customer: number; c
 export type CustomerStatement = {
   company:number; customer:number; customer_name:string; date_from:string|null; date_to:string|null;
   branch_filter:number|null; opening_balance:string; closing_balance:string;
-  rows:{date:string;document_type:"invoice"|"receipt"|"receipt_reversal"|"receipt_batch"|"receipt_batch_reversal"|"sales_return"|"sales_return_reversal"|"fx_revaluation"|"fx_revaluation_reversal"|"customer_refund"|"customer_refund_reversal";document_number:string;description:string;debit:string;credit:string;balance:string}[];
+  rows:{date:string;document_type:"invoice"|"receipt"|"receipt_reversal"|"receipt_batch"|"receipt_batch_reversal"|"sales_return"|"sales_return_reversal"|"fx_revaluation"|"fx_revaluation_reversal"|"customer_refund"|"customer_refund_reversal"|"receipt_realized_gain"|"receipt_realized_loss";document_number:string;description:string;debit:string;credit:string;balance:string}[];
 };
 export type CustomerAging = {
   company: number; as_of: string; customer_filter: number | null; branch_filter: number | null;

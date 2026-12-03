@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { inventoryBalancePresentation, invoicePaymentPresentation } from "./statusPresentation";
 
 describe("invoice payment status presentation", () => {
-  it("shows posted unpaid invoices as red and unpaid", () => {
+  it("shows posted unpaid invoices as an outstanding warning", () => {
     expect(invoicePaymentPresentation("posted", "100", "0")).toEqual({
-      label: "غير مسددة", className: "status-pill reversed",
+      label: "غير مسددة", className: "status-pill partial",
     });
   });
   it("shows partially paid invoices as amber", () => {

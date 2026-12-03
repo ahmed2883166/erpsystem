@@ -29,6 +29,11 @@ const documentLabel = (kind: string) => ({
   customer_refund: "رد مبلغ للعميل",
   customer_refund_reversal: "عكس رد مبلغ للعميل",
   payment: "دفعة",
+  payment_reversal: "عكس دفعة",
+  supplier_return: "مردود مشتريات",
+  supplier_return_reversal: "عكس مردود مشتريات",
+  supplier_refund: "استرداد من المورد",
+  supplier_refund_reversal: "عكس استرداد من المورد",
   asset_invoice: "فاتورة شراء أصل",
   asset_payment: "سداد فاتورة أصل",
 }[kind] || kind);

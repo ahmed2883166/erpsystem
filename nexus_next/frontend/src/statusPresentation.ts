@@ -17,7 +17,7 @@ export function invoicePaymentPresentation(
 
   if (numeric(balanceDue) <= 0) return { label: "مدفوعة بالكامل", className: "status-pill posted" };
   if (numeric(paidTotal) > 0) return { label: "مدفوعة جزئيًا", className: "status-pill partial" };
-  return { label: "غير مسددة", className: "status-pill reversed" };
+  return { label: "غير مسددة", className: "status-pill partial" };
 }
 
 export function inventoryBalancePresentation(
