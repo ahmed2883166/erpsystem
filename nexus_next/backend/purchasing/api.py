@@ -1759,8 +1759,6 @@ class SupplierPaymentViewSet(PurchaseBaseViewSet):
         ).exists()
         if later_payments:
             raise ValidationError("يجب عكس أحدث سند صرف على الفاتورة أولًا.")
-        if FxSubledgerRevaluation.objects.filter(purchase_invoice_id=payment.invoice_id).exists():
-            raise ValidationError("لا يمكن عكس سند صرف لفاتورة لها سجل إعادة تقييم عملة؛ راجع تسلسل التسويات وإعادة التقييم أولًا.")
         entry_date_raw = request.data.get("entry_date")
         try:
             entry_date = parse_date(str(entry_date_raw)) if entry_date_raw else timezone.localdate()
@@ -1768,6 +1766,25 @@ class SupplierPaymentViewSet(PurchaseBaseViewSet):
             entry_date = None
         if not entry_date:
             raise ValidationError({"entry_date": "صيغة تاريخ العكس يجب أن تكون YYYY-MM-DD."})
+        # Only a non-zero valuation that was still effective on the reversal
+        # date and occurred after this payment can make reinstating the
+        # payment inconsistent with the historical AP carrying balance.
+        active_later_revaluations = FxSubledgerRevaluation.objects.filter(
+            purchase_invoice_id=payment.invoice_id,
+            revaluation_date__gte=payment.payment_date,
+            revaluation_date__lte=entry_date,
+            journal_entry__status=JournalEntry.Status.POSTED,
+        ).exclude(difference=0).exists() or FxSubledgerRevaluation.objects.filter(
+            purchase_invoice_id=payment.invoice_id,
+            revaluation_date__gte=payment.payment_date,
+            revaluation_date__lte=entry_date,
+            journal_entry__status=JournalEntry.Status.REVERSED,
+            journal_entry__reversal_entry__entry_date__gt=entry_date,
+        ).exclude(difference=0).exists()
+        if active_later_revaluations:
+            raise ValidationError(
+                "لا يمكن عكس سند الصرف لوجود إعادة تقييم عملة فعّالة بعد تاريخ السداد؛ اعكس إعادة التقييم أولًا."
+            )
         try:
             reversal = reverse_operational_journal(
                 payment.journal_entry_id, request.user, entry_date, JournalEntry.Source.PURCHASES
