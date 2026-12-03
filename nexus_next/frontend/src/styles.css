@@ -2559,3 +2559,101 @@ body { font-variant-numeric: lining-nums; }
 @media (prefers-reduced-motion: reduce) {
   .sidebar { transition: none !important; }
 }
+
+
+/* AdmRail enterprise navigation: one controlled sidebar scroll area and consistent brand palette. */
+:root {
+  --admrail-ink: #172b45;
+  --admrail-navy: #14243a;
+  --admrail-blue: #2865c7;
+  --admrail-blue-soft: #eaf2ff;
+  --admrail-border: #e3e9f1;
+  --admrail-muted: #718198;
+}
+html { scrollbar-width: thin; scrollbar-color: #aebdd0 #f2f5f9; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: #f2f5f9; border-radius: 8px; }
+*::-webkit-scrollbar-thumb { background: #b7c4d4; border: 2px solid #f2f5f9; border-radius: 8px; }
+*::-webkit-scrollbar-thumb:hover { background: #879bb4; }
+.sidebar {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--admrail-navy);
+  border-left: 1px solid #263b56;
+}
+.brand-lockup { flex-shrink: 0; }
+.workspace { flex-shrink: 0; }
+.navigation {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #536982 transparent;
+  padding: 2px 3px 12px 2px;
+}
+.navigation::-webkit-scrollbar { width: 6px; }
+.navigation::-webkit-scrollbar-track { background: transparent; }
+.navigation::-webkit-scrollbar-thumb { background: #536982; border: 1px solid var(--admrail-navy); border-radius: 8px; }
+.sidebar-bottom { flex: 0 0 auto; padding-top: 12px; }
+.nav-group { margin: 5px 0 7px; }
+.nav-group-toggle {
+  width: 100%;
+  min-height: 39px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #9eafc5;
+  text-align: right;
+  font-size: 11px;
+  font-weight: 700;
+  transition: background-color .16s ease, color .16s ease;
+}
+.nav-group-toggle:hover,
+.nav-group-active { background: #1b304b; color: #f1f6fd; }
+.nav-group-chevron { color: #8298b5; font-size: 15px; line-height: 1; }
+.nav-group-items { display: grid; gap: 2px; padding: 2px 0 5px; }
+.nav-item {
+  min-height: 39px;
+  margin: 0;
+  padding: 9px 13px;
+  border-radius: 8px;
+  color: #b6c4d6;
+  font-size: 11px;
+}
+.nav-item:hover { background: #203650; color: #fff; }
+.nav-active { background: #294f7d; color: #fff; }
+.nav-active .nav-icon { color: #d6e7ff; }
+.nav-active i { background: #83b5ff; }
+.sidebar-collapsed .nav-group-toggle { justify-content: center; padding-inline: 4px; font-size: 0; }
+.sidebar-collapsed .nav-group-chevron { display: none; }
+.sidebar-collapsed .nav-item { justify-content: center; }
+.sidebar-collapsed .nav-item>span:not(.nav-icon) { display: none; }
+.sidebar-collapsed .nav-group-items { padding-top: 0; }
+.sidebar-collapsed .nav-group { margin: 4px 0; }
+.sidebar-collapsed .navigation { overflow-y: auto; }
+.sidebar .admin-link { background: #1b304b; color: #b8cbe4; }
+.sidebar .admin-link:hover { background: #254363; color: #fff; }
+.sidebar .user-profile { border-color: #2a405b; }
+.sidebar .user-profile small { color: #9aacc2; }
+
+/* Keep dashboard and module accents within one restrained corporate blue family. */
+.metric-icon.blue,.metric-icon.orange,.metric-icon.green,.metric-icon.purple,
+.module-icon.blue,.module-icon.violet,.module-icon.cyan,.module-icon.amber,.module-icon.green,.module-icon.rose {
+  background: var(--admrail-blue-soft);
+  color: var(--admrail-blue);
+}
+.data-table-wrap { overflow-x: auto; overflow-y: visible; scrollbar-width: thin; }
+.data-table-wrap::-webkit-scrollbar { height: 7px; width: 7px; }
+.modal-backdrop,.journal-modal { scrollbar-width: thin; scrollbar-color: #aebdd0 transparent; }
+@media (max-width: 760px) {
+  .sidebar { height: 100dvh; min-height: 0; overflow: hidden; }
+  .navigation { min-height: 0; }
+}
