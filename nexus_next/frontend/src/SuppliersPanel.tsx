@@ -2,7 +2,7 @@
  * إدارة الموردين: البحث وعرض بيانات الموردين وإنشاءها وتعديلها.
  * تشمل بيانات التعريف والاتصال والحد الائتماني وشروط السداد.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AdmIcon from "./AdmIcon";
 import { formatMoney } from "./formatters";
 import CustomExcelExportButton from "./CustomExcelExportButton";
@@ -14,6 +14,7 @@ const money = (value: string) => formatMoney(value);
 // شاشة إدارة الموردين والبحث في السجل وفتح نموذج الإضافة أو التعديل.
 export default function SuppliersPanel({ companyId }: Props) {
   const [rows, setRows] = useState<Supplier[]>([]);
+  const refreshSequence = useRef(0);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ count: 0, next: null as string | null, previous: null as string | null });
   const [loading, setLoading] = useState(false);
@@ -35,13 +36,25 @@ export default function SuppliersPanel({ companyId }: Props) {
 
   // تحميل صفحة الموردين من الخادم مع تطبيق البحث والحالة قبل إرجاع النتائج.
 const refresh = async (pageNumber = page) => {
-    if (!companyId) { setRows([]); setPage(1); setPagination({ count: 0, next: null, previous: null }); return; }
+    const requestId = ++refreshSequence.current;
+    const activeCompanyId = companyId;
+    const activeSearch = search;
+    const activeStatusFilter = statusFilter;
+    if (!activeCompanyId) {
+      setRows([]); setPage(1); setPagination({ count: 0, next: null, previous: null });
+      setLoading(false);
+      return;
+    }
     setLoading(true); setError("");
     try {
-      const result = await api.supplierPage(companyId, pageNumber, 50, search, statusFilter);
+      const result = await api.supplierPage(activeCompanyId, pageNumber, 50, activeSearch, activeStatusFilter);
+      if (requestId !== refreshSequence.current) return;
       setRows(result.results); setPagination({ count: result.count, next: result.next, previous: result.previous }); setPage(pageNumber);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل الموردين."); }
-    finally { setLoading(false); }
+    } catch (reason) {
+      if (requestId === refreshSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل الموردين.");
+    } finally {
+      if (requestId === refreshSequence.current) setLoading(false);
+    }
   };
   useEffect(() => { void refresh(1); }, [companyId, search, statusFilter]);
   useEffect(() => { resetForm(); setShowForm(false); }, [companyId]);
