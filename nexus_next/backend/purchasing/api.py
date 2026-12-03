@@ -14,6 +14,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
+from core.pagination import OptionalPageNumberPagination
 from accounting.permissions import CompanyRolePermission
 from accounting.models import AccountRole, FxSubledgerRevaluation, JournalEntry, JournalLine
 from accounting.services import reverse_operational_journal
@@ -143,6 +144,8 @@ class BranchPurchasePolicyViewSet(viewsets.ModelViewSet):
 
 
 class PurchaseBaseViewSet(viewsets.ModelViewSet):
+    # Keep legacy array responses unless a list screen explicitly requests pagination.
+    pagination_class = OptionalPageNumberPagination
     permission_classes = (CompanyRolePermission,)
     write_roles = ("admin", "accountant", "purchasing_manager", "purchasing_officer")
 
