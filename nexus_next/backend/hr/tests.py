@@ -232,6 +232,7 @@ class PayrollTaxPipelineTests(TestCase):
             company=company, code="EMP-TAX", full_name_ar="موظف ضريبة",
             branch=branch, hire_date=date(2026, 1, 1),
             basic_salary=Decimal("50000"), currency=currency,
+            is_insured=True, insurance_wage=Decimal("10000"),
         )
         rule_set = PayrollRuleSet.objects.create(
             company=company, country="EG", name="قواعد مصر 2026",
@@ -275,8 +276,9 @@ class PayrollTaxPipelineTests(TestCase):
         result = cycle.results.get(employee=employee)
         insurance_line = result.lines.get(code_snapshot="INS")
         tax_line = result.lines.get(code_snapshot="TAX")
-        self.assertEqual(insurance_line.amount, Decimal("1837.00"))
-        self.assertEqual(tax_line.calculation_snapshot["taxable_base"], "48163.00")
+        self.assertEqual(insurance_line.amount, Decimal("1100.00"))
+        self.assertEqual(insurance_line.calculation_snapshot["insurance_base"], "10000")
+        self.assertEqual(tax_line.calculation_snapshot["taxable_base"], "48900.00")
         self.assertEqual(tax_line.calculation_snapshot["taxable_base_before_employee_insurance"], "50000.00")
 
 
