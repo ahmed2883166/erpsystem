@@ -226,6 +226,14 @@ def post_journal(entry_id: int, actor=None) -> JournalEntry:
         if original.status != JournalEntry.Status.POSTED or original.reversal_of_id:
             raise ValidationError("القيد الأصلي غير صالح للعكس.")
         if original.accrual_schedules.filter(
+            status="approved",
+            installments__journal_entry__isnull=True,
+        ).exists():
+            raise ValidationError(
+                "يوجد جدول استحقاق معتمد وغير مكتمل مرتبط بالقيد؛ ألغِ الجدول أولًا "
+                "إذا لم يبدأ ترحيله، أو أكمل/اعكس استحقاقاته قبل عكس القيد المرجعي."
+            )
+        if original.accrual_schedules.filter(
             installments__journal_entry__status=JournalEntry.Status.POSTED,
         ).exists():
             raise ValidationError(
