@@ -318,6 +318,11 @@ export const purchasingApi = {
 
   grniAging: (companyId:number, asOf:string) => request<GRNIAgingReport>(`/api/purchasing/receipts/grni-aging/?company=${companyId}&as_of=${asOf}`),
   landedCosts: (companyId:number) => request<LandedCostDocument[]>(`/api/purchasing/landed-costs/?company=${companyId}&ordering=-document_date`),
+  landedCostsPage: (companyId:number,page:number,pageSize=50,search="") => {
+    const q=new URLSearchParams({company:String(companyId),ordering:"-document_date",page:String(page),page_size:String(pageSize)});
+    if(search.trim())q.set("search",search.trim());
+    return request<ApiPageResult<LandedCostDocument>>(`/api/purchasing/landed-costs/?${q.toString()}`);
+  },
   createLandedCost: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<LandedCostDocument>("/api/purchasing/landed-costs/", {method:"POST",body:JSON.stringify(payload)}); },
   postLandedCost: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<LandedCostDocument>(`/api/purchasing/landed-costs/${id}/post/`, {method:"POST"}); },
   reverseLandedCost: async (id:number,entryDate:string) => { await request<{detail:string}>("/api/csrf/"); return request<LandedCostDocument>(`/api/purchasing/landed-costs/${id}/reverse/`, {method:"POST",body:JSON.stringify({entry_date:entryDate})}); },
@@ -379,6 +384,11 @@ export const purchasingApi = {
   deleteReturn: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/purchasing/returns/${id}/`,{method:"DELETE"}); },
   // جلب استردادات الموردين.
   refunds: (companyId: number) => request<SupplierRefund[]>(`/api/purchasing/refunds/?company=${companyId}&ordering=-refund_date`),
+  refundsPage: (companyId:number,page:number,pageSize=50,search="") => {
+    const q=new URLSearchParams({company:String(companyId),ordering:"-refund_date",page:String(page),page_size:String(pageSize)});
+    if(search.trim())q.set("search",search.trim());
+    return request<ApiPageResult<SupplierRefund>>(`/api/purchasing/refunds/?${q.toString()}`);
+  },
   createRefund: async (payload: unknown) => { await request<{ detail: string }>("/api/csrf/"); return request<SupplierRefund>("/api/purchasing/refunds/", { method: "POST", body: JSON.stringify(payload) }); },
   postRefund: async (id: number) => { await request<{ detail: string }>("/api/csrf/"); return request<SupplierRefund>(`/api/purchasing/refunds/${id}/post/`, { method: "POST" }); },
   deleteRefund: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/purchasing/refunds/${id}/`,{method:"DELETE"}); },
@@ -1297,6 +1307,11 @@ export const salesApi = {
   createDocumentTemplate: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<SalesDocumentTemplate>("/api/sales-documents/document-templates/",{method:"POST",body:JSON.stringify(payload)}); },
   updateDocumentTemplate: async (id:number,payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<SalesDocumentTemplate>(`/api/sales-documents/document-templates/${id}/`,{method:"PATCH",body:JSON.stringify(payload)}); },
   quotations: (companyId:number) => request<SalesQuotation[]>(`/api/sales-documents/quotations/?company=${companyId}&ordering=-quotation_date`),
+  quotationsPage: (companyId:number,page:number,pageSize=50,search="") => {
+    const q=new URLSearchParams({company:String(companyId),ordering:"-quotation_date",page:String(page),page_size:String(pageSize)});
+    if(search.trim())q.set("search",search.trim());
+    return request<ApiPageResult<SalesQuotation>>(`/api/sales-documents/quotations/?${q.toString()}`);
+  },
   createQuotation: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<SalesQuotation>("/api/sales-documents/quotations/",{method:"POST",body:JSON.stringify(payload)}); },
   updateQuotation: async (id:number,payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<SalesQuotation>(`/api/sales-documents/quotations/${id}/`,{method:"PATCH",body:JSON.stringify(payload)}); },
   deleteQuotation: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/sales-documents/quotations/${id}/`,{method:"DELETE"}); },
