@@ -18,6 +18,19 @@ class CustomerReceiptBatchTests(APITestCase):
         from sales.tests_api import SalesWorkflowTests
         return SalesWorkflowTests._create_delivery(self, *args, **kwargs)
 
+    def _authenticate_company_admin(self):
+        from django.contrib.auth import get_user_model
+        from companies.models import CompanyMembership
+
+        admin = get_user_model().objects.create_user(
+            username=f"receipt-batch-admin-{CustomerReceiptBatch.objects.count()}",
+            password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=admin, company=self.company, role="admin", all_branches=True,
+        )
+        self.client.force_authenticate(admin)
+
     def _create_posted_invoice(self, number):
         delivery_id, delivery_line_id = self._create_delivery(
             number.replace("INV", "DEL"),
@@ -57,6 +70,10 @@ class CustomerReceiptBatchTests(APITestCase):
         batch_id = created.data["id"]
         self.assertEqual(CustomerReceiptBatchAllocation.objects.filter(batch_id=batch_id).count(), 1)
 
+        # Deletion is intentionally restricted to company admins by CompanyRolePermission.
+        denied = self.client.delete(f"/api/sales-documents/receipt-batches/{batch_id}/")
+        self.assertEqual(denied.status_code, 403, denied.data)
+        self._authenticate_company_admin()
         deleted = self.client.delete(f"/api/sales-documents/receipt-batches/{batch_id}/")
         self.assertEqual(deleted.status_code, 204, getattr(deleted, "data", None))
         self.assertFalse(CustomerReceiptBatch.objects.filter(pk=batch_id).exists())
@@ -79,6 +96,7 @@ class CustomerReceiptBatchTests(APITestCase):
         )
         self.assertEqual(posted.status_code, 200, posted.data)
 
+        self._authenticate_company_admin()
         deleted = self.client.delete(f"/api/sales-documents/receipt-batches/{batch_id}/")
         self.assertEqual(deleted.status_code, 400, getattr(deleted, "data", None))
         self.assertTrue(CustomerReceiptBatch.objects.filter(pk=batch_id).exists())
