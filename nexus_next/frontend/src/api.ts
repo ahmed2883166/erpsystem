@@ -8,6 +8,7 @@ export type BranchPurchasePolicy = { id:number; branch:number; branch_id:number;
 export type Branch = { id: number; company: number; company_code?: string; code: string; name_ar: string; address?: string; phone?: string; is_head_office?: boolean; is_active: boolean; created_at?: string };
 export type CompanyMembership = { id: number; company: number; company_code: string; user: number; username: string; display_name?: string; employee_name?: string; module_denials?: Record<string, string[]>; role: "admin" | "accountant" | "viewer" | "warehouse_clerk" | "hr_manager" | "hr_officer" | "payroll_officer" | "attendance_officer" | "hr_auditor" | "internal_auditor" | "purchasing_manager" | "purchasing_officer" | "sales_manager" | "sales_officer" | "warehouse_manager" | "employee"; all_branches: boolean; branches: number[]; is_active: boolean; created_at: string };
 export type CompanyUserLookup = { id: number; username: string; display_name: string };
+export type ApiPageResult<T> = { count: number; next: string | null; previous: string | null; results: T[] };
 export type FiscalYear = { id: number; company: number; name: string; start_date: string; end_date: string; status: string };
 export type FiscalPeriod = { id:number; name:string; start_date:string; end_date:string; status:"open"|"closed"; branch:number|null; branch_code?:string|null; branch_name?:string|null; closed_at:string|null; closed_by:number|null; reopened_at:string|null; reopened_by:number|null; reopen_reason:string };
 export type FiscalYearClosingReview = {
@@ -895,8 +896,20 @@ export const api = {
   // تعديل قاعدة خصم قائمة.
   updateDiscountRule: async (id: number, payload: unknown) => { await request<{detail:string}>("/api/csrf/"); return request<CustomerDiscountRule>(`/api/sales/customer-discount-rules/${id}/`, {method:"PATCH",body:JSON.stringify(payload)}); },
   customers: (companyId: number) => request<Customer[]>(`/api/sales/customers/?company=${companyId}&ordering=name_ar`),
+  customerPage: (companyId: number, page: number, pageSize = 50, search = "", status: "all" | "active" | "inactive" = "all") => {
+    const q = new URLSearchParams({ company: String(companyId), ordering: "name_ar", page: String(page), page_size: String(pageSize) });
+    if (search.trim()) q.set("search", search.trim());
+    if (status !== "all") q.set("is_active", String(status === "active"));
+    return request<ApiPageResult<Customer>>(`/api/sales/customers/?${q.toString()}`);
+  },
   // جلب قائمة الموردين للشركة.
   suppliers: (companyId: number) => request<Supplier[]>(`/api/purchases/suppliers/?company=${companyId}&ordering=name_ar`),
+  supplierPage: (companyId: number, page: number, pageSize = 50, search = "", status: "all" | "active" | "inactive" = "all") => {
+    const q = new URLSearchParams({ company: String(companyId), ordering: "name_ar", page: String(page), page_size: String(pageSize) });
+    if (search.trim()) q.set("search", search.trim());
+    if (status !== "all") q.set("is_active", String(status === "active"));
+    return request<ApiPageResult<Supplier>>(`/api/purchases/suppliers/?${q.toString()}`);
+  },
   // إنشاء سجل مورد جديد.
   createSupplier: async (payload: unknown) => { await request<{ detail: string }>("/api/csrf/"); return request<Supplier>("/api/purchases/suppliers/", { method: "POST", body: JSON.stringify(payload) }); },
   // إنشاء سجل عميل جديد.

@@ -50,6 +50,26 @@ class CustomerApiTests(APITestCase):
             company=self.company, code="C-002", name_ar="عميل جديد"
         ).exists())
 
+    def test_sales_roles_can_create_and_update_customers(self):
+        for role in ("sales_manager", "sales_officer"):
+            user = get_user_model().objects.create_user(username=f"customer_{role}", password="test-password")
+            CompanyMembership.objects.create(user=user, company=self.company, role=role, all_branches=True)
+            self.client.force_authenticate(user)
+            created = self.client.post("/api/sales/customers/", {"company": self.company.pk, "code": f"C-{role}", "name_ar": "عميل مبيعات"}, format="json")
+            self.assertEqual(created.status_code, 201, created.data)
+            updated = self.client.patch(f"/api/sales/customers/{created.data['id']}/", {"name_ar": "عميل مبيعات محدث"}, format="json")
+            self.assertEqual(updated.status_code, 200, updated.data)
+            self.assertEqual(updated.data["name_ar"], "عميل مبيعات محدث")
+
+    def test_customer_list_supports_opt_in_server_pagination(self):
+        for index in range(3):
+            Customer.objects.create(company=self.company, code=f"C-PAGE-{index}", name_ar=f"عميل صفحة {index}")
+        response = self.client.get(f"/api/sales/customers/?company={self.company.pk}&page=1&page_size=2")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["count"], 3)
+        self.assertEqual(len(response.data["results"]), 2)
+        self.assertIsNotNone(response.data["next"])
+
     def test_viewer_cannot_create_customer(self):
         viewer = get_user_model().objects.create_user(
             username="customer_viewer", password="test-password"

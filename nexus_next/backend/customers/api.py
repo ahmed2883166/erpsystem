@@ -2,6 +2,7 @@ from rest_framework import viewsets
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from accounting.permissions import CompanyRolePermission
+from core.pagination import OptionalPageNumberPagination
 from companies.access import accessible_companies, can_access_company, has_company_role, is_platform_owner
 
 from .models import Customer, CustomerDiscountRule
@@ -11,6 +12,8 @@ from .serializers import CustomerSerializer, CustomerDiscountRuleSerializer
 class CustomerViewSet(viewsets.ModelViewSet):
     serializer_class = CustomerSerializer
     permission_classes = (CompanyRolePermission,)
+    pagination_class = OptionalPageNumberPagination
+    write_roles = ("admin", "accountant", "sales_manager", "sales_officer")
     queryset = Customer.objects.select_related("company").all()
     filterset_fields = ("company", "customer_type", "is_active")
     search_fields = ("code", "name_ar", "name_en", "tax_number", "phone", "mobile", "email")
@@ -28,8 +31,8 @@ class CustomerViewSet(viewsets.ModelViewSet):
         """التحقق من صلاحية الكتابة داخل الشركة قبل تنفيذ التعديل."""
         if not can_access_company(self.request.user, company_id):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى الشركة المحددة.")
-        if not has_company_role(self.request.user, company_id, ("admin", "accountant")):
-            raise PermissionDenied("إضافة وتعديل العملاء متاحة لمدير الشركة والمحاسب فقط.")
+        if not has_company_role(self.request.user, company_id, ("admin", "accountant", "sales_manager", "sales_officer")):
+            raise PermissionDenied("إضافة وتعديل العملاء متاحة لمدير الشركة والمحاسب ومسؤولي المبيعات المصرح لهم فقط.")
 
     def perform_create(self, serializer):
         """حفظ العميل أو المورد بعد التحقق من نطاق الشركة."""

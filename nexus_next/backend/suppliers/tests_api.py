@@ -54,6 +54,26 @@ class SupplierApiTests(APITestCase):
         }, format="json")
         self.assertEqual(response.status_code, 201, response.data)
 
+    def test_purchasing_roles_can_create_and_update_suppliers(self):
+        for role in ("purchasing_manager", "purchasing_officer"):
+            user = get_user_model().objects.create_user(username=f"supplier_{role}", password="test-password")
+            CompanyMembership.objects.create(user=user, company=self.company, role=role, all_branches=True)
+            self.client.force_authenticate(user)
+            created = self.client.post("/api/purchases/suppliers/", {"company": self.company.pk, "code": f"S-{role}", "name_ar": "مورد مشتريات"}, format="json")
+            self.assertEqual(created.status_code, 201, created.data)
+            updated = self.client.patch(f"/api/purchases/suppliers/{created.data['id']}/", {"name_ar": "مورد مشتريات محدث"}, format="json")
+            self.assertEqual(updated.status_code, 200, updated.data)
+            self.assertEqual(updated.data["name_ar"], "مورد مشتريات محدث")
+
+    def test_supplier_list_supports_opt_in_server_pagination(self):
+        for index in range(3):
+            Supplier.objects.create(company=self.company, code=f"S-PAGE-{index}", name_ar=f"مورد صفحة {index}")
+        response = self.client.get(f"/api/purchases/suppliers/?company={self.company.pk}&page=1&page_size=2")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["count"], 3)
+        self.assertEqual(len(response.data["results"]), 2)
+        self.assertIsNotNone(response.data["next"])
+
     def test_viewer_cannot_create_supplier(self):
         viewer = get_user_model().objects.create_user(username="supplier_viewer", password="test-password")
         CompanyMembership.objects.create(user=viewer, company=self.company, role="viewer", all_branches=True)
