@@ -356,6 +356,34 @@ class AccrualScheduleActionView(APIView):
                 raise PermissionDenied("لا تملك صلاحية الوصول إلى التسوية.")
             if not has_company_role(request.user, schedule.company_id, ("admin", "accountant")):
                 raise PermissionDenied("لا تملك صلاحية تنفيذ هذا الإجراء.")
+            if action == "cancel":
+                if not has_company_role(request.user, schedule.company_id, ("admin",)):
+                    raise PermissionDenied("إلغاء التسويات متاح لمدير الشركة فقط.")
+                if schedule.status not in (
+                    AccrualSchedule.Status.DRAFT,
+                    AccrualSchedule.Status.APPROVED,
+                ):
+                    raise ValidationError("لا يمكن إلغاء تسوية مكتملة أو ملغاة.")
+                if schedule.installments.filter(journal_entry__isnull=False).exists():
+                    raise ValidationError(
+                        "لا يمكن إلغاء تسوية لها استحقاقات مرحلة؛ يجب عكس قيود الاستحقاقات أولًا."
+                    )
+                previous_status = schedule.status
+                schedule.status = AccrualSchedule.Status.CANCELLED
+                schedule.save(update_fields=("status", "updated_at"))
+                AuditEvent.objects.create(
+                    actor=request.user,
+                    company=schedule.company,
+                    branch=schedule.branch,
+                    action=AuditEvent.Action.ACTION,
+                    resource="accounting.accrual_schedule.cancelled",
+                    object_id=str(schedule.pk),
+                    http_method="POST",
+                    status_code=200,
+                    succeeded=True,
+                    metadata={"previous_status": previous_status, "reason": str(request.data.get("reason", ""))[:500]},
+                )
+                return Response({"detail": "تم إلغاء التسوية."})
             if action == "approve":
                 if not has_company_role(request.user, schedule.company_id, ("admin",)):
                     raise PermissionDenied("اعتماد التسويات متاح لمدير الشركة فقط.")
