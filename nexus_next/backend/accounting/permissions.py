@@ -159,6 +159,25 @@ _MODULE_PREFIXES = (
 )
 
 
+_REPORT_SCREEN_PATHS = {
+    "trial-balance": "trial-balance",
+    "balance-sheet": "balance-sheet",
+    "income-statement": "income-statement",
+    "general-ledger": "general-ledger",
+    "changes-in-equity": "equity-changes",
+    "direct-cash-flow": "cash-flow-direct",
+    "indirect-cash-flow": "cash-flow-indirect",
+    "expense-analysis": "expense-analysis",
+}
+
+
+def _report_screen_key_from_request(request):
+    """Resolve report permissions from the routed URL as well as the DRF action name."""
+    path = getattr(request, "path_info", None) or getattr(request, "path", "")
+    endpoint = path.rstrip("/").rsplit("/", 1)[-1]
+    return _REPORT_SCREEN_PATHS.get(endpoint)
+
+
 def _module_action_for_request(request, view):
     """Map a DRF endpoint to a conservative module/action permission key."""
     module_path = view.__class__.__module__
@@ -190,7 +209,7 @@ def _module_action_for_request(request, view):
     return module, "create"
 
 
-def _screen_key_for_view(view, module):
+def _screen_key_for_view(view, module, request=None):
     """Resolve the navigation screen controlled by an endpoint, when it is more specific than its module."""
     name = view.__class__.__name__
     if module == "tax":
@@ -255,7 +274,7 @@ def is_company_module_action_denied(user, request, view, company_id=None):
     )
     if company_id is not None:
         memberships = memberships.filter(company_id=company_id)
-    screen = _screen_key_for_view(view, module)
+    screen = _screen_key_for_view(view, module, request)
     for denials in memberships.values_list("module_denials", flat=True):
         rules = denials or {}
         if action in rules.get(module, []):
