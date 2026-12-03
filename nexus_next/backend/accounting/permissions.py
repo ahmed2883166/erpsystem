@@ -193,6 +193,8 @@ def _module_action_for_request(request, view):
 def _screen_key_for_view(view, module):
     """Resolve the navigation screen controlled by an endpoint, when it is more specific than its module."""
     name = view.__class__.__name__
+    if module == "tax":
+        return "tax"
     if module == "accounting":
         if "Accrual" in name:
             return "accruals"
