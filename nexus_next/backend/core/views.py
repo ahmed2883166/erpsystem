@@ -2,6 +2,7 @@ import json
 
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
+from django.core.validators import validate_email
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.exceptions import ImproperlyConfigured
 from django.db import DatabaseError, connection
@@ -63,10 +64,6 @@ def session_status(request):
             "id": user.pk,
             "username": user.get_username(),
             "display_name": getattr(user, "display_name", "") or user.get_username(),
-            "email": user.email,
-            "totp_enabled": user.totp_enabled,
-            "email": user.email,
-            "totp_enabled": user.totp_enabled,
             "email": user.email,
             "totp_enabled": user.totp_enabled,
             "employee_profiles": _employee_profiles_for_session(user),
@@ -197,8 +194,13 @@ def user_profile(request):
     email = str(payload.get("email", "")).strip()
     if not display_name or len(display_name) > 160:
         return JsonResponse({"detail": "أدخل اسمًا ظاهرًا صحيحًا لا يتجاوز 160 حرفًا."}, status=400)
-    if len(email) > 254 or (email and ("@" not in email or email.startswith("@") or email.endswith("@"))):
+    if len(email) > 254:
         return JsonResponse({"detail": "أدخل بريدًا إلكترونيًا صحيحًا."}, status=400)
+    if email:
+        try:
+            validate_email(email)
+        except DjangoValidationError:
+            return JsonResponse({"detail": "أدخل بريدًا إلكترونيًا صحيحًا."}, status=400)
     request.user.display_name = display_name
     request.user.email = email
     request.user.save(update_fields=["display_name", "email"])
