@@ -441,7 +441,7 @@ class TotpLoginSecurityTests(TestCase):
 
 
 class SelfServiceAccountSecurityTests(TestCase):
-    MFA_KEY = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
+    MFA_KEY = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
 
     def setUp(self):
         self.override = override_settings(MFA_ENCRYPTION_KEY=self.MFA_KEY)
