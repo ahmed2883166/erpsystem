@@ -1577,6 +1577,20 @@ class SupplierReturnViewSet(PurchaseBaseViewSet):
         self._check_write(serializer.instance.company_id)
         raise ValidationError("تعديل مرتجع المورد غير متاح؛ احذف المسودة وأعد إنشاءها.")
 
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        document = SupplierReturn.objects.select_for_update().get(pk=instance.pk)
+        self._check_write(document.company_id)
+        if document.status != SupplierReturn.Status.DRAFT or document.journal_entry_id:
+            raise ValidationError("لا يمكن حذف مرتجع مورد مرحّل أو معكوس.")
+        if document.refunds.exists():
+            raise ValidationError("لا يمكن حذف المرتجع لوجود استرداد مرتبط به؛ عالج الاسترداد أولًا.")
+        movement = StockMovement.objects.select_for_update().get(pk=document.stock_movement_id)
+        if movement.status != StockMovement.Status.DRAFT:
+            raise ValidationError("لا يمكن حذف المرتجع لأن حركة المخزون المرتبطة به ليست مسودة.")
+        document.delete()
+        movement.delete()
+
     @action(detail=True, methods=("post",))
     def post(self, request, pk=None):
         document = self.get_object()
@@ -1643,6 +1657,16 @@ class SupplierRefundViewSet(PurchaseBaseViewSet):
     def perform_update(self, serializer):
         self._check_write(serializer.instance.company_id)
         raise ValidationError("تعديل استرداد المورد غير متاح؛ احذف المسودة وأعد إنشاءها.")
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        document = SupplierRefund.objects.select_for_update().get(pk=instance.pk)
+        self._check_write(document.company_id)
+        if document.status != SupplierRefund.Status.DRAFT or document.journal_entry_id:
+            raise ValidationError("لا يمكن حذف استرداد مورد مرحّل أو معكوس.")
+        if document.reversal_journal_entry_id:
+            raise ValidationError("لا يمكن حذف استرداد مورد له قيد عكس.")
+        document.delete()
 
     @action(detail=True, methods=("post",))
     def post(self, request, pk=None):
@@ -1719,6 +1743,16 @@ class SupplierPaymentViewSet(PurchaseBaseViewSet):
         """حفظ التعديلات المسموح بها بعد إعادة فحص نطاق السجل."""
         self._check_write(serializer.instance.company_id)
         raise ValidationError("تعديل سند الصرف غير متاح؛ أنشئ سندًا جديدًا إذا كان مسودة.")
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        payment = SupplierPayment.objects.select_for_update().get(pk=instance.pk)
+        self._check_write(payment.company_id)
+        if payment.status != SupplierPayment.Status.DRAFT or payment.journal_entry_id:
+            raise ValidationError("لا يمكن حذف سند صرف مورد مرحّل أو معكوس.")
+        if payment.approval_requests.exists():
+            raise ValidationError("لا يمكن حذف سند الصرف لوجود طلب اعتماد مرتبط به؛ احتفظ بالسجل لأغراض المراجعة.")
+        payment.delete()
 
     @action(detail=True, methods=("post",))
     def post(self, request, pk=None):
