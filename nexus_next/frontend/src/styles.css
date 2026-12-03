@@ -2163,10 +2163,6 @@ body { font-variant-numeric: lining-nums; }
   --admrail-muted: #718198;
 }
 html { scrollbar-width: thin; scrollbar-color: #aebdd0 #f2f5f9; }
-*::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-track { background: #f2f5f9; border-radius: 8px; }
-*::-webkit-scrollbar-thumb { background: #b7c4d4; border: 2px solid #f2f5f9; border-radius: 8px; }
-*::-webkit-scrollbar-thumb:hover { background: #879bb4; }
 .sidebar {
   height: 100dvh;
   min-height: 0;
@@ -2466,11 +2462,7 @@ html { scrollbar-width: thin; scrollbar-color: #aebdd0 #f2f5f9; }
 .app-shell .nav-group-toggle{border-radius:8px}
 .app-shell .nav-item{border-radius:8px;min-height:39px;font-size:12px}
 .app-shell .nav-group-items{gap:2px}
-.app-shell *{scrollbar-width:thin;scrollbar-color:#aebbd0 transparent}
-.app-shell *::-webkit-scrollbar{width:8px;height:8px}
-.app-shell *::-webkit-scrollbar-track{background:transparent}
-.app-shell *::-webkit-scrollbar-thumb{background:#b9c4d3;border:2px solid transparent;border-radius:10px;background-clip:padding-box}
-.app-shell *::-webkit-scrollbar-thumb:hover{background:#8e9db2;border:2px solid transparent;background-clip:padding-box}
+/* Scrollbars are styled on the actual scrolling containers in theme.css. */
 @media(max-width:760px){
   .app-shell .work-panel,.app-shell .asset-reports{padding:15px;border-radius:10px}
   .app-shell .work-panel-head{align-items:flex-start}
