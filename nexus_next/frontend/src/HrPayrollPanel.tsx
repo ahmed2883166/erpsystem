@@ -78,6 +78,8 @@ export default function HrPayrollPanel({ companyId, baseCurrencyId, country }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [employeeSearch,setEmployeeSearch]=useState("");
+  const [loginEmployeeId,setLoginEmployeeId]=useState<number|null>(null);
+  const [loginDraft,setLoginDraft]=useState({username:"",email:"",password:""});
   const [employeeDraft, setEmployeeDraft] = useState({code:"",full_name_ar:"",user:"",birth_date:"",national_id:"",insurance_number:"",is_insured:false,insurance_wage:"0",employment_status:"permanent" as HrEmployee["employment_status"],pension_date:"",termination_date:"",branch:"",currency:"",hire_date:new Date().toISOString().slice(0,10),basic_salary:"0"});
   const [componentDraft, setComponentDraft] = useState({code:"",name_ar:"",kind:"earning" as HrPayrollComponent["kind"],method:"fixed" as HrPayrollComponent["method"],default_value:"0",expense_account:"",payable_account:"",affects_taxable_base:false,affects_insurance_base:false,pay_during_unpaid_leave:false,requires_approval:false});
   const [attendanceDraft, setAttendanceDraft] = useState({employee:"",work_date:new Date().toISOString().slice(0,10),status:"present" as HrAttendance["status"],worked_hours:"8",overtime_hours:"0",friday_worked:false,late_minutes:"0"});
@@ -205,6 +207,19 @@ const submitEmployee = async (event:FormEvent) => {
     } catch(reason) { setError(reason instanceof Error?reason.message:"تعذر حفظ الموظف."); }
     finally { setBusy(false); }
   };
+  const submitEmployeeLogin = async (event:FormEvent) => {
+    event.preventDefault();
+    if (!loginEmployeeId) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await hrApi.createEmployeeLogin(loginEmployeeId, loginDraft);
+      setNotice(result.detail + " اسم المستخدم: " + result.username);
+      setLoginEmployeeId(null); setLoginDraft({username:"",email:"",password:""});
+      await load();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر إنشاء حساب دخول الموظف."); }
+    finally { setBusy(false); }
+  };
+
   // تسجيل عنصر استحقاق أو خصم يمكن ربطه بالموظف أو المرتبات.
 const submitComponent = async (event:FormEvent) => {
     event.preventDefault();if(!companyId)return;
