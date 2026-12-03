@@ -110,13 +110,33 @@ const refreshSequence = useRef(0);
     try {
       const [s, p, w, o, serviceAcceptanceRows, r, i, pay, ret, ref, t, ta, cur, fx, rq, rfqData, quoteData, accountRows, costCenterRows, branchRows, landedCostRows, policyRows] = await Promise.all([
         api.suppliers(companyId), inventoryApi.products(companyId), inventoryApi.warehouses(companyId),
-        purchasingApi.orders(companyId), purchasingApi.serviceAcceptances(companyId), purchasingApi.receipts(companyId), purchasingApi.invoices(companyId), purchasingApi.payments(companyId), purchasingApi.returns(companyId), purchasingApi.refunds(companyId), api.taxCodes(companyId), treasuryApi.accounts(companyId), api.currencies(), api.exchangeRates(companyId), purchasingApi.requisitions(companyId), purchasingApi.rfqs(companyId), purchasingApi.quotations(companyId),
-        api.accounts(companyId), api.allCostCenters(companyId), api.branches(companyId), purchasingApi.landedCosts(companyId), purchasingApi.branchPurchasePolicies(companyId),
+        purchasingApi.orders(companyId),
+        tab === "invoices" ? purchasingApi.serviceAcceptances(companyId) : Promise.resolve([] as PurchaseServiceAcceptance[]),
+        purchasingApi.receipts(companyId), purchasingApi.invoices(companyId),
+        tab === "payments" ? purchasingApi.payments(companyId) : Promise.resolve([] as SupplierPayment[]),
+        tab === "returns" ? purchasingApi.returns(companyId) : Promise.resolve([] as SupplierReturn[]),
+        tab === "refunds" ? purchasingApi.refunds(companyId) : Promise.resolve([] as SupplierRefund[]),
+        api.taxCodes(companyId), treasuryApi.accounts(companyId), api.currencies(), api.exchangeRates(companyId),
+        tab === "requisitions" ? purchasingApi.requisitions(companyId) : Promise.resolve([] as PurchaseRequisition[]),
+        tab === "sourcing" ? purchasingApi.rfqs(companyId) : Promise.resolve([] as PurchaseRFQ[]),
+        tab === "sourcing" && sourcingView === "quotations" ? purchasingApi.quotations(companyId) : Promise.resolve([] as SupplierQuotation[]),
+        api.accounts(companyId), api.allCostCenters(companyId), api.branches(companyId),
+        tab === "landed-cost" ? purchasingApi.landedCosts(companyId) : Promise.resolve([] as LandedCostDocument[]),
+        tab === "purchase-policies" ? purchasingApi.branchPurchasePolicies(companyId) : Promise.resolve([] as BranchPurchasePolicy[]),
       ]);
       if (requestId !== refreshSequence.current) return;
       setSuppliers(s.filter((x) => x.is_active)); setProducts(p.filter((x) => x.is_active));
       setAccounts(accountRows); setCostCenters(costCenterRows.filter(x=>x.is_active)); setBranches(branchRows.filter(x=>x.is_active));
-      setBranchPurchasePolicies(policyRows); setWarehouses(w.filter((x) => x.is_active)); setOrders(o); setServiceAcceptances(serviceAcceptanceRows); setRequisitions(rq); setRfqs(rfqData); setQuotations(quoteData); setReceipts(r); setInvoices(i); setPayments(pay); setReturns(ret); setRefunds(ref); setLandedCosts(landedCostRows); setTaxCodes(t.filter(x => x.is_active && x.category !== "reverse_charge" && x.country === company?.country)); setTreasuryAccounts(ta.filter((x) => x.is_active));
+      if (tab === "purchase-policies") setBranchPurchasePolicies(policyRows);
+      setWarehouses(w.filter((x) => x.is_active)); setOrders(o);
+      if (tab === "invoices") setServiceAcceptances(serviceAcceptanceRows);
+      if (tab === "requisitions") setRequisitions(rq);
+      if (tab === "sourcing") { setRfqs(rfqData); if (sourcingView === "quotations") setQuotations(quoteData); }
+      setReceipts(r); setInvoices(i);
+      if (tab === "payments") setPayments(pay);
+      if (tab === "returns") setReturns(ret);
+      if (tab === "refunds") setRefunds(ref);
+      if (tab === "landed-cost") setLandedCosts(landedCostRows); setTaxCodes(t.filter(x => x.is_active && x.category !== "reverse_charge" && x.country === company?.country)); setTreasuryAccounts(ta.filter((x) => x.is_active));
       setOrderForm((old) => ({ ...old, supplier: old.supplier || String(s.find((x) => x.is_active)?.id || ""), warehouse: old.warehouse || String(w.find((x) => x.is_active)?.id || "") }));
       setOrderLines((old) => old.map((line, index) => ({ ...line, product: line.product || (index === 0 ? String(p.find((x) => x.is_active && x.product_type === "goods")?.id || "") : "") })));
       setReceiptForm((old) => ({ ...old, supplier: old.supplier || String(s.find((x) => x.is_active)?.id || ""), warehouse: old.warehouse || String(w.find((x) => x.is_active)?.id || "") }));
@@ -135,7 +155,11 @@ const refreshSequence = useRef(0);
     } catch (reason) { if (requestId === refreshSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المشتريات."); }
     finally { if (requestId === refreshSequence.current) setBusy(false); }
   };
-  useEffect(() => { setTaxCodes([]); setInvoiceForm(old => ({ ...old, tax_code: "", tax_rate: "0" })); void refresh(); return () => { refreshSequence.current += 1; }; }, [companyId, company?.country]);
+  useEffect(() => {
+    setBranchPurchasePolicies([]); setServiceAcceptances([]); setRequisitions([]); setRfqs([]); setQuotations([]);
+    setPayments([]); setReturns([]); setRefunds([]); setLandedCosts([]);
+  }, [companyId]);
+  useEffect(() => { setTaxCodes([]); setInvoiceForm(old => ({ ...old, tax_code: "", tax_rate: "0" })); void refresh(); return () => { refreshSequence.current += 1; }; }, [companyId, company?.country, tab, sourcingView]);
   useEffect(() => {
     const preferred = activityAssignments?.find((item) => item.is_active && item.activity === primaryActivity)
       || activityAssignments?.find((item) => item.is_active);
