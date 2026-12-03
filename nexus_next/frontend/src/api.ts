@@ -347,6 +347,7 @@ export const purchasingApi = {
   serviceAcceptances: (companyId: number) => request<PurchaseServiceAcceptance[]>(`/api/purchasing/service-acceptances/?company=${companyId}&ordering=-acceptance_date`),
   createServiceAcceptance: async (payload: unknown) => { await request<{ detail: string }>("/api/csrf/"); return request<PurchaseServiceAcceptance>("/api/purchasing/service-acceptances/", { method: "POST", body: JSON.stringify(payload) }); },
   acceptServiceAcceptance: async (id: number) => { await request<{ detail: string }>("/api/csrf/"); return request<PurchaseServiceAcceptance>(`/api/purchasing/service-acceptances/${id}/accept/`, { method: "POST" }); },
+  deleteServiceAcceptance: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/purchasing/service-acceptances/${id}/`,{method:"DELETE"}); },
 
   // جلب أوامر الشراء مرتبة حسب تاريخ الأمر للشركة المحددة.
   orders: (companyId: number) => request<PurchaseOrder[]>(`/api/purchasing/orders/?company=${companyId}&ordering=-order_date`),
@@ -356,6 +357,7 @@ export const purchasingApi = {
   confirmOrder: async (id: number) => { await request<{ detail: string }>("/api/csrf/"); return request<PurchaseOrder | {status:"pending_approval";detail:string;approval_request_id:number;order:PurchaseOrder}>(`/api/purchasing/orders/${id}/confirm/`, { method: "POST" }); },
   // إلغاء أمر شراء مسودة أو معتمد قبل تسجيل أي استلام.
   cancelOrder: async (id: number) => { await request<{ detail: string }>("/api/csrf/"); return request<PurchaseOrder>(`/api/purchasing/orders/${id}/cancel/`, { method: "POST" }); },
+  deleteOrder: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/purchasing/orders/${id}/`,{method:"DELETE"}); },
 
   // جلب تقرير أعمار أرصدة الموردين في تاريخ القياس المحدد.
   supplierAging: (companyId: number, asOf = "", branchId?: number) => request<SupplierAging>(`/api/purchasing/invoices/supplier-aging/?company=${companyId}${asOf ? `&as_of=${asOf}` : ""}${branchId ? `&branch=${branchId}` : ""}`),
@@ -374,10 +376,12 @@ export const purchasingApi = {
   createReturn: async (payload: unknown) => { await request<{ detail: string }>("/api/csrf/"); return request<SupplierReturn>("/api/purchasing/returns/", { method: "POST", body: JSON.stringify(payload) }); },
   // ترحيل المرتجع وتحديث المخزون والمورد والضريبة.
   postReturn: async (id: number) => { await request<{ detail: string }>("/api/csrf/"); return request<SupplierReturn>(`/api/purchasing/returns/${id}/post/`, { method: "POST" }); },
+  deleteReturn: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/purchasing/returns/${id}/`,{method:"DELETE"}); },
   // جلب استردادات الموردين.
   refunds: (companyId: number) => request<SupplierRefund[]>(`/api/purchasing/refunds/?company=${companyId}&ordering=-refund_date`),
   createRefund: async (payload: unknown) => { await request<{ detail: string }>("/api/csrf/"); return request<SupplierRefund>("/api/purchasing/refunds/", { method: "POST", body: JSON.stringify(payload) }); },
   postRefund: async (id: number) => { await request<{ detail: string }>("/api/csrf/"); return request<SupplierRefund>(`/api/purchasing/refunds/${id}/post/`, { method: "POST" }); },
+  deleteRefund: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/purchasing/refunds/${id}/`,{method:"DELETE"}); },
   reverseRefund: async (id:number, entryDate?:string) => { await request<{detail:string}>("/api/csrf/"); return request<SupplierRefund>(`/api/purchasing/refunds/${id}/reverse/`, {method:"POST",body:JSON.stringify(entryDate?{entry_date:entryDate}:{})}); },
   // عكس مرتجع مرحّل بإرجاع طبقات التكلفة الأصلية وإنشاء قيد عكسي.
   reverseReturn: async (id: number, entryDate?: string) => { await request<{ detail: string }>("/api/csrf/"); return request<SupplierReturn>(`/api/purchasing/returns/${id}/reverse/`, { method: "POST", body: JSON.stringify(entryDate ? { entry_date: entryDate } : {}) }); },
@@ -385,10 +389,12 @@ export const purchasingApi = {
   createReceipt: async (payload: unknown) => { await request<{ detail: string }>("/api/csrf/"); return request<PurchaseReceipt>("/api/purchasing/receipts/", { method: "POST", body: JSON.stringify(payload) }); },
   // ترحيل سند القبض وتحديث رصيد العميل والخزينة.
   postReceipt: async (id: number) => { await request<{ detail: string }>("/api/csrf/"); return request<PurchaseReceipt>(`/api/purchasing/receipts/${id}/post/`, { method: "POST" }); },
+  deleteReceipt: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/purchasing/receipts/${id}/`,{method:"DELETE"}); },
   // إنشاء فاتورة مورد وربطها ببيانات الاستلام.
   createInvoice: async (payload: unknown) => { await request<{ detail: string }>("/api/csrf/"); return request<PurchaseInvoice>("/api/purchasing/invoices/", { method: "POST", body: JSON.stringify(payload) }); },
   // ترحيل فاتورة البيع وتثبيت الإيراد والضريبة والذمم.
   postInvoice: async (id: number) => { await request<{ detail: string }>("/api/csrf/"); return request<PurchaseInvoice>(`/api/purchasing/invoices/${id}/post/`, { method: "POST" }); },
+  deleteInvoice: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/purchasing/invoices/${id}/`,{method:"DELETE"}); },
   // إعادة تقييم رصيد فاتورة المورد الأجنبية المفتوح.
   revalueInvoice: async (id:number,payload:{revaluation_date:string;rate_date:string;rate:string}) => { await request<{detail:string}>("/api/csrf/"); return request<FxSubledgerRevaluation>(`/api/purchasing/invoices/${id}/revalue/`,{method:"POST",body:JSON.stringify(payload)}); },
   fxRevaluations: (id:number) => request<FxSubledgerRevaluation[]>(`/api/purchasing/invoices/${id}/revaluations/`),
@@ -396,6 +402,7 @@ export const purchasingApi = {
   createPayment: async (payload: unknown) => { await request<{ detail: string }>("/api/csrf/"); return request<SupplierPayment>("/api/purchasing/payments/", { method: "POST", body: JSON.stringify(payload) }); },
   // ترحيل دفعة المورد وتسجيل أثرها المحاسبي.
   postPayment: async (id: number) => { await request<{ detail: string }>("/api/csrf/"); return request<SupplierPayment>(`/api/purchasing/payments/${id}/post/`, { method: "POST" }); },
+  deletePayment: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/purchasing/payments/${id}/`,{method:"DELETE"}); },
   // عكس آخر سند صرف مرحّل مع إنشاء قيد عكسي مرتبط.
   reversePayment: async (id: number, entryDate?: string) => { await request<{ detail: string }>("/api/csrf/"); return request<SupplierPayment>(`/api/purchasing/payments/${id}/reverse/`, { method: "POST", body: JSON.stringify(entryDate ? { entry_date: entryDate } : {}) }); },
 };
@@ -1301,6 +1308,7 @@ export const salesApi = {
   orders: (companyId:number) => request<SalesOrder[]>(`/api/sales-documents/orders/?company=${companyId}&ordering=-order_date`),
   createOrder: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<SalesOrder>("/api/sales-documents/orders/",{method:"POST",body:JSON.stringify(payload)}); },
   confirmOrder: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<SalesOrder>(`/api/sales-documents/orders/${id}/confirm/`,{method:"POST",body:"{}"}); },
+  deleteOrder: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/sales-documents/orders/${id}/`,{method:"DELETE"}); },
   cancelOrder: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<SalesOrder>(`/api/sales-documents/orders/${id}/cancel/`,{method:"POST",body:"{}"}); },
   // جلب مستندات تسليم المبيعات للشركة.
   deliveries: (companyId: number) => request<SalesDelivery[]>(`/api/sales-documents/deliveries/?company=${companyId}&ordering=-delivery_date`),
@@ -1315,12 +1323,14 @@ export const salesApi = {
   createDelivery: async (payload: unknown) => { await request<{ detail: string }>("/api/csrf/"); return request<SalesDelivery>("/api/sales-documents/deliveries/", { method: "POST", body: JSON.stringify(payload) }); },
   // ترحيل التسليم وتثبيت حركة المخزون وتكلفة المبيعات.
   postDelivery: async (id: number) => { await request<{ detail: string }>("/api/csrf/"); return request<SalesDelivery>(`/api/sales-documents/deliveries/${id}/post/`, { method: "POST" }); },
+  deleteDelivery: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/sales-documents/deliveries/${id}/`,{method:"DELETE"}); },
   // إنشاء فاتورة بيع جديدة.
   createInvoice: async (payload: unknown) => { await request<{ detail: string }>("/api/csrf/"); return request<SalesInvoice>("/api/sales-documents/invoices/", { method: "POST", body: JSON.stringify(payload) }); },
   // تعديل فاتورة البيع قبل ترحيلها.
   updateInvoice: async (id: number, payload: unknown) => { await request<{ detail: string }>("/api/csrf/"); return request<SalesInvoice>(`/api/sales-documents/invoices/${id}/`, { method: "PATCH", body: JSON.stringify(payload) }); },
   // ترحيل فاتورة البيع وتثبيت الإيراد والضريبة والذمم.
   postInvoice: async (id: number) => { await request<{ detail: string }>("/api/csrf/"); return request<SalesInvoice>(`/api/sales-documents/invoices/${id}/post/`, { method: "POST" }); },
+  deleteInvoice: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/sales-documents/invoices/${id}/`,{method:"DELETE"}); },
   // إعادة تقييم رصيد فاتورة العميل الأجنبية المفتوح.
   revalueInvoice: async (id:number,payload:{revaluation_date:string;rate_date:string;rate:string}) => { await request<{detail:string}>("/api/csrf/"); return request<FxSubledgerRevaluation>(`/api/sales-documents/invoices/${id}/revalue/`,{method:"POST",body:JSON.stringify(payload)}); },
   fxRevaluations: (id:number) => request<FxSubledgerRevaluation[]>(`/api/sales-documents/invoices/${id}/revaluations/`),
@@ -1332,6 +1342,7 @@ export const salesApi = {
   createReceipt: async (payload: unknown) => { await request<{ detail: string }>("/api/csrf/"); return request<CustomerReceipt>("/api/sales-documents/receipts/", { method: "POST", body: JSON.stringify(payload) }); },
   // ترحيل سند القبض وتحديث رصيد العميل والخزينة.
   postReceipt: async (id: number) => { await request<{ detail: string }>("/api/csrf/"); return request<CustomerReceipt>(`/api/sales-documents/receipts/${id}/post/`, { method: "POST" }); },
+  deleteReceipt: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/sales-documents/receipts/${id}/`,{method:"DELETE"}); },
   // عكس آخر سند قبض مرحّل مع إنشاء قيد عكسي مرتبط.
   reverseReceipt: async (id: number, entryDate?: string) => { await request<{ detail: string }>("/api/csrf/"); return request<CustomerReceipt>(`/api/sales-documents/receipts/${id}/reverse/`, { method: "POST", body: JSON.stringify(entryDate ? { entry_date: entryDate } : {}) }); },
   // جلب سندات القبض المجمعة والدفعات المقدمة.
