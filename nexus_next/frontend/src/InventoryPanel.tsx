@@ -2,7 +2,7 @@
  * إدارة المخزون: الأصناف والتصنيفات والوحدات والمخازن والمواقع وحركات ورصيد المخزون.
  * تشمل كارت الصنف ونقاط إعادة الطلب والتقارير ومطابقة قيمة المخزون محاسبيًا.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SearchableNativeSelect } from "./SearchableSelect";
 import AdmIcon from "./AdmIcon";
 import DocumentAuditHistoryButton from "./DocumentAuditHistoryButton";
@@ -70,24 +70,29 @@ export default function InventoryPanel({ companyId, currency = "", activityAssig
   const [selectedCountId, setSelectedCountId] = useState<number | null>(null);
   const [countForm, setCountForm] = useState({ warehouse: "", count_number: "", count_date: new Date().toISOString().slice(0, 10), notes: "" });
   const [countLineDraft, setCountLineDraft] = useState({ product: "", location: "", expiry_date: "", counted_quantity: "", adjustment_unit_cost: "0", notes: "" });
+  const refreshSequence = useRef(0);
 
 
   // تحديث قوائم الأصناف والمخازن والوحدات والأرصدة وفق الشركة الحالية.
 const refresh = async () => {
-    if (!companyId) return;
+    const requestId = ++refreshSequence.current;
+    const activeCompanyId = companyId;
+    const activeTab = tab;
+    if (!activeCompanyId) { setBusy(false); return; }
     setBusy(true); setError("");
     try {
       const [p, c, u, w, l, m, b, a, ar, ws, br, ct, sa, rs] = await Promise.all([
-        inventoryApi.products(companyId), inventoryApi.categories(companyId), inventoryApi.units(companyId), inventoryApi.warehouses(companyId), inventoryApi.locations(companyId),
-        tab === "movements" ? stockApi.movements(companyId) : Promise.resolve([] as StockMovement[]),
-        [ "balances", "reorder", "reports" ].includes(tab) ? stockApi.balances(companyId) : Promise.resolve([] as StockBalance[]),
-        api.accounts(companyId), accountRoleApi.list(companyId),
-        tab === "reorder" ? inventoryApi.warehouseProductSettings(companyId) : Promise.resolve([] as WarehouseProductSetting[]),
-        api.branches(companyId),
-        tab === "counts" ? stockApi.counts(companyId) : Promise.resolve([] as InventoryCount[]),
-        tab === "reports" ? stockApi.stockAging(companyId) : Promise.resolve(null as InventoryStockAging | null),
-        tab === "reorder" ? stockApi.reorderSuggestions(companyId) : Promise.resolve(null as InventoryReorderSuggestions | null),
+        inventoryApi.products(activeCompanyId), inventoryApi.categories(activeCompanyId), inventoryApi.units(activeCompanyId), inventoryApi.warehouses(activeCompanyId), inventoryApi.locations(activeCompanyId),
+        activeTab === "movements" ? stockApi.movements(activeCompanyId) : Promise.resolve([] as StockMovement[]),
+        [ "balances", "reorder", "reports" ].includes(activeTab) ? stockApi.balances(activeCompanyId) : Promise.resolve([] as StockBalance[]),
+        api.accounts(activeCompanyId), accountRoleApi.list(activeCompanyId),
+        activeTab === "reorder" ? inventoryApi.warehouseProductSettings(activeCompanyId) : Promise.resolve([] as WarehouseProductSetting[]),
+        api.branches(activeCompanyId),
+        activeTab === "counts" ? stockApi.counts(activeCompanyId) : Promise.resolve([] as InventoryCount[]),
+        activeTab === "reports" ? stockApi.stockAging(activeCompanyId) : Promise.resolve(null as InventoryStockAging | null),
+        activeTab === "reorder" ? stockApi.reorderSuggestions(activeCompanyId) : Promise.resolve(null as InventoryReorderSuggestions | null),
       ]);
+      if (requestId !== refreshSequence.current) return;
       setProducts(p); setCategories(c); setUnits(u); setWarehouses(w); setLocations(l);
       if (tab === "movements") setMovements(m);
       if ([ "balances", "reorder", "reports" ].includes(tab)) setBalances(b);
@@ -106,8 +111,11 @@ const refresh = async () => {
       setStockLines((old) => old.map((line, index) => ({ ...line, product: line.product || (index === 0 ? defaultProduct : "") })));
       setForm((old) => ({ ...old, unit: old.unit || String(u[0]?.id || ""), category: old.category || String(c[0]?.id || "") }));
       setCountForm((old) => ({ ...old, warehouse: old.warehouse || String(w.find((item) => item.is_active)?.id || "") }));
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المخزون."); }
-    finally { setBusy(false); }
+    } catch (reason) {
+      if (requestId === refreshSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المخزون.");
+    } finally {
+      if (requestId === refreshSequence.current) setBusy(false);
+    }
   };
   useEffect(() => {
     setMovements([]); setBalances([]); setWarehouseSettings([]); setCounts([]); setStockAging(null); setReorderSuggestions(null);
