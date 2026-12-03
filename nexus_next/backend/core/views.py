@@ -3,7 +3,6 @@ import json
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.contrib.auth.hashers import check_password
 from django.core.exceptions import ImproperlyConfigured
 from django.db import DatabaseError, connection
 from django.http import JsonResponse
@@ -64,6 +63,8 @@ def session_status(request):
             "id": user.pk,
             "username": user.get_username(),
             "display_name": getattr(user, "display_name", "") or user.get_username(),
+            "email": user.email,
+            "totp_enabled": user.totp_enabled,
             "email": user.email,
             "totp_enabled": user.totp_enabled,
             "email": user.email,
@@ -144,6 +145,8 @@ def session_user_payload(user):
             "id": user.pk,
             "username": user.get_username(),
             "display_name": getattr(user, "display_name", "") or user.get_username(),
+            "email": user.email,
+            "totp_enabled": user.totp_enabled,
             "employee_profiles": _employee_profiles_for_session(user),
             "is_staff": user.is_staff,
             "is_superuser": user.is_superuser,
