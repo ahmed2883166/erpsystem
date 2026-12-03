@@ -185,9 +185,21 @@ def _module_action_for_request(request, view):
     if module is None:
         return None, None
     class_name = view.__class__.__name__
+    routed_report_screen = _report_screen_key_from_request(request)
+    report_actions = {
+        "trial_balance", "balance_sheet", "income_statement", "general_ledger",
+        "changes_in_equity", "direct_cash_flow", "indirect_cash_flow", "expense_analysis",
+        "asset_supplier_balance", "asset_recoverable_input_vat", "vat_return",
+    }
     if module == "accounting" and class_name == "TaxCodeViewSet":
         module = "tax"
-    elif module == "accounting" and ("Report" in class_name or class_name.startswith(("TrialBalance", "IncomeStatement", "BalanceSheet", "CashFlow", "GeneralLedger", "EquityChanges"))):
+    elif module == "accounting" and (
+        "Report" in class_name
+        or class_name == "SubledgerReconciliationView"
+        or class_name.startswith(("TrialBalance", "IncomeStatement", "BalanceSheet", "CashFlow", "GeneralLedger", "EquityChanges"))
+        or class_name == "AccountingViewSet" and getattr(view, "action", None) in report_actions
+        or routed_report_screen is not None and module == "accounting"
+    ):
         module = "reports"
     elif module == "setup" and class_name == "FiscalYearViewSet":
         module = "accounting"
@@ -217,6 +229,18 @@ def _screen_key_for_view(view, module, request=None):
     if module == "accounting":
         if "Accrual" in name:
             return "accruals"
+        if name == "AccountingViewSet":
+            return {
+                "trial_balance": "trial-balance",
+                "balance_sheet": "balance-sheet",
+                "income_statement": "income-statement",
+                "general_ledger": "general-ledger",
+                "changes_in_equity": "equity-changes",
+                "direct_cash_flow": "cash-flow-direct",
+                "indirect_cash_flow": "cash-flow-indirect",
+                "expense_analysis": "expense-analysis",
+                "cash_flow": "cash-flow-activity",
+            }.get(getattr(view, "action", None))
         return {
             "JournalEntryViewSet": "journals",
             "ChartOfAccountViewSet": "accounts",
@@ -233,12 +257,18 @@ def _screen_key_for_view(view, module, request=None):
     if module == "suppliers":
         return "suppliers"
     if module == "sales":
+        if name == "SalesInvoiceViewSet" and getattr(view, "action", None) == "customer_statement":
+            return "party-statements"
         return "sales-workflow"
     if module == "purchasing":
+        if name == "PurchaseInvoiceViewSet" and getattr(view, "action", None) == "supplier_statement":
+            return "party-statements"
         return "purchasing"
     if module == "inventory":
         return "inventory"
     if module == "treasury":
+        if name == "TreasuryTransactionViewSet" and getattr(view, "action", None) == "cash_flow":
+            return "cash-flow-activity"
         return "treasury"
     if module == "fixed_assets":
         return "fixed-assets"
@@ -247,6 +277,23 @@ def _screen_key_for_view(view, module, request=None):
     if module == "approvals":
         return "approvals"
     if module == "reports":
+        # Report actions are routed through JournalEntryViewSet as well as
+        # AccountingViewSet. Resolve the URL first for every reports view so
+        # screen-specific denials are enforced before serializer validation.
+        routed_screen = _report_screen_key_from_request(request) if request is not None else None
+        if routed_screen:
+            return routed_screen
+        if name == "AccountingViewSet":
+            return {
+                "trial_balance": "trial-balance",
+                "balance_sheet": "balance-sheet",
+                "income_statement": "income-statement",
+                "general_ledger": "general-ledger",
+                "changes_in_equity": "equity-changes",
+                "direct_cash_flow": "cash-flow-direct",
+                "indirect_cash_flow": "cash-flow-indirect",
+                "expense_analysis": "expense-analysis",
+            }.get(getattr(view, "action", None), "reports")
         return "reports"
     if module == "audit":
         return "audit"
