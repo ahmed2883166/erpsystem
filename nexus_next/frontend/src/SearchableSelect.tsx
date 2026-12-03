@@ -2,7 +2,7 @@ import { Children, isValidElement, useEffect, useMemo, useRef, useState, type Ch
 
 export type SearchableOption = { value: string; label: string; description?: string; disabled?: boolean };
 function normalizeSearch(value: string) {
-  return value.toLocaleLowerCase("ar").normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا").trim();
+  return value.toLocaleLowerCase("ar").normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا").replace(/(^|\\s)ال(?=\\S{3,})/g, "$1").trim();
 }
 function useDismiss(open: boolean, close: () => void, root: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
