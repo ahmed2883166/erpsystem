@@ -88,6 +88,13 @@ export default function CustomerReceiptBatchesPanel({
     catch(reason){setError(reason instanceof Error?reason.message:"تعذر ترحيل سند القبض.");}
     finally{setBusy(false);}
   };
+  const deleteBatch = async (batch:CustomerReceiptBatch) => {
+    if(!window.confirm("سيتم حذف مسودة سند القبض المجمع وتخصيصاتها غير المرحلة فقط. هل تريد المتابعة؟"))return;
+    setBusy(true);setError("");
+    try{await salesApi.deleteReceiptBatch(batch.id);await load();await onRefresh();}
+    catch(reason){setError(reason instanceof Error?reason.message:"تعذر حذف مسودة سند القبض المجمع.");}
+    finally{setBusy(false);}
+  };
   const reverseBatch = async (batch:CustomerReceiptBatch) => {
     if(!window.confirm("سيتم عكس قيد سند القبض وإلغاء كل تخصيصاته على الفواتير. هل تريد المتابعة؟"))return;
     setBusy(true);setError("");
@@ -190,7 +197,7 @@ export default function CustomerReceiptBatchesPanel({
         <td>{batch.status==="reversed"?batch.reversal_journal_number||"—":batch.journal_number||"—"}</td>
         <td><div className="table-actions">
           <button type="button" className="subtle-button" onClick={()=>onPrint(batch)}><AdmIcon name="print" size={16} /> معاينة / طباعة</button><DocumentAuditHistoryButton companyId={companyId} documentId={batch.id} documentType="sales.customerreceiptbatch" />
-          {batch.status==="draft"&&<button type="button" className="primary-button" disabled={busy} onClick={()=>void postBatch(batch)}>ترحيل</button>}
+          {batch.status==="draft"&&<><button type="button" className="primary-button" disabled={busy} onClick={()=>void postBatch(batch)}>ترحيل</button><button type="button" className="danger-button" disabled={busy} onClick={()=>void deleteBatch(batch)}>حذف المسودة</button></>}
           {batch.status==="posted"&&<><button type="button" className="subtle-button" disabled={busy||Number(batch.unallocated_amount)<=0} onClick={()=>setPendingAllocation({batchId:batch.id,invoice:"",amount:batch.unallocated_amount,allocation_date:today()})}>تخصيص دفعة</button><button type="button" className="subtle-button" disabled={busy||Number(batch.unallocated_amount)<=0} onClick={()=>setRefundForm({batchId:batch.id,refund_number:"",refund_date:today(),amount:batch.unallocated_amount,treasury_account:""})}>رد مبلغ</button><button type="button" className="subtle-button" disabled={busy} onClick={()=>void reverseBatch(batch)}>عكس</button></>}
         </div></td>
       </tr>)}

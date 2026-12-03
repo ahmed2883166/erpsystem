@@ -1340,6 +1340,8 @@ export const salesApi = {
   createReceiptBatch: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<CustomerReceiptBatch>("/api/sales-documents/receipt-batches/", {method:"POST",body:JSON.stringify(payload)}); },
   // ترحيل سند القبض المجمع إلى الخزينة وحساب العملاء.
   postReceiptBatch: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<CustomerReceiptBatch>(`/api/sales-documents/receipt-batches/${id}/post/`, {method:"POST"}); },
+  // حذف مسودة سند القبض المجمع فقط.
+  deleteReceiptBatch: async (id:number) => { await request<{detail:string}>("/api/csrf/"); return request<void>(`/api/sales-documents/receipt-batches/${id}/`, {method:"DELETE"}); },
   // تخصيص جزء من دفعة مقدمة إلى فاتورة دون حركة نقدية إضافية.
   allocateReceiptBatch: async (id:number,invoice:number,amount:string,allocation_date:string) => { await request<{detail:string}>("/api/csrf/"); return request<CustomerReceiptBatch>(`/api/sales-documents/receipt-batches/${id}/allocate/`, {method:"POST",body:JSON.stringify({invoice,amount,allocation_date})}); },
   // عكس سند قبض مجمع وقيد التحصيل المرتبط به.

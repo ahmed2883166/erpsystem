@@ -3,6 +3,8 @@ from decimal import Decimal
 
 from rest_framework.test import APITestCase
 
+from sales.models import CustomerReceiptBatch, CustomerReceiptBatchAllocation
+
 from accounting.models import JournalEntry, JournalLine
 from accounting.services import post_journal, reverse_operational_journal
 
@@ -15,6 +17,19 @@ class CustomerReceiptBatchTests(APITestCase):
     def _create_delivery(self, *args, **kwargs):
         from sales.tests_api import SalesWorkflowTests
         return SalesWorkflowTests._create_delivery(self, *args, **kwargs)
+
+    def _authenticate_company_admin(self):
+        from django.contrib.auth import get_user_model
+        from companies.models import CompanyMembership
+
+        admin = get_user_model().objects.create_user(
+            username=f"receipt-batch-admin-{CustomerReceiptBatch.objects.count()}",
+            password="test-password",
+        )
+        CompanyMembership.objects.create(
+            user=admin, company=self.company, role="admin", all_branches=True,
+        )
+        self.client.force_authenticate(admin)
 
     def _create_posted_invoice(self, number):
         delivery_id, delivery_line_id = self._create_delivery(
@@ -38,6 +53,53 @@ class CustomerReceiptBatchTests(APITestCase):
         )
         self.assertEqual(posted.status_code, 200, posted.data)
         return response.data["id"]
+
+    def test_draft_receipt_batch_can_be_deleted_with_its_draft_allocations(self):
+        invoice_id = self._create_posted_invoice("BATCH-DELETE-INV-001")
+        created = self.client.post("/api/sales-documents/receipt-batches/", {
+            "company": self.company.pk,
+            "customer": self.customer.pk,
+            "branch": self.branch.pk,
+            "receipt_number": "BATCH-DELETE-001",
+            "receipt_date": "2026-03-11",
+            "method": "cash",
+            "amount": "25",
+            "allocations": [{"invoice": invoice_id, "amount": "25"}],
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        batch_id = created.data["id"]
+        self.assertEqual(CustomerReceiptBatchAllocation.objects.filter(batch_id=batch_id).count(), 1)
+
+        # Deletion is intentionally restricted to company admins by CompanyRolePermission.
+        denied = self.client.delete(f"/api/sales-documents/receipt-batches/{batch_id}/")
+        self.assertEqual(denied.status_code, 403, denied.data)
+        self._authenticate_company_admin()
+        deleted = self.client.delete(f"/api/sales-documents/receipt-batches/{batch_id}/")
+        self.assertEqual(deleted.status_code, 204, getattr(deleted, "data", None))
+        self.assertFalse(CustomerReceiptBatch.objects.filter(pk=batch_id).exists())
+        self.assertFalse(CustomerReceiptBatchAllocation.objects.filter(batch_id=batch_id).exists())
+
+    def test_posted_receipt_batch_cannot_be_deleted(self):
+        created = self.client.post("/api/sales-documents/receipt-batches/", {
+            "company": self.company.pk,
+            "customer": self.customer.pk,
+            "branch": self.branch.pk,
+            "receipt_number": "BATCH-DELETE-POSTED-001",
+            "receipt_date": "2026-03-11",
+            "method": "cash",
+            "amount": "25",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        batch_id = created.data["id"]
+        posted = self.client.post(
+            f"/api/sales-documents/receipt-batches/{batch_id}/post/", {}, format="json"
+        )
+        self.assertEqual(posted.status_code, 200, posted.data)
+
+        self._authenticate_company_admin()
+        deleted = self.client.delete(f"/api/sales-documents/receipt-batches/{batch_id}/")
+        self.assertEqual(deleted.status_code, 400, getattr(deleted, "data", None))
+        self.assertTrue(CustomerReceiptBatch.objects.filter(pk=batch_id).exists())
 
     def test_one_receipt_allocates_multiple_invoices_and_advance_can_be_allocated_later(self):
         first_invoice = self._create_posted_invoice("BATCH-INV-001")
