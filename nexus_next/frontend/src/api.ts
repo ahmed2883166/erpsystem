@@ -1698,6 +1698,7 @@ export const hrApi = {
   employees: (companyId:number) => request<HrEmployee[]>(`/api/hr/employees/?company=${companyId}&ordering=code`),
   // إنشاء ملف موظف جديد.
   createEmployee: async (payload:unknown) => { await request<{detail:string}>("/api/csrf/"); return request<HrEmployee>("/api/hr/employees/", {method:"POST",body:JSON.stringify(payload)}); },
+  createEmployeeLogin: async (id:number,payload:{username:string;email:string;password:string}) => { await request<{detail:string}>("/api/csrf/"); return request<{detail:string;username:string;employee_id:number;membership_id:number}>(`/api/hr/employees/${id}/create-login/`, {method:"POST",body:JSON.stringify(payload)}); },
   // جلب مجموعات قواعد المرتبات حسب تاريخ السريان.
   payrollRuleSets: (companyId:number) => request<HrPayrollRuleSet[]>(`/api/hr/payroll-rule-sets/?company=${companyId}&ordering=-effective_from`),
   // إنشاء مجموعة قواعد مرتبات وتأمينات.
