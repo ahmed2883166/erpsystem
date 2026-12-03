@@ -233,13 +233,19 @@ class CompanyMembershipSerializer(serializers.ModelSerializer):
         """Validate deny-only per-module action restrictions without granting role powers."""
         allowed_modules = {
             "accounting", "sales", "purchasing", "inventory", "treasury",
-            "fixed_assets", "customers", "suppliers", "hr", "reports", "tax", "approvals",
+            "fixed_assets", "customers", "suppliers", "hr", "reports", "tax", "approvals", "setup",
         }
         allowed_actions = {"view", "create", "update", "delete", "post", "approve", "export"}
         if not isinstance(value, dict):
             raise serializers.ValidationError("يجب أن تكون قيود الصلاحيات في صورة مجموعات حسب القسم.")
-        if set(value) - allowed_modules:
-            raise serializers.ValidationError("يوجد قسم غير معروف ضمن قيود الصلاحيات.")
+        allowed_screens = {
+            "journals", "accounts", "cost-centers", "fiscal-years", "accruals", "reports",
+            "tax", "customers", "sales-workflow", "suppliers", "purchasing", "inventory",
+            "treasury", "fixed-assets", "hr", "approvals", "access", "setup", "audit",
+        }
+        allowed_keys = allowed_modules | {f"screen:{screen}" for screen in allowed_screens}
+        if set(value) - allowed_keys:
+            raise serializers.ValidationError("يوجد قسم أو شاشة غير معروفة ضمن قيود الصلاحيات.")
         cleaned = {}
         for module, actions in value.items():
             if not isinstance(actions, list) or any(action not in allowed_actions for action in actions):
