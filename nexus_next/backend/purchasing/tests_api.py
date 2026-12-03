@@ -1753,6 +1753,97 @@ class PurchasingWorkflowTests(APITestCase):
         )
         self.assertEqual(blocked_reversal.status_code, 400, blocked_reversal.data)
 
+    def test_supplier_payment_reversal_allows_a_revaluation_reversed_before_reversal_date(self):
+        receipt_id, receipt_line_id = self._create_and_post_receipt()
+        usd = Currency.objects.create(code="USD", name_ar="دولار أمريكي")
+        for rate_date, rate in (
+            (date(2026, 3, 10), "50"),
+            (date(2026, 3, 31), "53"),
+            (date(2026, 4, 2), "48"),
+        ):
+            ExchangeRate.objects.create(
+                company=self.company, currency=usd, rate_date=rate_date, rate=Decimal(rate),
+            )
+        invoice = self.client.post("/api/purchasing/invoices/", {
+            "company": self.company.pk, "supplier": self.supplier.pk, "receipt": receipt_id,
+            "invoice_number": "INV-AP-FX-REV-PAY", "invoice_date": "2026-03-10",
+            "transaction_currency": usd.pk, "exchange_rate": "50", "exchange_rate_date": "2026-03-10",
+            "lines": [{"receipt_line": receipt_line_id, "transaction_unit_price": "2", "tax_rate": "0"}],
+        }, format="json")
+        self.assertEqual(invoice.status_code, 201, invoice.data)
+        posted = self.client.post(f"/api/purchasing/invoices/{invoice.data['id']}/post/", {}, format="json")
+        self.assertEqual(posted.status_code, 200, posted.data)
+        revalued = self.client.post(
+            f"/api/purchasing/invoices/{invoice.data['id']}/revalue/",
+            {"revaluation_date": "2026-03-31", "rate_date": "2026-03-31", "rate": "53"},
+            format="json",
+        )
+        self.assertEqual(revalued.status_code, 201, revalued.data)
+        reversed_fx = self.client.post(
+            f"/api/accounting/journal-entries/{revalued.data['journal_entry']}/reverse/",
+            {"entry_date": "2026-04-01"}, format="json",
+        )
+        self.assertEqual(reversed_fx.status_code, 201, reversed_fx.data)
+        payment = self.client.post("/api/purchasing/payments/", {
+            "company": self.company.pk, "supplier": self.supplier.pk, "invoice": invoice.data["id"],
+            "payment_number": "PAY-AP-FX-REV-PAY", "payment_date": "2026-04-02", "method": "cash",
+            "amount": "48.0000", "transaction_currency": usd.pk, "transaction_amount": "1",
+            "exchange_rate": "48", "exchange_rate_date": "2026-04-02",
+        }, format="json")
+        self.assertEqual(payment.status_code, 201, payment.data)
+        posted_payment = self.client.post(
+            f"/api/purchasing/payments/{payment.data['id']}/post/", {}, format="json",
+        )
+        self.assertEqual(posted_payment.status_code, 200, posted_payment.data)
+        reversed_payment = self.client.post(
+            f"/api/purchasing/payments/{payment.data['id']}/reverse/",
+            {"entry_date": "2026-04-03"}, format="json",
+        )
+        self.assertEqual(reversed_payment.status_code, 200, reversed_payment.data)
+        self.assertEqual(reversed_payment.data["status"], "reversed")
+
+    def test_supplier_payment_reversal_ignores_zero_difference_fx_revaluation(self):
+        receipt_id, receipt_line_id = self._create_and_post_receipt()
+        usd = Currency.objects.create(code="USD", name_ar="دولار أمريكي")
+        for rate_date in (date(2026, 3, 10), date(2026, 3, 31), date(2026, 4, 2)):
+            ExchangeRate.objects.create(
+                company=self.company, currency=usd, rate_date=rate_date, rate=Decimal("50"),
+            )
+        invoice = self.client.post("/api/purchasing/invoices/", {
+            "company": self.company.pk, "supplier": self.supplier.pk, "receipt": receipt_id,
+            "invoice_number": "INV-AP-FX-ZERO-REV", "invoice_date": "2026-03-10",
+            "transaction_currency": usd.pk, "exchange_rate": "50", "exchange_rate_date": "2026-03-10",
+            "lines": [{"receipt_line": receipt_line_id, "transaction_unit_price": "2", "tax_rate": "0"}],
+        }, format="json")
+        self.assertEqual(invoice.status_code, 201, invoice.data)
+        posted = self.client.post(f"/api/purchasing/invoices/{invoice.data['id']}/post/", {}, format="json")
+        self.assertEqual(posted.status_code, 200, posted.data)
+        revalued = self.client.post(
+            f"/api/purchasing/invoices/{invoice.data['id']}/revalue/",
+            {"revaluation_date": "2026-03-31", "rate_date": "2026-03-31", "rate": "50"},
+            format="json",
+        )
+        self.assertEqual(revalued.status_code, 201, revalued.data)
+        self.assertEqual(revalued.data["difference"], "0.0000")
+        self.assertIsNone(revalued.data["journal_entry"])
+        payment = self.client.post("/api/purchasing/payments/", {
+            "company": self.company.pk, "supplier": self.supplier.pk, "invoice": invoice.data["id"],
+            "payment_number": "PAY-AP-FX-ZERO-REV", "payment_date": "2026-04-02", "method": "cash",
+            "amount": "50.0000", "transaction_currency": usd.pk, "transaction_amount": "1",
+            "exchange_rate": "50", "exchange_rate_date": "2026-04-02",
+        }, format="json")
+        self.assertEqual(payment.status_code, 201, payment.data)
+        posted_payment = self.client.post(
+            f"/api/purchasing/payments/{payment.data['id']}/post/", {}, format="json",
+        )
+        self.assertEqual(posted_payment.status_code, 200, posted_payment.data)
+        reversed_payment = self.client.post(
+            f"/api/purchasing/payments/{payment.data['id']}/reverse/",
+            {"entry_date": "2026-04-03"}, format="json",
+        )
+        self.assertEqual(reversed_payment.status_code, 200, reversed_payment.data)
+        self.assertEqual(reversed_payment.data["status"], "reversed")
+
     def test_purchase_order_can_be_cancelled_before_receipt(self):
         created = self.client.post("/api/purchasing/orders/", {
             "company": self.company.pk,
