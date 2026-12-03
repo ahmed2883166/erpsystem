@@ -240,8 +240,11 @@ class CompanyMembershipSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("يجب أن تكون قيود الصلاحيات في صورة مجموعات حسب القسم.")
         allowed_screens = {
             "journals", "accounts", "cost-centers", "fiscal-years", "accruals", "reports",
-            "tax", "customers", "sales-workflow", "suppliers", "purchasing", "inventory",
-            "treasury", "fixed-assets", "hr", "approvals", "access", "setup", "audit",
+            "trial-balance", "balance-sheet", "income-statement", "general-ledger", "equity-changes",
+            "cash-flow-activity", "cash-flow-direct", "cash-flow-indirect", "expense-analysis",
+            "party-statements", "operational-reconciliation", "tax", "customers", "sales-workflow",
+            "suppliers", "purchasing", "inventory", "treasury", "fixed-assets", "hr",
+            "approvals", "access", "setup", "audit",
         }
         allowed_keys = allowed_modules | {f"screen:{screen}" for screen in allowed_screens}
         if set(value) - allowed_keys:

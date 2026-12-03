@@ -49,7 +49,7 @@ const localISODate = () => {
   return `${year}-${month}-${day}`;
 };
 
-type Section = "overview" | "journals" | "accounts" | "cost-centers" | "fiscal-years" | "accruals" | "reports" | "tax" | "backup" | "customers" | "sales-workflow" | "suppliers" | "purchasing" | "inventory" | "treasury" | "fixed-assets" | "hr" | "setup" | "audit" | "approvals" | "access" | "about" | "my-account";
+type Section = "overview" | "journals" | "accounts" | "cost-centers" | "fiscal-years" | "accruals" | "trial-balance" | "balance-sheet" | "income-statement" | "general-ledger" | "equity-changes" | "cash-flow-activity" | "cash-flow-direct" | "cash-flow-indirect" | "expense-analysis" | "party-statements" | "operational-reconciliation" | "tax" | "backup" | "customers" | "sales-workflow" | "suppliers" | "purchasing" | "inventory" | "treasury" | "fixed-assets" | "hr" | "setup" | "audit" | "approvals" | "access" | "about" | "my-account";
 type DraftLine = { account: string; debit: string; credit: string; description: string; cost_center: string };
 
 // تجهيز ملف CSV للتنزيل مع تنسيق القيم وحماية النصوص من كسر الأعمدة.
@@ -83,7 +83,17 @@ const navigation: { id: Section; label: string; icon: string; group: string }[] 
   { id: "treasury", label: "الخزينة والبنوك", icon: "treasury", group: "المالية" },
   { id: "fixed-assets", label: "الأصول الثابتة", icon: "assets", group: "المالية" },
   { id: "hr", label: "الموارد البشرية والمرتبات", icon: "hr", group: "الموارد البشرية" },
-  { id: "reports", label: "التقارير المالية", icon: "reports", group: "التقارير" },
+  { id: "trial-balance", label: "ميزان المراجعة", icon: "reports", group: "القوائم المالية" },
+  { id: "balance-sheet", label: "قائمة المركز المالي", icon: "reports", group: "القوائم المالية" },
+  { id: "income-statement", label: "قائمة الدخل", icon: "reports", group: "القوائم المالية" },
+  { id: "cash-flow-direct", label: "التدفقات النقدية — الطريقة المباشرة", icon: "reports", group: "القوائم المالية" },
+  { id: "cash-flow-indirect", label: "التدفقات النقدية — الطريقة غير المباشرة", icon: "reports", group: "القوائم المالية" },
+  { id: "equity-changes", label: "التغيرات في حقوق الملكية", icon: "reports", group: "القوائم المالية" },
+  { id: "general-ledger", label: "دفتر الأستاذ العام", icon: "journal", group: "القوائم المالية" },
+  { id: "cash-flow-activity", label: "تحليل الحركات النقدية", icon: "reports", group: "تقارير أخرى" },
+  { id: "expense-analysis", label: "تحليل المصروفات", icon: "reports", group: "تقارير أخرى" },
+  { id: "party-statements", label: "كشوف حسابات العملاء والموردين", icon: "reports", group: "تقارير أخرى" },
+  { id: "operational-reconciliation", label: "المطابقة التشغيلية", icon: "reports", group: "تقارير أخرى" },
   { id: "tax", label: "الضرائب والإقرارات", icon: "tax", group: "التقارير" },
   { id: "backup", label: "النسخ الاحتياطي", icon: "backup", group: "الإدارة" },
   { id: "setup", label: "إعدادات الشركة", icon: "settings", group: "الإدارة" },
@@ -497,7 +507,7 @@ function IndirectCashFlowReportPanel({ companyId }: { companyId: number | null }
 
 
 // شاشة القوائم المالية: الميزانية وقائمة الدخل والتفاصيل وروابط الأستاذ والقيود.
-function FinancialStatementsPanel({ companyId }: { companyId: number | null }) {
+function FinancialStatementsPanel({ companyId, view = "balance" }: { companyId: number | null; view?: "balance" | "income" }) {
   const today = localISODate();
   const [from, setFrom] = useState(new Date().getFullYear()+"-01-01");
   const [to, setTo] = useState(today);
@@ -573,15 +583,16 @@ function FinancialStatementsPanel({ companyId }: { companyId: number | null }) {
     return merged.map(item=>{const prior=priorByCode.get(item.code);return <tr key={item.account_id}><td>{item.code}</td><td>{item.name_ar}</td><td>{money(item.amount)}</td><td>{money(prior?.amount ?? "0")}</td><td><button type="button" className="text-action-button" disabled={ledgerBusy} onClick={()=>void openLedger(item.account_id)}>عرض الحركة ←</button></td></tr>;});
   };
   return <div className="asset-reports">
-    <div className="work-panel-head"><div><h2>القوائم المالية</h2><p>الميزانية العمومية وقائمة الدخل من القيود المرحلة فقط</p></div><div className="report-actions"><button type="button" className="subtle-button" disabled={!balance} onClick={()=>balance&&downloadCsv(`balance-sheet-${balance.as_of}.csv`,["القسم","كود الحساب","الحساب","الرصيد"],[...balance.assets.map(x=>["الأصول",x.code,x.name_ar,x.balance]),...balance.liabilities.map(x=>["الالتزامات",x.code,x.name_ar,x.balance]),...balance.equity.map(x=>["حقوق الملكية",x.code,x.name_ar,x.balance])])}>CSV للميزانية (Excel)</button><button type="button" className="subtle-button" onClick={(event)=>{const target=event.currentTarget.closest(".asset-reports");if(target){target.classList.add("print-active");window.print();target.classList.remove("print-active");}}}>طباعة / PDF</button><button type="button" className="subtle-button" disabled={!income} onClick={()=>income&&downloadCsv(`income-statement-${income.date_from}-${income.date_to}.csv`,["القسم","كود الحساب","الحساب","القيمة"],[...income.revenues.map(x=>["الإيرادات",x.code,x.name_ar,x.amount]),...income.cost_of_sales.map(x=>["تكلفة المبيعات",x.code,x.name_ar,x.amount]),...income.operating_and_other_expenses.map(x=>["المصروفات",x.code,x.name_ar,x.amount])])}>CSV لقائمة الدخل</button><button className="primary-button" disabled={busy || !companyId} onClick={()=>void load()}>{busy?"جارٍ التحميل…":"تحديث القوائم"}</button></div></div>
+    <div className="work-panel-head"><div><h2>{view === "balance" ? "قائمة المركز المالي" : "قائمة الدخل"}</h2><p>{view === "balance" ? "الأصول والالتزامات وحقوق الملكية في تاريخ التقرير" : "الإيرادات وتكلفة المبيعات والمصروفات وصافي نتيجة الفترة"}</p></div><div className="report-actions">{view === "balance" && <button type="button" className="subtle-button" disabled={!balance} onClick={()=>balance&&downloadCsv(`balance-sheet-${balance.as_of}.csv`,["القسم","كود الحساب","الحساب","الرصيد"],[...balance.assets.map(x=>["الأصول",x.code,x.name_ar,x.balance]),...balance.liabilities.map(x=>["الالتزامات",x.code,x.name_ar,x.balance]),...balance.equity.map(x=>["حقوق الملكية",x.code,x.name_ar,x.balance])])}>تصدير Excel / CSV</button>}<button type="button" className="subtle-button" onClick={(event)=>{const target=event.currentTarget.closest(".asset-reports");if(target){target.classList.add("print-active");window.print();target.classList.remove("print-active");}}}>طباعة / PDF</button>{view === "income" && <button type="button" className="subtle-button" disabled={!income} onClick={()=>income&&downloadCsv(`income-statement-${income.date_from}-${income.date_to}.csv`,["القسم","كود الحساب","الحساب","القيمة"],[...income.revenues.map(x=>["الإيرادات",x.code,x.name_ar,x.amount]),...income.cost_of_sales.map(x=>["تكلفة المبيعات",x.code,x.name_ar,x.amount]),...income.operating_and_other_expenses.map(x=>["المصروفات",x.code,x.name_ar,x.amount])])}>تصدير Excel / CSV</button>}<button className="primary-button" disabled={busy || !companyId} onClick={()=>void load()}>{busy?"جارٍ التحميل…":view === "balance" ? "تحديث المركز المالي" : "تحديث قائمة الدخل"}</button></div></div>
     <div className="asset-report-filters">
-      <label>من تاريخ قائمة الدخل<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
-      <label>إلى تاريخ / تاريخ الميزانية<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
+      {view === "income" && <label>من تاريخ<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>}
+      <label>{view === "balance" ? "حتى تاريخ" : "إلى تاريخ"}<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
       <label>الفرع<select value={branchId} onChange={e=>setBranchId(e.target.value)}><option value="">كل الفروع المسموح بها</option>{branches.map(item=><option key={item.id} value={item.id}>{item.name_ar} ({item.code})</option>)}</select></label>
     </div>
     {error && <div className="error-banner">{error}</div>}
     {balance && priorBalance && income && priorIncome && <>
-      <h3>مقارنة الميزانية العمومية: {balance.as_of} مقابل {priorBalance.as_of}</h3>
+      {view === "balance" && <>
+      <h3>قائمة المركز المالي: {balance.as_of} مقابل {priorBalance.as_of}</h3>
       <div className="asset-cashflow-totals">
         <span>إجمالي الأصول — الحالية: {money(balance.total_assets)} · السابقة: {money(priorBalance.total_assets)}</span>
         <span>إجمالي الالتزامات — الحالية: {money(balance.total_liabilities)} · السابقة: {money(priorBalance.total_liabilities)}</span>
@@ -592,7 +603,9 @@ function FinancialStatementsPanel({ companyId }: { companyId: number | null }) {
         <h3>{label as string}</h3>
         <div className="data-table-wrap"><table><thead><tr><th>كود الحساب</th><th>الحساب</th><th>السنة الحالية</th><th>السنة السابقة</th><th>التفاصيل</th></tr></thead><tbody>{rows(items as BalanceSheetReport["assets"],priorItems as BalanceSheetReport["assets"])}</tbody></table></div>
       </div>)}
-      <h3>مقارنة قائمة الدخل: {income.date_from} إلى {income.date_to} مقابل {priorIncome.date_from} إلى {priorIncome.date_to}</h3>
+      </>}
+      {view === "income" && <>
+      <h3>قائمة الدخل: {income.date_from} إلى {income.date_to} مقابل {priorIncome.date_from} إلى {priorIncome.date_to}</h3>
       <div className="asset-cashflow-totals">
         <span>الإيرادات — الحالية: {money(income.revenue_total)} · السابقة: {money(priorIncome.revenue_total)}</span>
         <span>تكلفة المبيعات — الحالية: {money(income.cost_of_sales_total)} · السابقة: {money(priorIncome.cost_of_sales_total)}</span>
@@ -605,6 +618,7 @@ function FinancialStatementsPanel({ companyId }: { companyId: number | null }) {
         <div className="data-table-wrap"><table><thead><tr><th>كود الحساب</th><th>الحساب</th><th>السنة الحالية</th><th>السنة السابقة</th><th>التفاصيل</th></tr></thead><tbody>{incomeRows(items as IncomeStatementReport["revenues"],priorItems as IncomeStatementReport["revenues"])}</tbody></table></div>
       </div>)}
       <p className="asset-report-note">{income.note}</p>
+      </>}
       {ledgerError && <div className="error-banner">{ledgerError}</div>}
       {ledgerBusy && <div className="table-empty">جارٍ تحميل دفتر الأستاذ…</div>}
       {selectedLedger && <section className="report-drilldown">
@@ -629,7 +643,7 @@ function FinancialStatementsPanel({ companyId }: { companyId: number | null }) {
 
 
 // شاشة الأستاذ العام وحقوق الملكية: عرض الحركات والتغيرات المرتبطة بالحسابات.
-function LedgerAndEquityPanel({ companyId }: { companyId: number | null }) {
+function LedgerAndEquityPanel({ companyId, view = "ledger" }: { companyId: number | null; view?: "ledger" | "equity" }) {
   const today = localISODate();
   const [from, setFrom] = useState(new Date().getFullYear()+"-01-01");
   const [to, setTo] = useState(today);
@@ -653,28 +667,29 @@ function LedgerAndEquityPanel({ companyId }: { companyId: number | null }) {
       .catch(reason => setError(reason instanceof Error ? reason.message : "تعذر تحميل الفروع."));
   }, [companyId]);
   const load = async (page = 1) => {
-    if (!companyId || !accountId) return;
+    if (!companyId || (view === "ledger" && !accountId)) return;
     setBusy(true); setError("");
     try {
       const [ledgerData, equityData] = await Promise.all([
-        api.generalLedger(companyId, Number(accountId), from, to, branchId ? Number(branchId) : undefined, page, 100),
-        api.changesInEquity(companyId, from, to, branchId ? Number(branchId) : undefined),
+        view === "ledger" ? api.generalLedger(companyId, Number(accountId), from, to, branchId ? Number(branchId) : undefined, page, 100) : Promise.resolve(null),
+        view === "equity" ? api.changesInEquity(companyId, from, to, branchId ? Number(branchId) : undefined) : Promise.resolve(null),
       ]);
-      setLedger(ledgerData); setLedgerPage(page); setEquity(equityData);
+      if (ledgerData) { setLedger(ledgerData); setLedgerPage(page); }
+      if (equityData) setEquity(equityData);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل دفتر الأستاذ والتغيرات في حقوق الملكية."); }
     finally { setBusy(false); }
   };
   const money = (value: string) => formatMoney(value);
   return <div className="asset-reports">
-    <div className="work-panel-head"><div><h2>دفتر الأستاذ والتغيرات في حقوق الملكية</h2><p>كشف حركة تفصيلي للحساب مع رصيد متحرك، وتسوية حقوق الملكية خلال الفترة</p></div><div className="report-actions"><button type="button" className="subtle-button" disabled={!ledger} onClick={()=>ledger&&downloadCsv(`general-ledger-${ledger.account_code}-${from}-${to}.csv`,["التاريخ","رقم القيد","البيان","الفرع","مدين","دائن","الرصيد"],ledger.rows.map(x=>[x.date,x.entry_number,x.description,x.branch,x.debit,x.credit,x.running_balance]))}>CSV لدفتر الأستاذ</button><button type="button" className="subtle-button" onClick={(event)=>{const target=event.currentTarget.closest(".asset-reports");if(target){target.classList.add("print-active");window.print();target.classList.remove("print-active");}}}>طباعة / PDF</button><button type="button" className="subtle-button" disabled={!equity} onClick={()=>equity&&downloadCsv(`equity-changes-${from}-${to}.csv`,["كود الحساب","الحساب","رصيد أول المدة","حركة الفترة","الرصيد قبل الربح"],equity.accounts.map(x=>[x.code,x.name_ar,x.opening_balance,x.period_movement,x.closing_balance_before_profit]))}>CSV لحقوق الملكية</button><button className="primary-button" disabled={busy || !companyId || !accountId} onClick={()=>void load()}>{busy?"جارٍ التحميل…":"عرض التقريرين"}</button></div></div>
+    <div className="work-panel-head"><div><h2>{view === "ledger" ? "دفتر الأستاذ العام" : "قائمة التغيرات في حقوق الملكية"}</h2><p>{view === "ledger" ? "كشف حركة تفصيلي للحساب مع رصيد متحرك" : "تسوية أرصدة حقوق الملكية وحركة الفترة وصافي الربح"}</p></div><div className="report-actions">{view === "ledger" && <button type="button" className="subtle-button" disabled={!ledger} onClick={()=>ledger&&downloadCsv(`general-ledger-${ledger.account_code}-${from}-${to}.csv`,["التاريخ","رقم القيد","البيان","الفرع","مدين","دائن","الرصيد"],ledger.rows.map(x=>[x.date,x.entry_number,x.description,x.branch,x.debit,x.credit,x.running_balance]))}>تصدير Excel / CSV</button>}<button type="button" className="subtle-button" onClick={(event)=>{const target=event.currentTarget.closest(".asset-reports");if(target){target.classList.add("print-active");window.print();target.classList.remove("print-active");}}}>طباعة / PDF</button>{view === "equity" && <button type="button" className="subtle-button" disabled={!equity} onClick={()=>equity&&downloadCsv(`equity-changes-${from}-${to}.csv`,["كود الحساب","الحساب","رصيد أول المدة","حركة الفترة","الرصيد قبل الربح"],equity.accounts.map(x=>[x.code,x.name_ar,x.opening_balance,x.period_movement,x.closing_balance_before_profit]))}>تصدير Excel / CSV</button>}<button className="primary-button" disabled={busy || !companyId || (view === "ledger" && !accountId)} onClick={()=>void load()}>{busy?"جارٍ التحميل…":view === "ledger" ? "عرض دفتر الأستاذ" : "عرض حقوق الملكية"}</button></div></div>
     <div className="asset-report-filters">
-      <label>الحساب<select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">اختر الحساب</option>{accounts.filter(item=>!item.is_group).map(item=><option key={item.id} value={item.id}>{item.code} — {item.name_ar}</option>)}</select></label>
+      {view === "ledger" && <label>الحساب<select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">اختر الحساب</option>{accounts.filter(item=>!item.is_group).map(item=><option key={item.id} value={item.id}>{item.code} — {item.name_ar}</option>)}</select></label>}
       <label>من تاريخ<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
       <label>إلى تاريخ<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
       <label>الفرع<select value={branchId} onChange={e=>setBranchId(e.target.value)}><option value="">كل الفروع المسموح بها</option>{branches.map(item=><option key={item.id} value={item.id}>{item.name_ar} ({item.code})</option>)}</select></label>
     </div>
     {error && <div className="error-banner">{error}</div>}
-    {ledger && <>
+    {view === "ledger" && ledger && <>
       <h3>دفتر الأستاذ: {ledger.account_code} — {ledger.account_name}</h3>
       <div className="asset-cashflow-totals"><span>رصيد أول المدة: {money(ledger.opening_balance)}</span><b>رصيد آخر المدة: {money(ledger.closing_balance)}</b></div>
       <div className="data-table-wrap"><table><thead><tr><th>التاريخ</th><th>رقم القيد</th><th>البيان</th><th>الفرع</th><th>مدين</th><th>دائن</th><th>الرصيد المتحرك</th></tr></thead><tbody>
@@ -688,7 +703,7 @@ function LedgerAndEquityPanel({ companyId }: { companyId: number | null }) {
         </div>
       </div>
     </>}
-    {equity && <>
+    {view === "equity" && equity && <>
       <h3>قائمة التغيرات في حقوق الملكية</h3>
       <div className="asset-cashflow-totals"><span>حقوق الملكية أول المدة: {money(equity.opening_equity)}</span><span>حركة الحسابات: {money(equity.equity_movements)}</span><span>صافي ربح الفترة: {money(equity.period_net_profit)}</span><b>حقوق الملكية آخر المدة: {money(equity.closing_equity)}</b></div>
       <div className="data-table-wrap"><table><thead><tr><th>الحساب</th><th>أول المدة</th><th>الحركة</th><th>آخر المدة قبل الربح</th></tr></thead><tbody>
@@ -713,7 +728,7 @@ export default function App() {
   const [active, setActive] = useState<Section>("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [openNavGroups, setOpenNavGroups] = useState<string[]>(["الرئيسية", "المحاسبة"]);
+  const [openNavGroups, setOpenNavGroups] = useState<string[]>(["الرئيسية", "المحاسبة", "القوائم المالية"]);
 
   // Keep the mobile drawer modal to touch and keyboard users while it is open.
   useEffect(() => {
@@ -789,7 +804,11 @@ export default function App() {
       "fiscal-years": "accounting", accruals: "accounting",
       customers: "customers", "sales-workflow": "sales", suppliers: "suppliers",
       purchasing: "purchasing", inventory: "inventory", treasury: "treasury",
-      "fixed-assets": "fixed_assets", hr: "hr", reports: "reports", tax: "tax",
+      "fixed-assets": "fixed_assets", hr: "hr", "trial-balance": "reports",
+      "balance-sheet": "reports", "income-statement": "reports", "general-ledger": "reports",
+      "equity-changes": "reports", "cash-flow-activity": "reports", "cash-flow-direct": "reports",
+      "cash-flow-indirect": "reports", "expense-analysis": "reports", "party-statements": "reports",
+      "operational-reconciliation": "reports", tax: "tax",
       approvals: "approvals", setup: "setup",
     };
     return roleNavigation.filter((item) => {
@@ -1008,7 +1027,7 @@ const postDraft = async (entry: Journal) => {
   const today = new Intl.DateTimeFormat("ar-EG", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
 
   useEffect(() => {
-    if (active !== "reports" || !companyId) return;
+    if (active !== "trial-balance" || !companyId) return;
     let cancelled = false;
     setLoading(true);
     api.trialBalance(companyId, trialBalanceFrom, trialBalanceTo, excludeClosingEntries).then((result) => { if (!cancelled) setTrialBalance(result); })
@@ -1069,7 +1088,7 @@ const postDraft = async (entry: Journal) => {
             <option value="">—</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.name_ar}</option>)}
           </select></div>
         <nav className="navigation" aria-label="أقسام النظام">
-          {["الرئيسية", "المحاسبة", "المبيعات", "المشتريات", "المخزون", "المالية", "الموارد البشرية", "التقارير", "الإدارة"].filter((group) => visibleNavigation.some((item) => item.group === group)).map((group) => {
+          {["الرئيسية", "المحاسبة", "المبيعات", "المشتريات", "المخزون", "المالية", "الموارد البشرية", "القوائم المالية", "تقارير أخرى", "التقارير", "الإدارة"].filter((group) => visibleNavigation.some((item) => item.group === group)).map((group) => {
             const groupItems = visibleNavigation.filter((item) => item.group === group);
             const expanded = openNavGroups.includes(group);
             const containsActive = groupItems.some((item) => item.id === active);
@@ -1154,7 +1173,7 @@ const postDraft = async (entry: Journal) => {
               {!journalLoading && !filteredJournals.length && <div className="table-empty">لا توجد قيود مطابقة للبحث.</div>}</div>
             <div className="table-toolbar journal-pagination"><span className="module-count">صفحة {journalPage.toLocaleString("ar-EG")} — {journalCount.toLocaleString("ar-EG")} قيد</span><div className="toolbar-actions"><button className="subtle-button" disabled={!journalPreviousCursor || journalLoading} onClick={() => { setJournalCursor(journalPreviousCursor); setJournalPage((page) => Math.max(1, page - 1)); }}>السابق</button><button className="subtle-button" disabled={!journalNextCursor || journalLoading} onClick={() => { setJournalCursor(journalNextCursor); setJournalPage((page) => page + 1); }}>التالي</button></div></div></section>}
 
-          {active === "reports" && <section className="work-panel"><div className="work-panel-head"><div><h2>ميزان المراجعة</h2><p>أرصدة الحسابات من القيود المرحلة فقط — للشركة المحددة</p></div><span className="coming-soon">{trialBalance?.accounts.length ?? 0} حساب</span></div>
+          {active === "trial-balance" && <section className="work-panel"><div className="work-panel-head"><div><h2>ميزان المراجعة</h2><p>أرصدة الحسابات من القيود المرحلة فقط — للشركة المحددة</p></div><span className="coming-soon">{trialBalance?.accounts.length ?? 0} حساب</span></div>
             <div className="asset-report-filters">
               <label>من تاريخ<input type="date" value={trialBalanceFrom} onChange={e=>setTrialBalanceFrom(e.target.value)}/></label>
               <label>إلى تاريخ<input type="date" value={trialBalanceTo} onChange={e=>setTrialBalanceTo(e.target.value)}/></label>
@@ -1168,8 +1187,17 @@ const postDraft = async (entry: Journal) => {
             </div><div className="table-toolbar"><input aria-label="البحث في ميزان المراجعة" value={trialBalanceSearch} onChange={e=>setTrialBalanceSearch(e.target.value)} placeholder="ابحث بكود الحساب أو اسمه…" /><span className="module-count">{trialBalance.accounts.filter(row => `${row.code} ${row.name_ar}`.toLocaleLowerCase().includes(trialBalanceSearch.trim().toLocaleLowerCase())).length.toLocaleString("ar-EG")} من {trialBalance.accounts.length.toLocaleString("ar-EG")} حساب</span></div><div className="data-table-wrap"><table><thead><tr><th>كود الحساب</th><th>اسم الحساب</th><th>رصيد أول المدة</th><th>مدين الفترة</th><th>دائن الفترة</th><th>صافي حركة الفترة</th><th>رصيد آخر المدة</th></tr></thead>
               <tbody>{trialBalance.accounts.filter(row => `${row.code} ${row.name_ar}`.toLocaleLowerCase().includes(trialBalanceSearch.trim().toLocaleLowerCase())).map((row) => <tr key={row.account_id}><td className="code-cell">{row.code}</td><td>{row.name_ar}</td><td>{formatMoney(row.opening_balance)}</td><td>{formatMoney(row.debit_total)}</td><td>{formatMoney(row.credit_total)}</td><td>{formatMoney(row.net_balance)}</td><td>{formatMoney(row.closing_balance)}</td></tr>)}{!trialBalance.accounts.some(row => `${row.code} ${row.name_ar}`.toLocaleLowerCase().includes(trialBalanceSearch.trim().toLocaleLowerCase())) && <tr><td colSpan={7} className="table-empty">لا توجد حسابات مطابقة للبحث.</td></tr>}</tbody></table></div></>}
             {!trialBalance && <div className="table-empty">{loading ? "جارٍ تحميل ميزان المراجعة…" : "لا توجد بيانات ميزان مراجعة."}</div>}
-            <Suspense fallback={panelFallback}><ExpenseAnalysisPanel companyId={companyId} branches={branches} /></Suspense>
-            <FinancialStatementsPanel companyId={companyId} /><LedgerAndEquityPanel companyId={companyId} /><CashFlowReportPanel companyId={companyId} /><DirectCashFlowStatementPanel companyId={companyId} /><IndirectCashFlowReportPanel companyId={companyId} /><Suspense fallback={panelFallback}><PartyStatementsPanel companyId={companyId} currency={selectedCompany?.base_currency_code || ""} /></Suspense><Suspense fallback={panelFallback}><OperationalReconciliationPanel companyId={companyId} currency={selectedCompany?.base_currency_code || ""} branches={branches} /></Suspense></section>}
+</section>}
+          {active === "balance-sheet" && <FinancialStatementsPanel companyId={companyId} view="balance" />}
+          {active === "income-statement" && <FinancialStatementsPanel companyId={companyId} view="income" />}
+          {active === "general-ledger" && <LedgerAndEquityPanel companyId={companyId} view="ledger" />}
+          {active === "equity-changes" && <LedgerAndEquityPanel companyId={companyId} view="equity" />}
+          {active === "cash-flow-activity" && <CashFlowReportPanel companyId={companyId} />}
+          {active === "cash-flow-direct" && <DirectCashFlowStatementPanel companyId={companyId} />}
+          {active === "cash-flow-indirect" && <IndirectCashFlowReportPanel companyId={companyId} />}
+          {active === "expense-analysis" && <Suspense fallback={panelFallback}><ExpenseAnalysisPanel companyId={companyId} branches={branches} /></Suspense>}
+          {active === "party-statements" && <Suspense fallback={panelFallback}><PartyStatementsPanel companyId={companyId} currency={selectedCompany?.base_currency_code || ""} /></Suspense>}
+          {active === "operational-reconciliation" && <Suspense fallback={panelFallback}><OperationalReconciliationPanel companyId={companyId} currency={selectedCompany?.base_currency_code || ""} branches={branches} /></Suspense>}
           {active === "tax" && <><TaxCodeSettingsPanel companyId={companyId} country={selectedCompany?.country} /><section className="work-panel"><VATReturnPanel companyId={companyId} country={selectedCompany?.country} /></section></>}
           {active === "backup" && <Suspense fallback={panelFallback}><BackupPanel /></Suspense>}
           {active === "customers" && <Suspense fallback={panelFallback}><CustomersPanel companyId={companyId} /></Suspense>}

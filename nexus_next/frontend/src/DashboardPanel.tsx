@@ -10,7 +10,7 @@ type Props = {
   companyId: number | null;
   currency: string;
   branches: Branch[];
-  onNavigate: (section: "reports" | "sales-workflow" | "purchasing" | "treasury" | "inventory") => void;
+  onNavigate: (section: "income-statement" | "balance-sheet" | "sales-workflow" | "purchasing" | "treasury" | "inventory") => void;
 };
 
 const formatDisplayDate = (value: string) => {
@@ -112,14 +112,14 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
 
   const filtersMatch = appliedFilters?.from === from && appliedFilters?.to === to && appliedFilters?.branchId === branchId;
   const cards: { label: string; value?: string | number | null; previous?: string | number | null; note?: string; action: () => void }[] = [
-    { label: "إيرادات الفترة", value: income?.revenue_total, previous: priorIncome?.revenue_total, action: () => onNavigate("reports") },
-    { label: "مجمل الربح", value: income?.gross_profit, previous: priorIncome?.gross_profit, action: () => onNavigate("reports") },
-    { label: "صافي الربح", value: income?.net_profit, previous: priorIncome?.net_profit, action: () => onNavigate("reports") },
-    { label: "مصروفات الفترة", value: income?.expenses_total, previous: priorIncome?.expenses_total, action: () => onNavigate("reports") },
+    { label: "إيرادات الفترة", value: income?.revenue_total, previous: priorIncome?.revenue_total, action: () => onNavigate("income-statement") },
+    { label: "مجمل الربح", value: income?.gross_profit, previous: priorIncome?.gross_profit, action: () => onNavigate("income-statement") },
+    { label: "صافي الربح", value: income?.net_profit, previous: priorIncome?.net_profit, action: () => onNavigate("income-statement") },
+    { label: "مصروفات الفترة", value: income?.expenses_total, previous: priorIncome?.expenses_total, action: () => onNavigate("income-statement") },
     { label: "النقدية والبنوك", value: liquidity?.total_base_balance, note: "الرصيد الدفتري حتى تاريخ نهاية الفترة", action: () => onNavigate("treasury") },
     { label: "قيمة المخزون الحالية", value: inventory?.stock_value, note: inventory ? (inventory.is_reconciled ? "متطابق مع حساب المخزون" : `فرق المطابقة: ${money(inventory.difference, currency)}`) : "غير متاح", action: () => onNavigate("inventory") },
-    { label: "إجمالي الأصول", value: balance?.total_assets, action: () => onNavigate("reports") },
-    { label: "الالتزامات", value: balance?.total_liabilities, action: () => onNavigate("reports") },
+    { label: "إجمالي الأصول", value: balance?.total_assets, action: () => onNavigate("balance-sheet") },
+    { label: "الالتزامات", value: balance?.total_liabilities, action: () => onNavigate("balance-sheet") },
     { label: "مديونية العملاء", value: customers?.totals.total_due, action: () => onNavigate("sales-workflow") },
     { label: "مستحقات الموردين", value: suppliers?.totals.total_due, action: () => onNavigate("purchasing") },
   ];
@@ -204,7 +204,7 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
             <div><span>حقوق الملكية</span><strong>{money(balance.total_equity,currency)}</strong></div>
             <div className="dashboard-balance-total"><span>فرق الميزانية</span><strong>{money(balance.difference,currency)}</strong></div>
           </div>:<div className="table-empty">لا تتوفر بيانات الميزانية حاليًا.</div>}
-          <button className="subtle-button" type="button" onClick={()=>onNavigate("reports")}>فتح القوائم المالية ←</button>
+          <button className="subtle-button" type="button" onClick={()=>onNavigate("balance-sheet")}>فتح القوائم المالية ←</button>
         </section>
       </div>
 
@@ -218,7 +218,7 @@ export default function DashboardPanel({ companyId, currency, branches, onNaviga
           </tbody>
         </table>
       </div>
-      <div className="dashboard-quick-actions"><span>انتقال سريع</span><button onClick={()=>onNavigate("reports")}>القوائم المالية</button><button onClick={()=>onNavigate("sales-workflow")}>المبيعات والتحصيل</button><button onClick={()=>onNavigate("purchasing")}>المشتريات والموردون</button><button onClick={()=>onNavigate("treasury")}>الخزينة والبنوك</button><button onClick={()=>onNavigate("inventory")}>المخزون</button></div>
+      <div className="dashboard-quick-actions"><span>انتقال سريع</span><button onClick={()=>onNavigate("balance-sheet")}>القوائم المالية</button><button onClick={()=>onNavigate("sales-workflow")}>المبيعات والتحصيل</button><button onClick={()=>onNavigate("purchasing")}>المشتريات والموردون</button><button onClick={()=>onNavigate("treasury")}>الخزينة والبنوك</button><button onClick={()=>onNavigate("inventory")}>المخزون</button></div>
     </>}
     <p className="asset-report-note">المقارنة مع الفترة السابقة مباشرة وبنفس عدد الأيام. القيم غير المحملة تظهر بشرطة بدلًا من صفر حتى لا تُفهم على أنها أرصدة فعلية.</p>
   </section>;
