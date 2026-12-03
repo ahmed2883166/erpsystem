@@ -155,6 +155,10 @@ const refreshSequence = useRef(0);
     } catch (reason) { if (requestId === refreshSequence.current) setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المشتريات."); }
     finally { if (requestId === refreshSequence.current) setBusy(false); }
   };
+  useEffect(() => {
+    setBranchPurchasePolicies([]); setServiceAcceptances([]); setRequisitions([]); setRfqs([]); setQuotations([]);
+    setPayments([]); setReturns([]); setRefunds([]); setLandedCosts([]);
+  }, [companyId]);
   useEffect(() => { setTaxCodes([]); setInvoiceForm(old => ({ ...old, tax_code: "", tax_rate: "0" })); void refresh(); return () => { refreshSequence.current += 1; }; }, [companyId, company?.country, tab, sourcingView]);
   useEffect(() => {
     const preferred = activityAssignments?.find((item) => item.is_active && item.activity === primaryActivity)
