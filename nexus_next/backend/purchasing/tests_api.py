@@ -1868,6 +1868,22 @@ class PurchasingWorkflowTests(APITestCase):
         self.assertEqual(draft_return.status_code, 201, draft_return.data)
         return_document = SupplierReturn.objects.get(pk=draft_return.data["id"])
         movement_id = return_document.stock_movement_id
+
+        # Deletion is intentionally admin-only. Keep an explicit regression
+        # assertion that an accountant cannot delete supplier documents.
+        forbidden_return_delete = self.client.delete(
+            f"/api/purchasing/returns/{return_document.pk}/"
+        )
+        self.assertEqual(forbidden_return_delete.status_code, 403, forbidden_return_delete.data)
+
+        admin = get_user_model().objects.create_user(
+            username="buyer-admin-supplier-draft-delete", password="test-password"
+        )
+        CompanyMembership.objects.create(
+            user=admin, company=self.company, role="admin", all_branches=True,
+        )
+        self.client.force_authenticate(admin)
+
         deleted_return = self.client.delete(f"/api/purchasing/returns/{return_document.pk}/")
         self.assertEqual(deleted_return.status_code, 204, deleted_return.data)
         self.assertFalse(SupplierReturn.objects.filter(pk=return_document.pk).exists())
