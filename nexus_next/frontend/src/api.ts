@@ -267,6 +267,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       }
     } catch { /* بعض أخطاء الحماية تعيد صفحة HTML بدل JSON */ }
     if (response.status === 401 && !message) message = "انتهت جلسة الدخول. سجّل الدخول مرة أخرى.";
+    if (response.status === 403 && message === "لا تملك صلاحية الوصول إلى الشركة المحددة.") {
+      message = "لا توجد عضوية نشطة لحسابك في الشركة المحددة. اطلب من مالك المنصة أو مدير الشركة تفعيل عضويتك وإسناد دور مناسب. إذا كنت تستخدم حساب مالك المنصة، سجّل الدخول بحساب مدير الشركة لإدخال معاملات الشركة؛ لا يتم تجاوز عزل الشركات.";
+    }
     if (response.status === 403 && !message) message = "ليس لديك صلاحية لتنفيذ هذا الطلب.";
     throw Object.assign(new Error(message), { status: response.status });
   }
