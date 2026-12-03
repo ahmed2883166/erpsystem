@@ -1668,3 +1668,157 @@ body::-webkit-scrollbar-thumb:hover,
   border-collapse: separate;
   border-spacing: 0;
 }
+
+
+/* -------------------------------------------------------------------------
+   Final enterprise consistency pass.
+   Keep page scrolling natural and reserve vertical scrollbars for the main
+   navigation, dialogs and genuinely bounded pickers. Data lists scroll
+   horizontally only, so nested list scrollbars do not fragment the workspace.
+   ------------------------------------------------------------------------- */
+.app-shell {
+  min-width: 0;
+  width: 100%;
+}
+.app-shell .main-area,
+.app-shell .page-content,
+.app-shell .work-panel,
+.app-shell .work-panel > *,
+.app-shell .work-panel-head,
+.app-shell .section-heading,
+.app-shell .table-toolbar {
+  min-width: 0;
+}
+.app-shell .page-content {
+  width: 100%;
+  max-width: 1680px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 2.4vw, 36px);
+}
+.app-shell :where(.work-panel,.activity-panel,.report-panel,.settings-panel,
+  .list-panel,.detail-panel,.review-panel,.form-section) {
+  border: 1px solid var(--ui-border);
+  border-radius: 11px;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+.app-shell :where(.work-panel-head,.section-heading,.activity-title,
+  .asset-form-heading,.setup-section-title) {
+  gap: 10px;
+}
+.app-shell :where(.work-panel-head h1,.work-panel-head h2,
+  .section-heading h2,.activity-title h2) {
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+.app-shell :where(.table-toolbar,.customer-toolbar,.party-toolbar,.filter-bar,
+  .asset-report-filters,.audit-filters,.customer-statement-filters,
+  .stock-card-filters) {
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 9px;
+}
+.app-shell :where(.table-toolbar input,.customer-toolbar input,
+  .party-toolbar input,.filter-bar input,.filter-bar select) {
+  min-width: min(220px, 100%);
+  min-height: 36px;
+  border-radius: 7px;
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,
+  .inventory-table-wrap,.table-wrap,.customer-master-table) {
+  min-width: 0;
+  max-width: 100%;
+  max-height: none;
+  overflow-x: auto!important;
+  overflow-y: hidden!important;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+  scrollbar-gutter: stable;
+  border: 1px solid var(--ui-border);
+  border-radius: 9px;
+  background: var(--ui-surface);
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,
+  .inventory-table-wrap,.table-wrap,.customer-master-table) table {
+  margin-block: 0;
+  border-spacing: 0;
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,
+  .inventory-table-wrap,.table-wrap,.customer-master-table) th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ui-surface-muted);
+  color: var(--ui-text);
+  font-weight: 700;
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,
+  .inventory-table-wrap,.table-wrap,.customer-master-table) tbody tr {
+  transition: background-color .12s ease;
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,
+  .inventory-table-wrap,.table-wrap,.customer-master-table) tbody tr:hover {
+  background: var(--ui-surface-muted);
+}
+.app-shell :where(button,.primary-button,.subtle-button,.secondary-button,
+  .danger-button,.delete-button) {
+  touch-action: manipulation;
+}
+.app-shell :where(button:not(:disabled),a,input,select,textarea) {
+  -webkit-tap-highlight-color: transparent;
+}
+.app-shell :where(input:not([type=checkbox]):not([type=radio]),
+  select,textarea) {
+  min-height: 36px;
+  border-radius: 7px;
+}
+.app-shell :where(textarea) {
+  min-height: 88px;
+  resize: vertical;
+}
+.app-shell :where(.primary-button,.subtle-button,.secondary-button,
+  .danger-button,.delete-button) {
+  min-height: 34px;
+  border-radius: 7px;
+  font-weight: 650;
+}
+.app-shell :where(.list-pagination,.table-pagination) {
+  padding-block: 11px 2px;
+  border-top: 1px solid var(--ui-border);
+  margin-top: 8px;
+}
+.app-shell :where(.empty-state,.empty-message,.table-empty) {
+  line-height: 1.8;
+}
+.app-shell :where(.navigation) {
+  overflow-x: hidden!important;
+  overflow-y: auto!important;
+  overscroll-behavior: contain;
+}
+.app-shell :where(.journal-modal,.modal-backdrop,.adm-search-picker-options) {
+  overscroll-behavior: contain;
+}
+.app-shell :where(.journal-modal,.adm-search-picker-options) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-scrollbar-thumb) transparent;
+}
+@media(max-width:760px) {
+  .app-shell .page-content {
+    padding-inline: 12px;
+  }
+  .app-shell :where(.work-panel,.activity-panel,.report-panel,.settings-panel,
+    .list-panel,.detail-panel,.review-panel,.form-section) {
+    border-radius: 9px;
+  }
+  .app-shell :where(.table-toolbar,.customer-toolbar,.party-toolbar,.filter-bar,
+    .asset-report-filters,.audit-filters,.customer-statement-filters,
+    .stock-card-filters) {
+    align-items: stretch;
+  }
+  .app-shell :where(.table-toolbar input,.customer-toolbar input,
+    .party-toolbar input,.filter-bar input,.filter-bar select) {
+    min-width: 0;
+    width: 100%;
+  }
+}
