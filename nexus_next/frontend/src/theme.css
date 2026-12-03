@@ -1617,3 +1617,54 @@ html[data-theme="dark"] .app-shell :where(.adm-search-picker-options button:hove
     grid-template-columns:minmax(0,1fr);
   }
 }
+
+
+/* Unified Odoo-like scrollbar treatment across every real scroll region.
+   Normal list tables keep horizontal-only scrolling; vertical page flow stays natural. */
+:root {
+  --ui-scrollbar-size: 8px;
+  --ui-scrollbar-track: transparent;
+}
+html, body, .app-shell, .app-shell * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-scrollbar-thumb) var(--ui-scrollbar-track);
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.app-shell *::-webkit-scrollbar {
+  width: var(--ui-scrollbar-size);
+  height: var(--ui-scrollbar-size);
+}
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track,
+.app-shell *::-webkit-scrollbar-track {
+  background: var(--ui-scrollbar-track);
+  border-radius: 999px;
+}
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb,
+.app-shell *::-webkit-scrollbar-thumb {
+  min-height: 28px;
+  background: var(--ui-scrollbar-thumb);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+html::-webkit-scrollbar-thumb:hover,
+body::-webkit-scrollbar-thumb:hover,
+.app-shell *::-webkit-scrollbar-thumb:hover {
+  background: var(--ui-scrollbar-hover);
+  background-clip: padding-box;
+}
+/* Data lists scroll sideways only; don't create a second vertical page scrollbar. */
+.app-shell :where(.data-table-wrap,.customer-master-table,.table-scroll,.table-responsive) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive) table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
