@@ -95,7 +95,7 @@ const refresh = async () => {
       if (tab === "reorder") { setWarehouseSettings(ws); setReorderSuggestions(rs); }
       if (tab === "counts") setCounts(ct);
       if (tab === "reports") setStockAging(sa);
-      setSelectedCountId((old) => old && ct.some((item) => item.id === old) ? old : (ct[0]?.id ?? null));
+      if (tab === "counts") setSelectedCountId((old) => old && ct.some((item) => item.id === old) ? old : (ct[0]?.id ?? null));
       setReconciliationBranch((old) => old && br.some((item) => String(item.id) === old) ? old : "");
       setRoleForm((old) => ({ ...old, account: String(ar.find((item) => item.role === old.role)?.account || "") }));
       setLocationForm((old) => ({ ...old, warehouse: old.warehouse || String(w.find((item) => item.is_active)?.id || "") }));
