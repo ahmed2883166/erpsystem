@@ -261,3 +261,50 @@ class HRRoleAPIPermissionTests(TestCase):
             "days": "1", "reason": "محاولة لطلب إجازة لموظف آخر",
         }, format="json")
         self.assertEqual(other_response.status_code, 403)
+
+
+    def test_hr_manager_can_create_least_privilege_login_for_unlinked_employee(self):
+        employee = Employee.objects.create(
+            company=self.company, code="HR-EMP-NO-LOGIN",
+            full_name_ar="موظف بدون حساب", branch=self.branch,
+            hire_date=date(2026, 1, 1), basic_salary="7000",
+            currency=self.currency,
+        )
+        client = self.client_for(CompanyMembership.Role.HR_MANAGER)
+        response = client.post(
+            f"/api/hr/employees/{employee.pk}/create-login/",
+            {
+                "username": "new-hr-employee",
+                "email": "new-hr-employee@example.test",
+                "password": "Strong-Employee-Password-2026!",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        employee.refresh_from_db()
+        self.assertIsNotNone(employee.user_id)
+        membership = CompanyMembership.objects.get(user_id=employee.user_id, company=self.company)
+        self.assertEqual(membership.role, CompanyMembership.Role.EMPLOYEE)
+        self.assertFalse(membership.all_branches)
+        self.assertEqual(list(membership.branches.values_list("pk", flat=True)), [self.branch.pk])
+
+    def test_hr_officer_cannot_create_employee_login(self):
+        employee = Employee.objects.create(
+            company=self.company, code="HR-EMP-RESTRICTED",
+            full_name_ar="موظف اختبار", branch=self.branch,
+            hire_date=date(2026, 1, 1), basic_salary="7000",
+            currency=self.currency,
+        )
+        client = self.client_for(CompanyMembership.Role.HR_OFFICER)
+        response = client.post(
+            f"/api/hr/employees/{employee.pk}/create-login/",
+            {
+                "username": "restricted-hr-employee",
+                "email": "",
+                "password": "Strong-Employee-Password-2026!",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        employee.refresh_from_db()
+        self.assertIsNone(employee.user_id)
