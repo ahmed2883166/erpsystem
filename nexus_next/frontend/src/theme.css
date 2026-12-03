@@ -1085,3 +1085,58 @@ html[data-theme="dark"] .app-shell .account-template-card {
   background:var(--ui-surface-raised);
   border-color:var(--ui-border);
 }
+
+
+/* Preserve the meaning of every operational status in dark appearance. */
+html[data-theme="dark"] .app-shell .status-pill.posted,
+html[data-theme="dark"] .app-shell .status-pill.accepted,
+html[data-theme="dark"] .app-shell .status-pill.success {
+  color:#a4e6c2;
+  background:#1d4035;
+}
+html[data-theme="dark"] .app-shell .status-pill.draft,
+html[data-theme="dark"] .app-shell .status-pill.partial,
+html[data-theme="dark"] .app-shell .status-pill.slow,
+html[data-theme="dark"] .app-shell .status-pill.stagnant {
+  color:#f4d28c;
+  background:#493b25;
+}
+html[data-theme="dark"] .app-shell .status-pill.reversed,
+html[data-theme="dark"] .app-shell .status-pill.rejected,
+html[data-theme="dark"] .app-shell .status-pill.danger {
+  color:#ffb4b4;
+  background:#492d35;
+}
+html[data-theme="dark"] .app-shell .status-pill.sent {
+  color:#a8cbff;
+  background:#243c5b;
+}
+html[data-theme="dark"] .app-shell .status-pill.expired {
+  color:#d1bcff;
+  background:#3c3157;
+}
+html[data-theme="dark"] .app-shell .status-pill.cancelled,
+html[data-theme="dark"] .app-shell .status-pill.unknown {
+  color:#c1ccda;
+  background:#34445a;
+}
+html[data-theme="dark"] .app-shell .account-tree-node.is-selected>.account-tree-row {
+  color:var(--ui-text);
+  background:#263e5b;
+  box-shadow:inset -3px 0 var(--ui-primary);
+}
+html[data-theme="dark"] .app-shell button.danger-button,
+html[data-theme="dark"] .app-shell button.delete-button,
+html[data-theme="dark"] .app-shell button[class*="danger"]:not(:disabled),
+html[data-theme="dark"] .app-shell .remove-line-button {
+  color:#ffb4b4;
+  background:#492d35;
+  border-color:#70404a;
+}
+html[data-theme="dark"] .app-shell button.danger-button:not(:disabled):hover,
+html[data-theme="dark"] .app-shell button.delete-button:not(:disabled):hover,
+html[data-theme="dark"] .app-shell button[class*="danger"]:not(:disabled):hover,
+html[data-theme="dark"] .app-shell .remove-line-button:not(:disabled):hover {
+  color:#ffd0d0;
+  background:#5a3540;
+}
