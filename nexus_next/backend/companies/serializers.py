@@ -233,7 +233,7 @@ class CompanyMembershipSerializer(serializers.ModelSerializer):
         """Validate deny-only per-module action restrictions without granting role powers."""
         allowed_modules = {
             "accounting", "sales", "purchasing", "inventory", "treasury",
-            "fixed_assets", "customers", "suppliers", "hr", "reports",
+            "fixed_assets", "customers", "suppliers", "hr", "reports", "tax", "approvals",
         }
         allowed_actions = {"view", "create", "update", "delete", "post", "approve", "export"}
         if not isinstance(value, dict):
