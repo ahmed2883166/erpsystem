@@ -11,6 +11,8 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
+from core.pagination import OptionalPageNumberPagination
+
 from accounting.models import AccountRole, JournalEntry, JournalLine
 from .permissions import InventoryAccessPermission
 from companies.access import accessible_branches, accessible_companies, can_access_branch, can_access_company, has_company_role, is_platform_owner
@@ -316,6 +318,7 @@ class StorageLocationViewSet(viewsets.ModelViewSet):
 
 class StockMovementViewSet(viewsets.ModelViewSet):
     serializer_class = StockMovementSerializer
+    pagination_class = OptionalPageNumberPagination
     permission_classes = (InventoryAccessPermission,)
     queryset = StockMovement.objects.select_related(
         "company", "source_warehouse", "destination_warehouse", "created_by", "posted_by"
@@ -431,7 +434,11 @@ class StockMovementViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(
                 Q(source_warehouse_id=warehouse_id) | Q(destination_warehouse_id=warehouse_id)
             )
-        rows = queryset.order_by("-movement_date", "-created_at", "-id")[:limit]
+        queryset = queryset.order_by("-movement_date", "-created_at", "-id")
+        if "page" in request.query_params or "page_size" in request.query_params:
+            page = self.paginate_queryset(queryset)
+            return self.get_paginated_response(self.get_serializer(page, many=True).data)
+        rows = queryset[:limit]
         return Response(self.get_serializer(rows, many=True).data)
 
     @action(detail=False, methods=("get",), url_path="pending")
