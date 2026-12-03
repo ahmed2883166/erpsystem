@@ -70,6 +70,11 @@ jobs:
           $runner = Get-Content -LiteralPath "nexus_next/scripts/run-due-accruals.ps1" -Raw
           $installer = Get-Content -LiteralPath "nexus_next/scripts/install-accrual-task.ps1" -Raw
 
+          if ($toolkit -notmatch '\$script:StateRoot\s*=\s*Join-Path\s+\$UserDataRoot' -or
+              $toolkit -match 'Join-Path\s+\$ToolkitRoot\s+"(?:logs|\.owner-auth\.json)"') {
+            throw "Owner Toolkit writable state must be stored outside the Program Files installation directory."
+          }
+
           $newStart = $toolkit.IndexOf("function Show-NewClientMenu")
           $existingStart = $toolkit.IndexOf("function Show-ExistingClientMenu")
           if ($newStart -lt 0 -or $existingStart -le $newStart) { throw "Client menu functions are missing or out of order." }
