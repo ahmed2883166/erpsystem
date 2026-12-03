@@ -94,7 +94,7 @@ export default function AccountSettingsPanel({ user, onUserUpdated }: {
   }
 
   return <section className="work-panel account-settings-panel">
-    <div className="work-panel-head"><div><h2>حسابي وبياناتي الشخصية</h2><p>إدارة بيانات حساب الدخول الخاص بك فقط، دون الوصول إلى بيانات حسابات الزملاء.</p></div></div>
+    <div className="work-panel-head"><div><h2>إعداداتي الشخصية</h2><p>إدارة بيانات حساب الدخول الخاص بك فقط، دون الوصول إلى بيانات حسابات الزملاء.</p></div></div>
     {error && <div className="error-banner" role="alert">{error}</div>}
     {notice && <div className="success-banner" role="status">{notice}</div>}
     <div className="account-settings-grid">
@@ -110,7 +110,7 @@ export default function AccountSettingsPanel({ user, onUserUpdated }: {
         <h3 className="form-wide">تغيير كلمة المرور</h3>
         <label className="form-wide">كلمة المرور الحالية<input type="password" autoComplete="current-password" value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)} required /></label>
         <label>كلمة المرور الجديدة<input type="password" autoComplete="new-password" minLength={12} value={newPassword} onChange={e=>setNewPassword(e.target.value)} required /></label>
-        <label>تأكيد كلمة المرور<input type="password" autoComplete="new-password" minLength={10} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required /></label>
+        <label>تأكيد كلمة المرور<input type="password" autoComplete="new-password" minLength={12} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required /></label>
         <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy}>تغيير كلمة المرور</button></div>
       </form>
       <section className="journal-form">
