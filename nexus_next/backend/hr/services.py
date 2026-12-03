@@ -269,7 +269,9 @@ def calculate_payroll_cycle(cycle_id, actor=None):
         deductions = Decimal("0")
         employer_share = Decimal("0")
         taxable_base = basic_amount
-        insurance_base = basic_amount
+        # Social-insurance contributions use the employee's separately maintained insured wage,
+        # not the ordinary payroll basic salary. Eligible compensation components may add to it.
+        insurance_base = employee.insurance_wage if employee.is_insured else Decimal("0")
         lines = [(None, "BASIC", "الراتب الأساسي", "earning", basic_amount, False, {"method": "monthly_prorated", "payable_days": str(payable_days), "daily_divisor": str(daily_divisor)})]
         rule_configuration = cycle.rule_set.configuration.copy() if cycle.rule_set_id else {}
         # Statutory tax and insurance values must come from the effective-dated PayrollRuleSet.
@@ -297,6 +299,11 @@ def calculate_payroll_cycle(cycle_id, actor=None):
                 component.Method.EMPLOYER_INSURANCE,
                 component.Method.PROGRESSIVE_TAX,
             ):
+                if (
+                    component.method in (component.Method.EMPLOYEE_INSURANCE, component.Method.EMPLOYER_INSURANCE)
+                    and not employee.is_insured
+                ):
+                    continue
                 statutory_assignments.append(assignment)
                 continue
             amount = safe_component_amount(
