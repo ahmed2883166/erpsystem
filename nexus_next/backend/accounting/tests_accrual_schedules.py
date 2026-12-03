@@ -233,7 +233,7 @@ class AccrualScheduleApiTests(APITestCase):
         reversal.refresh_from_db()
         self.assertEqual(reversal.status, JournalEntry.Status.DRAFT)
 
-    def test_reversed_source_journal_blocks_remaining_accrual_posting(self):
+    def test_approved_unposted_schedule_can_be_cancelled_before_source_reversal(self):
         source = self.posted_source_journal("SRC-REVERSED", self.prepaid, self.bank)
         payload = self.payload()
         payload["source_journal"] = source.pk
@@ -256,19 +256,49 @@ class AccrualScheduleApiTests(APITestCase):
             entry=reversal, account=self.prepaid, debit=0, credit=Decimal("100.00"),
             description="عكس المصروف المقدم",
         )
+        with self.assertRaises(DjangoValidationError):
+            post_journal(reversal.pk, actor=self.user)
+        source.refresh_from_db()
+        self.assertEqual(source.status, JournalEntry.Status.POSTED)
+
+        cancelled = self.client.post(
+            f"/api/accounting/accrual-schedules/{result['id']}/cancel/",
+            {"reason": "لم يبدأ الترحيل"}, format="json",
+        )
+        self.assertEqual(cancelled.status_code, 200, cancelled.data)
+        schedule = AccrualSchedule.objects.get(pk=result["id"])
+        self.assertEqual(schedule.status, AccrualSchedule.Status.CANCELLED)
+
         post_journal(reversal.pk, actor=self.user)
         source.refresh_from_db()
         self.assertEqual(source.status, JournalEntry.Status.REVERSED)
 
-        response = self.client.post(
+        posting = self.client.post(
             f"/api/accounting/accrual-schedules/{result['id']}/post/",
             {"installment": result["installments"][0]["id"]}, format="json",
         )
-        self.assertEqual(response.status_code, 400, response.data)
-        self.assertFalse(
-            AccrualSchedule.objects.get(pk=result["id"]).installments.filter(
-                journal_entry__isnull=False
-            ).exists()
+        self.assertEqual(posting.status_code, 400, posting.data)
+        self.assertFalse(schedule.installments.filter(journal_entry__isnull=False).exists())
+
+    def test_approved_schedule_with_posted_installment_cannot_be_cancelled(self):
+        result = self.create_schedule()
+        approval = self.client.post(
+            f"/api/accounting/accrual-schedules/{result['id']}/approve/", {}, format="json",
+        )
+        self.assertEqual(approval.status_code, 200, approval.data)
+        installment = result["installments"][0]
+        posted = self.client.post(
+            f"/api/accounting/accrual-schedules/{result['id']}/post/",
+            {"installment": installment["id"]}, format="json",
+        )
+        self.assertEqual(posted.status_code, 200, posted.data)
+        cancelled = self.client.post(
+            f"/api/accounting/accrual-schedules/{result['id']}/cancel/", {}, format="json",
+        )
+        self.assertEqual(cancelled.status_code, 400, cancelled.data)
+        self.assertEqual(
+            AccrualSchedule.objects.get(pk=result["id"]).status,
+            AccrualSchedule.Status.APPROVED,
         )
 
     def test_unrelated_source_journal_is_rejected(self):
