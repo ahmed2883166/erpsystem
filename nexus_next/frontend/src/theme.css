@@ -1169,3 +1169,451 @@ html[data-theme="dark"] .app-shell .remove-line-button:not(:disabled):hover {
 .app-shell .checkbox-filter {
   align-items:center;
 }
+
+
+/* -------------------------------------------------------------------------
+   Module completion layer — finance, operations, HR, administration and reports.
+   This is presentation-only: no component behavior, data flow or permissions
+   are changed. These selectors cover the module-specific surfaces that sit
+   outside the shared shell and table primitives above.
+   ------------------------------------------------------------------------- */
+
+/* Shared status language: consistent meaning in both themes. */
+.app-shell :where(.status-pill,.status-badge,.status-label) {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  min-height:23px;
+  padding:3px 9px;
+  border:1px solid transparent;
+  border-radius:999px;
+  font-size:10px;
+  font-weight:700;
+  line-height:1.35;
+  white-space:nowrap;
+}
+.app-shell :where(.status-pill.posted,.status-pill.accepted,.status-pill.success,
+  .status-badge.success,.status-label.success) {
+  color:#216b49;
+  background:#eaf6ef;
+  border-color:#cce8d7;
+}
+.app-shell :where(.status-pill.draft,.status-pill.partial,.status-pill.slow,
+  .status-pill.stagnant,.status-label.warning) {
+  color:#805719;
+  background:#fff5e3;
+  border-color:#f0dfbd;
+}
+.app-shell :where(.status-pill.reversed,.status-pill.rejected,.status-pill.danger,
+  .status-badge.danger,.status-label.danger) {
+  color:#a43840;
+  background:#fff0f0;
+  border-color:#f1cfd1;
+}
+.app-shell :where(.status-pill.sent,.status-label.info) {
+  color:#285d9d;
+  background:#edf4ff;
+  border-color:#d4e3fa;
+}
+.app-shell :where(.status-pill.expired) {
+  color:#65469b;
+  background:#f3effb;
+  border-color:#e2d8f5;
+}
+.app-shell :where(.status-pill.cancelled,.status-pill.unknown) {
+  color:#68778a;
+  background:#f0f3f7;
+  border-color:#dfe5ec;
+}
+
+/* Consistent module tabs and segmented report navigation. */
+.app-shell :where(.inventory-tabs,.module-tabs,.hr-tabs,.monitor-tabs,.asset-report-tabs) {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+  min-width:0;
+  margin:0 0 16px;
+  padding:5px;
+  border:1px solid var(--ui-border);
+  border-radius:10px;
+  background:var(--ui-surface-raised);
+}
+.app-shell :where(.inventory-tabs button,.module-tabs button,.hr-tabs button,
+  .monitor-tabs button,.asset-report-tabs button) {
+  min-height:34px;
+  padding:7px 12px;
+  border:1px solid transparent;
+  border-radius:7px;
+  background:transparent;
+  color:var(--ui-muted);
+  font-size:10.5px;
+  font-weight:650;
+  white-space:nowrap;
+  transition:background-color .14s ease,border-color .14s ease,color .14s ease;
+}
+.app-shell :where(.inventory-tabs button:hover,.module-tabs button:hover,
+  .hr-tabs button:hover,.monitor-tabs button:hover,.asset-report-tabs button:hover) {
+  color:var(--ui-text);
+  background:var(--ui-surface);
+  border-color:var(--ui-border);
+}
+.app-shell :where(.inventory-tabs button.active,.module-tabs button.active,
+  .hr-tabs button.active,.monitor-tabs button.active,.asset-report-tabs button.active) {
+  color:var(--ui-primary)!important;
+  background:var(--ui-surface)!important;
+  border-color:var(--ui-border-strong)!important;
+  box-shadow:0 1px 3px rgba(20,39,64,.07);
+  font-weight:750;
+}
+
+/* Forms used by setup, HR, treasury, assets, sales and inventory. */
+.app-shell :where(.form-grid,.form-grid-2,.activity-checkbox-grid,.asset-disposal-fields) {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:13px;
+  min-width:0;
+}
+.app-shell :where(.form-grid>*,.form-grid-2>*,.asset-disposal-fields>*) { min-width:0; }
+.app-shell :where(.form-wide,.customer-form-wide,.inventory-wide) { grid-column:1/-1; }
+.app-shell :where(.form-actions,.form-actions-row,.customer-form-actions,
+  .inventory-form-actions,.treasury-form-actions,.asset-form-actions,
+  .report-actions,.toolbar-actions,.table-actions,.asset-review-actions) {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:7px;
+  min-width:0;
+}
+.app-shell :where(.form-actions,.customer-form-actions,.inventory-form-actions,
+  .treasury-form-actions,.asset-form-actions) {
+  justify-content:flex-start;
+  padding-top:12px;
+  border-top:1px solid var(--ui-border);
+}
+.app-shell :where(.form-error,.form-success,.form-hint,.form-help,.field-hint) {
+  display:block;
+  margin-top:5px;
+  font-size:10px;
+  line-height:1.6;
+}
+.app-shell :where(.form-error) {
+  padding:9px 11px;
+  border:1px solid #f1cfd1;
+  border-radius:8px;
+  color:#a43840;
+  background:#fff0f0;
+}
+.app-shell :where(.form-success) {
+  padding:9px 11px;
+  border:1px solid #cce8d7;
+  border-radius:8px;
+  color:#216b49;
+  background:#eaf6ef;
+}
+.app-shell :where(.form-hint,.form-help,.field-hint) { color:var(--ui-muted); }
+.app-shell :where(.checkbox-label,.checkbox-filter) {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  min-height:34px;
+  color:var(--ui-text);
+  font-size:10.5px;
+  font-weight:600;
+}
+.app-shell :where(.checkbox-label input[type=checkbox],.checkbox-filter input[type=checkbox]) {
+  flex:0 0 16px;
+  margin:0!important;
+}
+.app-shell :where(.journal-form,.customer-form,.inventory-form,.treasury-form,
+  .asset-form,.company-profile-form,.setup-subform) { min-width:0; }
+.app-shell :where(.journal-form,.customer-form,.inventory-form,.treasury-form,
+  .asset-form,.company-profile-form) :where(label) { display:block; min-width:0; }
+.app-shell :where(.journal-form,.customer-form,.inventory-form,.treasury-form,
+  .asset-form,.company-profile-form) :where(input,select,textarea) { width:100%; }
+
+/* Filters, toolbar and pagination rhythm for all list/report modules. */
+.app-shell :where(.asset-report-filters,.audit-filters,.customer-statement-filters,
+  .stock-card-filters,.table-toolbar,.customer-toolbar,.party-toolbar,.filter-bar) {
+  display:flex;
+  align-items:flex-end;
+  flex-wrap:wrap;
+  gap:10px;
+  min-width:0;
+  padding:11px 12px;
+  margin:0 0 13px;
+  border:1px solid var(--ui-border);
+  border-radius:9px;
+  background:var(--ui-surface-raised);
+}
+.app-shell :where(.asset-report-filters label,.audit-filters label,
+  .customer-statement-filters label,.stock-card-filters label) {
+  display:grid;
+  gap:5px;
+  min-width:130px;
+  color:var(--ui-text);
+  font-size:10px;
+  font-weight:650;
+}
+.app-shell :where(.asset-report-filters input,.asset-report-filters select,
+  .audit-filters input,.audit-filters select,.customer-statement-filters input,
+  .customer-statement-filters select,.stock-card-filters input,.stock-card-filters select) {
+  min-width:125px;
+}
+.app-shell :where(.table-toolbar input[type=search],.table-toolbar input:not([type]),
+  .customer-toolbar input,.party-toolbar input) { flex:1 1 220px; }
+.app-shell :where(.table-pagination,.list-pagination) {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:10px;
+  padding:12px 2px 2px;
+  color:var(--ui-muted);
+  font-size:10px;
+}
+.app-shell :where(.table-pagination-actions,.list-pagination>div) {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+}
+
+/* KPI and summary blocks used across inventory, payroll, treasury and reports. */
+.app-shell :where(.stats-grid,.access-overview-grid,.inventory-overview-grid,
+  .accounts-stat-grid,.treasury-summary-grid,.setup-company-summary,
+  .asset-cashflow-totals,.finance-balance-strip) {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:10px;
+  min-width:0;
+  margin:12px 0 16px;
+}
+.app-shell :where(.stats-grid .stat-card,.access-overview-card,
+  .inventory-overview-card,.accounts-stat-grid article,
+  .treasury-summary-grid>div,.setup-company-summary>div,
+  .asset-cashflow-totals>div,.finance-balance-strip>div) {
+  min-width:0;
+  padding:13px 14px;
+  border:1px solid var(--ui-border);
+  border-radius:9px;
+  background:var(--ui-surface);
+  color:var(--ui-text);
+  box-shadow:var(--ui-shadow);
+}
+.app-shell :where(.stats-grid .stat-card strong,.access-overview-card strong,
+  .inventory-overview-card strong,.accounts-stat-grid strong) {
+  display:block;
+  color:var(--ui-text);
+  font-size:17px;
+  font-weight:750;
+  font-variant-numeric:tabular-nums;
+}
+.app-shell :where(.stats-grid .stat-card small,.access-overview-copy,
+  .inventory-overview-copy,.setup-company-summary small) {
+  color:var(--ui-muted);
+  font-size:10px;
+  line-height:1.55;
+}
+.app-shell :where(.report-drilldown,.approval-snapshot,.review-meta,
+  .subledger-control-panel,.work-panel-subsection,.reset-panel) {
+  min-width:0;
+  margin-top:13px;
+  padding:14px;
+  border:1px solid var(--ui-border);
+  border-radius:9px;
+  background:var(--ui-surface-raised);
+  color:var(--ui-text);
+}
+.app-shell :where(.asset-report-note,.inventory-report-note,.asset-report-note,
+  .review-meta,.work-panel-subsection) {
+  color:var(--ui-muted);
+  font-size:10.5px;
+  line-height:1.7;
+}
+.app-shell :where(.section-heading,.asset-form-heading,.setup-section-title,
+  .inventory-line-heading,.account-import-heading,.account-role-manager-heading) {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:9px;
+  min-width:0;
+}
+.app-shell :where(.section-heading h2,.setup-section-title,.asset-form-heading,
+  .inventory-line-heading) { color:var(--ui-text);font-weight:750; }
+
+/* Detailed document previews and operational line editors. */
+.app-shell :where(.inventory-line-editor,.inventory-line-row,.aging-invoice-details,
+  .aging-invoice-list,.asset-disposal-form,.tax-bracket-editor) {
+  min-width:0;
+  padding:12px;
+  border:1px solid var(--ui-border);
+  border-radius:9px;
+  background:var(--ui-surface-raised);
+}
+.app-shell :where(.inventory-line-editor,.aging-invoice-list) { display:grid;gap:9px; }
+.app-shell :where(.document-template-preview-grid) {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
+  gap:12px;
+  min-width:0;
+}
+.app-shell :where(.document-template-preview) {
+  min-width:0;
+  padding:14px;
+  border:1px solid var(--ui-border);
+  border-radius:10px;
+  background:var(--ui-surface);
+  color:var(--ui-text);
+  box-shadow:var(--ui-shadow);
+}
+.app-shell :where(.document-template-preview-company,.document-template-preview-total) {
+  padding:9px 11px;
+  border-radius:7px;
+  background:var(--ui-surface-muted);
+  color:var(--ui-text);
+}
+.app-shell :where(.document-template-preview-line) {
+  padding:7px 0;
+  border-bottom:1px solid var(--ui-border);
+  color:var(--ui-muted);
+}
+.app-shell :where(.document-template-preview-table) { width:100%;min-width:0; }
+
+/* Searchable pickers, account tree and wide operational tables. */
+.app-shell :where(.adm-search-picker-options) {
+  z-index:40;
+  max-width:min(520px,calc(100vw - 32px));
+  border:1px solid var(--ui-border)!important;
+  border-radius:9px!important;
+  background:var(--ui-surface)!important;
+  color:var(--ui-text)!important;
+  box-shadow:0 12px 32px rgba(12,28,48,.16);
+}
+.app-shell :where(.adm-search-picker-options button,.adm-search-picker-options [role=option]) {
+  color:var(--ui-text);
+  border-color:var(--ui-border);
+}
+.app-shell :where(.adm-search-picker-options button:hover,
+  .adm-search-picker-options [role=option][aria-selected=true]) {
+  background:var(--ui-surface-muted);
+}
+.app-shell :where(.inventory-table-wrap,.inventory-table,.table-wrap) {
+  min-width:0;
+  max-width:100%;
+}
+.app-shell :where(.inventory-table-wrap,.table-wrap) {
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  border:1px solid var(--ui-border);
+  border-radius:9px;
+}
+.app-shell :where(.table-secondary-text,.table-subtitle,.muted-text) {
+  color:var(--ui-muted);
+  font-size:10px;
+}
+
+/* Dark theme parity for the newly covered module-specific components. */
+html[data-theme="dark"] .app-shell :where(.stats-grid .stat-card,
+  .access-overview-card,.inventory-overview-card,.accounts-stat-grid article,
+  .treasury-summary-grid>div,.setup-company-summary>div,
+  .asset-cashflow-totals>div,.finance-balance-strip>div,
+  .report-drilldown,.approval-snapshot,.review-meta,.subledger-control-panel,
+  .work-panel-subsection,.reset-panel,.inventory-line-editor,.inventory-line-row,
+  .aging-invoice-details,.aging-invoice-list,.asset-disposal-form,.tax-bracket-editor,
+  .document-template-preview,.document-template-preview-company,
+  .document-template-preview-total,.adm-search-picker-options) {
+  background:var(--ui-surface-raised)!important;
+  color:var(--ui-text)!important;
+  border-color:var(--ui-border)!important;
+}
+html[data-theme="dark"] .app-shell :where(.form-error) {
+  color:#ffb5b5;background:#482b35;border-color:#70404a;
+}
+html[data-theme="dark"] .app-shell :where(.form-success) {
+  color:#9be2bd;background:#1d4035;border-color:#315f4e;
+}
+html[data-theme="dark"] .app-shell :where(.status-pill.posted,.status-pill.accepted,
+  .status-pill.success,.status-badge.success,.status-label.success) {
+  color:#a4e6c2;background:#1d4035;border-color:#315f4e;
+}
+html[data-theme="dark"] .app-shell :where(.status-pill.draft,.status-pill.partial,
+  .status-pill.slow,.status-pill.stagnant,.status-label.warning) {
+  color:#f4d28c;background:#493b25;border-color:#6b5530;
+}
+html[data-theme="dark"] .app-shell :where(.status-pill.reversed,.status-pill.rejected,
+  .status-pill.danger,.status-badge.danger,.status-label.danger) {
+  color:#ffb4b4;background:#492d35;border-color:#70404a;
+}
+html[data-theme="dark"] .app-shell :where(.status-pill.sent,.status-label.info) {
+  color:#a8cbff;background:#243c5b;border-color:#385a80;
+}
+html[data-theme="dark"] .app-shell :where(.status-pill.expired) {
+  color:#d1bcff;background:#3c3157;border-color:#584477;
+}
+html[data-theme="dark"] .app-shell :where(.status-pill.cancelled,.status-pill.unknown) {
+  color:#c1ccda;background:#34445a;border-color:#465a72;
+}
+html[data-theme="dark"] .app-shell :where(.inventory-tabs,.module-tabs,.hr-tabs,
+  .monitor-tabs,.asset-report-tabs,.asset-report-filters,.audit-filters,
+  .customer-statement-filters,.stock-card-filters,.table-toolbar,
+  .customer-toolbar,.party-toolbar,.filter-bar) {
+  background:var(--ui-surface-raised)!important;
+  border-color:var(--ui-border)!important;
+}
+html[data-theme="dark"] .app-shell :where(.inventory-tabs button,.module-tabs button,
+  .hr-tabs button,.monitor-tabs button,.asset-report-tabs button) {
+  color:var(--ui-muted);
+  background:transparent;
+  border-color:transparent;
+}
+html[data-theme="dark"] .app-shell :where(.inventory-tabs button.active,
+  .module-tabs button.active,.hr-tabs button.active,.monitor-tabs button.active,
+  .asset-report-tabs button.active) {
+  color:var(--ui-primary)!important;
+  background:var(--ui-surface)!important;
+  border-color:var(--ui-border-strong)!important;
+}
+html[data-theme="dark"] .app-shell :where(.document-template-preview-line) {
+  color:var(--ui-muted);border-color:var(--ui-border);
+}
+html[data-theme="dark"] .app-shell :where(.adm-search-picker-options button,
+  .adm-search-picker-options [role=option]) { color:var(--ui-text); }
+html[data-theme="dark"] .app-shell :where(.adm-search-picker-options button:hover,
+  .adm-search-picker-options [role=option][aria-selected=true]) {
+  background:var(--ui-surface-muted);
+}
+
+@media(max-width:760px) {
+  .app-shell :where(.form-grid,.form-grid-2,.activity-checkbox-grid,.asset-disposal-fields) {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .app-shell :where(.form-wide,.customer-form-wide,.inventory-wide) { grid-column:auto; }
+  .app-shell :where(.inventory-tabs,.module-tabs,.hr-tabs,.monitor-tabs,.asset-report-tabs) {
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    overflow-y:hidden;
+    scrollbar-width:thin;
+    overscroll-behavior-x:contain;
+  }
+  .app-shell :where(.inventory-tabs button,.module-tabs button,.hr-tabs button,
+    .monitor-tabs button,.asset-report-tabs button) { flex:0 0 auto; }
+  .app-shell :where(.stats-grid,.access-overview-grid,.inventory-overview-grid,
+    .accounts-stat-grid,.treasury-summary-grid,.setup-company-summary,
+    .asset-cashflow-totals,.finance-balance-strip) {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .app-shell :where(.asset-report-filters,.audit-filters,.customer-statement-filters,
+    .stock-card-filters) { align-items:stretch; }
+  .app-shell :where(.asset-report-filters label,.audit-filters label,
+    .customer-statement-filters label,.stock-card-filters label) { min-width:0;flex:1 1 140px; }
+}
+@media(max-width:420px) {
+  .app-shell :where(.stats-grid,.access-overview-grid,.inventory-overview-grid,
+    .accounts-stat-grid,.treasury-summary-grid,.setup-company-summary,
+    .asset-cashflow-totals,.finance-balance-strip) {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
