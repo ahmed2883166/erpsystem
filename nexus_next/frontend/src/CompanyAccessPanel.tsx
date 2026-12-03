@@ -19,7 +19,12 @@ const permissionActions = [
 ] as const;
 const permissionScreens = [
   ["journals", "قيود اليومية"], ["accounts", "دليل الحسابات"], ["cost-centers", "مراكز التكلفة"],
-  ["fiscal-years", "السنوات المالية والإقفال"], ["accruals", "التسويات الدورية"], ["reports", "التقارير المالية"],
+  ["fiscal-years", "السنوات المالية والإقفال"], ["accruals", "التسويات الدورية"],
+  ["trial-balance", "ميزان المراجعة"], ["balance-sheet", "قائمة المركز المالي"], ["income-statement", "قائمة الدخل"],
+  ["general-ledger", "دفتر الأستاذ العام"], ["equity-changes", "التغيرات في حقوق الملكية"],
+  ["cash-flow-activity", "تحليل الحركات النقدية"], ["cash-flow-direct", "التدفقات النقدية — الطريقة المباشرة"],
+  ["cash-flow-indirect", "التدفقات النقدية — الطريقة غير المباشرة"], ["expense-analysis", "تحليل المصروفات"],
+  ["party-statements", "كشوف حسابات العملاء والموردين"], ["operational-reconciliation", "المطابقة التشغيلية"],
   ["tax", "الضرائب والإقرارات"], ["customers", "العملاء"], ["sales-workflow", "دورة المبيعات"],
   ["suppliers", "الموردون"], ["purchasing", "دورة المشتريات"], ["inventory", "المخزون والمستودعات"],
   ["treasury", "الخزينة والبنوك"], ["fixed-assets", "الأصول الثابتة"], ["hr", "الموارد البشرية"],
