@@ -1844,6 +1844,85 @@ class PurchasingWorkflowTests(APITestCase):
         self.assertEqual(reversed_payment.status_code, 200, reversed_payment.data)
         self.assertEqual(reversed_payment.data["status"], "reversed")
 
+    def test_supplier_draft_documents_can_be_deleted_with_linked_records_protected(self):
+        from approvals.models import FinancialApprovalRequest
+        from purchasing.models import SupplierRefund
+
+        receipt_id, receipt_line_id = self._create_and_post_receipt()
+        invoice = self.client.post("/api/purchasing/invoices/", {
+            "company": self.company.pk, "supplier": self.supplier.pk, "receipt": receipt_id,
+            "invoice_number": "INV-DRAFT-DELETE", "invoice_date": "2026-03-10",
+            "lines": [{"receipt_line": receipt_line_id, "unit_price": "100", "tax_rate": "0"}],
+        }, format="json")
+        self.assertEqual(invoice.status_code, 201, invoice.data)
+        posted_invoice = self.client.post(
+            f"/api/purchasing/invoices/{invoice.data['id']}/post/", {}, format="json",
+        )
+        self.assertEqual(posted_invoice.status_code, 200, posted_invoice.data)
+
+        draft_return = self.client.post("/api/purchasing/returns/", {
+            "company": self.company.pk, "supplier": self.supplier.pk, "invoice": invoice.data["id"],
+            "return_number": "RET-DRAFT-DELETE", "return_date": "2026-03-12",
+            "lines": [{"invoice_line": invoice.data["invoice_lines"][0]["id"], "quantity": "1"}],
+        }, format="json")
+        self.assertEqual(draft_return.status_code, 201, draft_return.data)
+        return_document = SupplierReturn.objects.get(pk=draft_return.data["id"])
+        movement_id = return_document.stock_movement_id
+        deleted_return = self.client.delete(f"/api/purchasing/returns/{return_document.pk}/")
+        self.assertEqual(deleted_return.status_code, 204, deleted_return.data)
+        self.assertFalse(SupplierReturn.objects.filter(pk=return_document.pk).exists())
+        self.assertFalse(StockMovement.objects.filter(pk=movement_id).exists())
+
+        posted_return_draft = self.client.post("/api/purchasing/returns/", {
+            "company": self.company.pk, "supplier": self.supplier.pk, "invoice": invoice.data["id"],
+            "return_number": "RET-FOR-REFUND-DELETE", "return_date": "2026-03-13",
+            "lines": [{"invoice_line": invoice.data["invoice_lines"][0]["id"], "quantity": "1"}],
+        }, format="json")
+        self.assertEqual(posted_return_draft.status_code, 201, posted_return_draft.data)
+        posted_return = self.client.post(
+            f"/api/purchasing/returns/{posted_return_draft.data['id']}/post/", {}, format="json",
+        )
+        self.assertEqual(posted_return.status_code, 200, posted_return.data)
+        bank = AccountRole.objects.get(company=self.company, role=AccountRole.Role.BANK).account
+        draft_refund = self.client.post("/api/purchasing/refunds/", {
+            "company": self.company.pk, "supplier": self.supplier.pk,
+            "return_document": posted_return.data["id"],
+            "refund_number": "REF-DRAFT-DELETE", "refund_date": "2026-03-14",
+            "method": "bank", "payment_account": bank.pk, "amount": "10",
+        }, format="json")
+        self.assertEqual(draft_refund.status_code, 201, draft_refund.data)
+        deleted_refund = self.client.delete(f"/api/purchasing/refunds/{draft_refund.data['id']}/")
+        self.assertEqual(deleted_refund.status_code, 204, deleted_refund.data)
+        self.assertFalse(SupplierRefund.objects.filter(pk=draft_refund.data["id"]).exists())
+
+        payment = self.client.post("/api/purchasing/payments/", {
+            "company": self.company.pk, "supplier": self.supplier.pk, "invoice": invoice.data["id"],
+            "payment_number": "PAY-DRAFT-DELETE", "payment_date": "2026-03-15",
+            "method": "cash", "amount": "10",
+        }, format="json")
+        self.assertEqual(payment.status_code, 201, payment.data)
+        deleted_payment = self.client.delete(f"/api/purchasing/payments/{payment.data['id']}/")
+        self.assertEqual(deleted_payment.status_code, 204, deleted_payment.data)
+        self.assertFalse(SupplierPayment.objects.filter(pk=payment.data["id"]).exists())
+
+        protected_payment = self.client.post("/api/purchasing/payments/", {
+            "company": self.company.pk, "supplier": self.supplier.pk, "invoice": invoice.data["id"],
+            "payment_number": "PAY-DRAFT-APPROVAL", "payment_date": "2026-03-15",
+            "method": "cash", "amount": "10",
+        }, format="json")
+        self.assertEqual(protected_payment.status_code, 201, protected_payment.data)
+        FinancialApprovalRequest.objects.create(
+            company=self.company,
+            document_type=FinancialApprovalRequest.DocumentType.SUPPLIER_PAYMENT,
+            supplier_payment_id=protected_payment.data["id"],
+            requested_by=self.user,
+            requested_limit=Decimal("100"),
+            requested_amount=Decimal("10"),
+        )
+        blocked_delete = self.client.delete(f"/api/purchasing/payments/{protected_payment.data['id']}/")
+        self.assertEqual(blocked_delete.status_code, 400, blocked_delete.data)
+        self.assertTrue(SupplierPayment.objects.filter(pk=protected_payment.data["id"]).exists())
+
     def test_purchase_order_can_be_cancelled_before_receipt(self):
         created = self.client.post("/api/purchasing/orders/", {
             "company": self.company.pk,
