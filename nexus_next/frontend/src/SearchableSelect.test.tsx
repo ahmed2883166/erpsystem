@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { SearchableMultiSelect, SearchableSelect, type SearchableOption } from "./SearchableSelect";
+import { SearchableMultiSelect, SearchableSelect, SearchableNativeSelect, type SearchableOption } from "./SearchableSelect";
 const options: SearchableOption[] = [
   { value: "1", label: "أحمد محمد", description: "EMP-001" },
   { value: "2", label: "محمود علي", description: "EMP-002" },
@@ -46,5 +46,28 @@ describe("SearchableMultiSelect", () => {
     fireEvent.click(within(list).getByRole("option", { name: /محمود علي/ }));
     expect(screen.getByRole("combobox")).toHaveTextContent("2 موظف محدد");
     expect(changes.at(-1)).toEqual(["1", "2"]);
+  });
+});
+
+describe("SearchableNativeSelect", () => {
+  it("filters native option children and emits the selected value", () => {
+    const changes: string[] = [];
+    render(<SearchableNativeSelect value="" onChange={(event) => changes.push(event.target.value)} placeholder="اختر العميل">
+      <option value="">اختر العميل</option><option value="1">عميل القاهرة</option><option value="2">عميل الإسكندرية</option>
+    </SearchableNativeSelect>);
+    fireEvent.click(screen.getByRole("combobox", { name: "اختر العميل" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "اسكندرية" } });
+    fireEvent.click(screen.getByRole("option", { name: "عميل الإسكندرية" }));
+    expect(changes).toEqual(["2"]);
+  });
+  it("supports multiple selection and returns selectedOptions", () => {
+    let selected: string[] = [];
+    render(<SearchableNativeSelect multiple value={[]} onChange={(event) => { selected = Array.from(event.target.selectedOptions).map((option) => option.value); }}>
+      <option value="1">مخزن أول</option><option value="2">مخزن ثان</option>
+    </SearchableNativeSelect>);
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: "مخزن أول" }));
+    fireEvent.click(screen.getByRole("button", { name: /تم الاختيار/ }));
+    expect(selected).toEqual(["1"]);
   });
 });

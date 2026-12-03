@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Children, isValidElement, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactElement, type ReactNode, type RefObject, type SelectHTMLAttributes } from "react";
 
 export type SearchableOption = { value: string; label: string; description?: string };
 function normalizeSearch(value: string) {
@@ -71,6 +71,87 @@ export function SearchableMultiSelect({ options, values, onChange, placeholder =
         </button>; }) : <div className="adm-search-picker-empty">لا توجد نتائج مطابقة</div>}
       </div>
       <div className="adm-search-picker-footer"><span>{values.length} مختار · {filtered.length} نتيجة</span><button type="button" onClick={() => onChange([])} disabled={!values.length}>إلغاء التحديد</button><button type="button" className="is-done" onClick={() => { close(); triggerRef.current?.focus(); }}>تم</button></div>
+    </div>}
+  </div>;
+}
+
+
+type NativeOptionProps = { value?: string | number; disabled?: boolean; children?: ReactNode };
+function optionLabel(children: ReactNode): string {
+  return Children.toArray(children).map((child) => {
+    if (typeof child === "string" || typeof child === "number") return String(child);
+    if (isValidElement<{ children?: ReactNode }>(child)) return optionLabel(child.props.children);
+    return "";
+  }).join("").trim();
+}
+function collectNativeOptions(children: ReactNode, groupDisabled = false): SearchableOption[] {
+  return Children.toArray(children).flatMap((child) => {
+    if (!isValidElement<NativeOptionProps>(child)) return [];
+    const element = child as ReactElement<NativeOptionProps>;
+    if (element.type === "option") {
+      const label = optionLabel(element.props.children);
+      const value = String(element.props.value ?? label);
+      return [{ value, label: label || value, disabled: groupDisabled || Boolean(element.props.disabled) }];
+    }
+    if (element.type === "optgroup") return collectNativeOptions(element.props.children, groupDisabled || Boolean(element.props.disabled));
+    return [];
+  });
+}
+type SearchableNativeSelectProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, "onChange" | "children" | "value"> & {
+  children: ReactNode;
+  value?: string | number | readonly string[];
+  onChange?: (event: ChangeEvent<HTMLSelectElement>) => void;
+  placeholder?: string;
+};
+export function SearchableNativeSelect({ children, value, defaultValue, onChange, placeholder, required = false, disabled = false, multiple = false, className, style, id, name, ...attributes }: SearchableNativeSelectProps) {
+  const options = useMemo(() => collectNativeOptions(children), [children]);
+  const values = Array.isArray(value) ? value.map(String) : value === undefined ? (Array.isArray(defaultValue) ? defaultValue.map(String) : defaultValue === undefined ? [] : [String(defaultValue)]) : [String(value)];
+  const selected = options.filter((option) => values.includes(option.value));
+  const [open, setOpen] = useState(false), [query, setQuery] = useState(""), [active, setActive] = useState(0);
+  const [draftValues, setDraftValues] = useState<string[]>(values);
+  const root = useRef<HTMLDivElement>(null), searchRef = useRef<HTMLInputElement>(null), triggerRef = useRef<HTMLButtonElement>(null);
+  const filtered = useMemo(() => {
+    const term = normalizeSearch(query);
+    return (term ? options.filter((option) => normalizeSearch(option.label).includes(term)) : options).filter((option) => !option.disabled);
+  }, [options, query]);
+  const close = () => { setOpen(false); setQuery(""); setDraftValues(values); };
+  useDismiss(open, close, root);
+  useEffect(() => { if (open) { setActive(0); setDraftValues(values); searchRef.current?.focus(); } }, [open]);
+  const emit = (next: string[]) => {
+    const selectedOptions = next.map((item) => ({ value: item })) as unknown as HTMLCollectionOf<HTMLOptionElement>;
+    onChange?.({ target: { value: next[0] ?? "", selectedOptions } } as ChangeEvent<HTMLSelectElement>);
+  };
+  const choose = (option: SearchableOption) => {
+    if (multiple) { setDraftValues((old) => old.includes(option.value) ? old.filter((item) => item !== option.value) : [...old, option.value]); return; }
+    emit([option.value]); close(); triggerRef.current?.focus();
+  };
+  const shown = multiple ? options.filter((option) => draftValues.includes(option.value)) : selected;
+  const display = multiple ? (values.length ? `${values.length} عناصر محددة` : (placeholder || "اختر")) : (shown[0]?.label || placeholder || "اختر");
+  return <div className={"adm-search-picker adm-search-native-picker" + (multiple ? " adm-search-picker-multiple" : "") + (className ? " " + className : "")} ref={root} style={style}>
+    <select className="adm-search-picker-native-proxy" id={id ? id + "-native" : undefined} name={name} value={multiple ? values : (values[0] ?? "")} required={required} disabled={disabled} multiple={multiple} tabIndex={-1} aria-hidden="true" onChange={() => {}}>
+      {options.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+    </select>
+    <button ref={triggerRef} id={id} type="button" className="adm-search-picker-trigger" role="combobox" aria-label={attributes["aria-label"] || placeholder || "اختر"} aria-expanded={open} aria-haspopup="listbox" aria-required={required} disabled={disabled} title={attributes.title} onClick={() => setOpen((current) => !current)}>
+      <span className={values.length ? "adm-search-picker-value" : "adm-search-picker-placeholder"}><strong>{display}</strong>{multiple && values.length > 0 && <small>{shown.slice(0, 2).map((option) => option.label).join("، ")}{values.length > 2 ? " +" + (values.length - 2) : ""}</small>}</span><span className="adm-search-picker-chevron" aria-hidden="true">⌄</span>
+    </button>
+    {required && <span className="adm-picker-required" aria-hidden="true">*</span>}
+    {open && <div className="adm-search-picker-popover" dir="rtl">
+      <div className="adm-search-picker-search"><span aria-hidden="true">⌕</span><input ref={searchRef} type="search" value={query} placeholder="ابحث بالاسم أو الكود..." aria-label="ابحث داخل القائمة" onChange={(event) => { setQuery(event.target.value); setActive(0); }} onKeyDown={(event) => {
+        if (event.key === "ArrowDown") { event.preventDefault(); setActive((index) => Math.min(index + 1, filtered.length - 1)); }
+        else if (event.key === "ArrowUp") { event.preventDefault(); setActive((index) => Math.max(index - 1, 0)); }
+        else if (event.key === "Enter" && filtered[active]) { event.preventDefault(); choose(filtered[active]); }
+        else if (event.key === "Escape") { event.preventDefault(); close(); triggerRef.current?.focus(); }
+      }} /></div>
+      <div className="adm-search-picker-options" role="listbox" aria-label={attributes["aria-label"] || placeholder || "الاختيارات"} aria-multiselectable={multiple || undefined}>
+        {filtered.length ? filtered.map((option, index) => {
+          const isSelected = (multiple ? draftValues : values).includes(option.value);
+          return <button type="button" role="option" aria-selected={isSelected} className={"adm-search-picker-option" + (index === active ? " is-active" : "") + (isSelected ? " is-selected" : "")} key={option.value} onMouseEnter={() => setActive(index)} onClick={() => choose(option)}>
+            {multiple && <span className={"adm-search-picker-checkbox" + (isSelected ? " is-checked" : "")}>{isSelected ? "✓" : ""}</span>}
+            <span className="adm-search-picker-option-copy"><strong>{option.label}</strong></span>{isSelected && !multiple && <span className="adm-search-picker-check" aria-hidden="true">✓</span>}
+          </button>;
+        }) : <div className="adm-search-picker-empty">لا توجد نتائج مطابقة</div>}
+      </div>
+      <div className="adm-search-picker-footer"><span>{filtered.length} نتيجة</span>{multiple && <button type="button" className="is-done" onClick={() => { emit(draftValues); close(); triggerRef.current?.focus(); }}>تم الاختيار ({draftValues.length})</button>}</div>
     </div>}
   </div>;
 }
