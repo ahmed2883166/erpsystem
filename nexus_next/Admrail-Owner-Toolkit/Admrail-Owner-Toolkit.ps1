@@ -4,8 +4,18 @@ param()
 
 $ErrorActionPreference = "Stop"
 $ToolkitRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$LogRoot = Join-Path $ToolkitRoot "logs"
-New-Item -ItemType Directory -Force -Path $LogRoot | Out-Null
+# Program Files is intentionally read-only for standard users. Keep all per-user
+# Toolkit state (logs, diagnostics, and owner PIN) under LocalAppData instead.
+$UserDataRoot = if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+    $env:LOCALAPPDATA
+} elseif (-not [string]::IsNullOrWhiteSpace($env:APPDATA)) {
+    $env:APPDATA
+} else {
+    throw "Windows user application-data folder is unavailable."
+}
+$script:StateRoot = Join-Path $UserDataRoot "AdmRail ERP v2\\OwnerToolkit"
+$LogRoot = Join-Path $script:StateRoot "logs"
+New-Item -ItemType Directory -Force -Path $LogRoot -ErrorAction Stop | Out-Null
 $LogFile = Join-Path $LogRoot ("owner-toolkit-" + (Get-Date -Format "yyyyMMdd") + ".log")
 
 function Write-Log([string]$Message) {
@@ -35,7 +45,7 @@ function Get-AppPython {
     }
     return $candidate
 }
-function Get-OwnerPinPath { Join-Path $ToolkitRoot ".owner-auth.json" }
+function Get-OwnerPinPath { Join-Path $script:StateRoot ".owner-auth.json" }
 function Get-PinHash([string]$Pin, [byte[]]$Salt) {
     $derive = New-Object -TypeName Security.Cryptography.Rfc2898DeriveBytes -ArgumentList $Pin, $Salt, 220000
     try { return [Convert]::ToBase64String($derive.GetBytes(32)) } finally { $derive.Dispose() }
