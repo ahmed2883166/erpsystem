@@ -34,11 +34,11 @@ function Test-OwnedAdmrailProcess($ProcessInfo) {
         $ProcessInfo.CommandLine.IndexOf($expectedRunner, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
         return $true
     }
-    $expectedPython = [IO.Path]::GetFullPath((Join-Path $script:AppRoot "runtime\\python.exe"))
+    $expectedPython = [IO.Path]::GetFullPath((Join-Path $script:AppRoot "runtime\python.exe"))
     if ($ProcessInfo.Name -ieq "python.exe" -and $ProcessInfo.ExecutablePath -and
         [IO.Path]::GetFullPath($ProcessInfo.ExecutablePath).Equals($expectedPython, [StringComparison]::OrdinalIgnoreCase) -and
-        $ProcessInfo.CommandLine -match '(?i)(?:^|\\s)-m\\s+waitress(?:\\s|$)' -and
-        $ProcessInfo.CommandLine -match '127\\.0\\.0\\.1:8000') {
+        $ProcessInfo.CommandLine -match '(?i)(?:^|\s)-m\s+waitress(?:\s|$)' -and
+        $ProcessInfo.CommandLine -match '127\.0\.0\.1:8000') {
         return $true
     }
     return $false
