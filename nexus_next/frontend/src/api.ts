@@ -74,13 +74,16 @@ export type SubledgerReconciliation = {
 };
 export type ThemePreference = "light" | "dark" | "system";
 export type SessionEmployeeProfile = { id: number; company_id: number; code: string; full_name_ar: string; branch__name_ar: string | null };
-export type SessionUser = { id: number; username: string; display_name: string; employee_profiles: SessionEmployeeProfile[]; is_staff: boolean; is_superuser: boolean; is_platform_owner: boolean; theme_preference: ThemePreference };
+export type SessionUser = { id: number; username: string; display_name: string; email: string; totp_enabled: boolean; employee_profiles: SessionEmployeeProfile[]; is_staff: boolean; is_superuser: boolean; is_platform_owner: boolean; theme_preference: ThemePreference };
 export type SessionResponse = { authenticated: boolean; user?: SessionUser };
 export type LoginResponse = SessionResponse & { mfa_required?: boolean; enrollment_required?: boolean; secret?: string; provisioning_uri?: string; qr_data_uri?: string };
 export type MfaVerifyResponse = SessionResponse & { recovery_codes?: string[] };
 
 export const authApi = {
   current: () => request<SessionResponse>("/api/auth/session/"),
+  updateProfile: async (payload: {display_name:string;email:string}) => { await request<{detail:string}>("/api/csrf/"); return request<{user:SessionUser}>("/api/auth/profile/", {method:"PATCH",body:JSON.stringify(payload)}); },
+  changePassword: async (current_password:string,new_password:string) => { await request<{detail:string}>("/api/csrf/"); return request<{detail:string}>("/api/auth/password/", {method:"POST",body:JSON.stringify({current_password,new_password})}); },
+  disableMfa: async (current_password:string,token:string) => { await request<{detail:string}>("/api/csrf/"); return request<{detail:string}>("/api/auth/mfa/disable/", {method:"POST",body:JSON.stringify({current_password,token})}); },
   updateThemePreference: async (theme_preference: ThemePreference) => {
     await request<{ detail: string }>("/api/csrf/");
     return request<{ theme_preference: ThemePreference }>("/api/auth/preferences/", {
