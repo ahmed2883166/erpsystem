@@ -1332,6 +1332,11 @@ export const salesApi = {
   // جلب سندات القبض ومردودات المبيعات للشركة.
   receipts: (companyId: number) => request<CustomerReceipt[]>(`/api/sales-documents/receipts/?company=${companyId}&ordering=-receipt_date`),
   returns: (companyId:number) => request<SalesReturn[]>(`/api/sales-documents/returns/?company=${companyId}&ordering=-return_date`),
+  returnsPage: (companyId:number,page:number,pageSize=50,search="") => {
+    const q=new URLSearchParams({company:String(companyId),ordering:"-return_date",page:String(page),page_size:String(pageSize)});
+    if(search.trim())q.set("search",search.trim());
+    return request<ApiPageResult<SalesReturn>>(`/api/sales-documents/returns/?${q.toString()}`);
+  },
   // جلب تقرير أعمار مديونيات العملاء مع فلاتر التاريخ والفرع.
   customerAging: (companyId: number, asOf = "", customerId?: number, branchId?: number) => request<CustomerAging>(`/api/sales-documents/invoices/customer-aging/?company=${companyId}${asOf ? `&as_of=${asOf}` : ""}${customerId ? `&customer=${customerId}` : ""}${branchId ? `&branch=${branchId}` : ""}`),
   // إنشاء مستند تسليم مبيعات جديد.
