@@ -13,7 +13,7 @@ $UserDataRoot = if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
 } else {
     throw "Windows user application-data folder is unavailable."
 }
-$script:StateRoot = Join-Path $UserDataRoot "AdmRail ERP v2\\OwnerToolkit"
+$script:StateRoot = Join-Path $UserDataRoot "AdmRail ERP v2\OwnerToolkit"
 $LogRoot = Join-Path $script:StateRoot "logs"
 New-Item -ItemType Directory -Force -Path $LogRoot -ErrorAction Stop | Out-Null
 $LogFile = Join-Path $LogRoot ("owner-toolkit-" + (Get-Date -Format "yyyyMMdd") + ".log")
