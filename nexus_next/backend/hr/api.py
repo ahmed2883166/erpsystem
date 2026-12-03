@@ -705,6 +705,52 @@ class EmployeeViewSet(CompanyScopedViewSet):
             raise PermissionDenied("لا تملك صلاحية الوصول إلى فرع الموظف.")
         serializer.save()
 
+    @decorators.action(detail=True, methods=("post",), url_path="create-login")
+    @transaction.atomic
+    def create_login(self, request, pk=None):
+        """Create and link a least-privilege employee login for this employee."""
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        employee = Employee.objects.select_for_update().select_related("company", "branch").get(
+            pk=self.get_object().pk
+        )
+        self.check_company_write(employee.company_id, roles=("admin", "hr_manager"))
+        if employee.user_id:
+            raise ValidationError("هذا الموظف مرتبط بالفعل بحساب دخول.")
+        username = str(request.data.get("username", "")).strip()
+        email = str(request.data.get("email", "")).strip()
+        password = request.data.get("password", "")
+        if not username or len(username) > 150:
+            raise ValidationError({"username": "أدخل اسم مستخدم صالحًا لا يتجاوز 150 حرفًا."})
+        if not isinstance(password, str) or not password:
+            raise ValidationError({"password": "أدخل كلمة مرور أولية للموظف."})
+        User = get_user_model()
+        if User.objects.filter(username__iexact=username).exists():
+            raise ValidationError({"username": "اسم المستخدم مستخدم بالفعل."})
+        try:
+            validate_password(password)
+        except DjangoValidationError as exc:
+            raise ValidationError({"password": list(exc.messages)}) from exc
+        user = User.objects.create_user(
+            username=username, password=password,
+            display_name=employee.full_name_ar, email=email,
+        )
+        membership = CompanyMembership.objects.create(
+            user=user, company=employee.company, role=CompanyMembership.Role.EMPLOYEE,
+            all_branches=False, is_active=True,
+        )
+        membership.branches.add(employee.branch)
+        employee.user = user
+        employee.save(update_fields=("user", "updated_at"))
+        return response.Response({
+            "detail": "تم إنشاء حساب دخول وربطه بملف الموظف.",
+            "username": user.get_username(),
+            "employee_id": employee.pk,
+            "membership_id": membership.pk,
+        }, status=status.HTTP_201_CREATED)
+
     def perform_destroy(self, instance):
         """حذف أو تعطيل السجل وفق قيود الارتباط والحالة المالية."""
         self.check_company_write(instance.company_id, roles=("admin",))
