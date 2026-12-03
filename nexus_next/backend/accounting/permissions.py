@@ -152,6 +152,9 @@ _MODULE_PREFIXES = (
     ("customers.", "customers"),
     ("suppliers.", "suppliers"),
     ("hr.", "hr"),
+    ("approvals.", "approvals"),
+    ("tax.", "tax"),
+    ("taxes.", "tax"),
 )
 
 
