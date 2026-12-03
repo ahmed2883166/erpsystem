@@ -706,6 +706,8 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
   const [themePreference, setThemePreference] = useState<ThemePreference>("system");
+  const [themeSaving, setThemeSaving] = useState(false);
+  const themeSavingRef = useRef(false);
   const [systemPrefersDark, setSystemPrefersDark] = useState(() => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
   const effectiveTheme = themePreference === "system" ? (systemPrefersDark ? "dark" : "light") : themePreference;
   const [active, setActive] = useState<Section>("overview");
@@ -796,6 +798,14 @@ export default function App() {
     media.addEventListener?.("change", update);
     return () => media.removeEventListener?.("change", update);
   }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute("data-theme", effectiveTheme);
+    root.style.colorScheme = effectiveTheme;
+    document.body?.setAttribute("data-theme", effectiveTheme);
+    document.getElementById("root")?.setAttribute("data-theme", effectiveTheme);
+  }, [effectiveTheme]);
 
   useEffect(() => {
     let cancelled = false;
@@ -990,13 +1000,20 @@ const postDraft = async (entry: Journal) => {
   }, [active, companyId, trialBalanceFrom, trialBalanceTo, excludeClosingEntries]);
 
   const changeThemePreference = async (next: ThemePreference) => {
+    if (themeSavingRef.current || next === themePreference) return;
     const previous = themePreference;
+    themeSavingRef.current = true;
+    setThemeSaving(true);
     setThemePreference(next);
     try {
       await authApi.updateThemePreference(next);
+      setCurrentUser(current => current ? { ...current, theme_preference: next } : current);
     } catch (reason) {
       setThemePreference(previous);
       setError(reason instanceof Error ? reason.message : "تعذر حفظ تفضيل المظهر.");
+    } finally {
+      themeSavingRef.current = false;
+      setThemeSaving(false);
     }
   };
 
@@ -1020,7 +1037,7 @@ const postDraft = async (entry: Journal) => {
     return <LoginPanel onLogin={() => setAuthRefresh((value) => value + 1)} />;
   }
   if (isPlatformOwner) {
-    return <OwnerPortalPanel companies={companies} onCompaniesChanged={setCompanies} onLogout={logoutCurrentUser} themePreference={themePreference} onThemePreferenceChange={changeThemePreference} effectiveTheme={effectiveTheme} />;;
+    return <OwnerPortalPanel companies={companies} onCompaniesChanged={setCompanies} onLogout={logoutCurrentUser} themePreference={themePreference} onThemePreferenceChange={changeThemePreference} themeSaving={themeSaving} effectiveTheme={effectiveTheme} />;;
   }
 
   return (
@@ -1061,7 +1078,7 @@ const postDraft = async (entry: Journal) => {
           <div className="breadcrumb"><span>Admrail ERP v2</span><b>/</b>{current?.label}</div></div>
           <div className="topbar-actions"><div className="period-select"><span className="period-dot" /> {selectedCompany?.name_ar || "لا توجد شركة"} <span>⌄</span></div>
             <div className="user-identity" title={currentUser?.username || ""}><strong>{currentEmployeeProfile?.full_name_ar || currentUser?.display_name || currentUser?.username || "مستخدم النظام"}</strong><small>{currentEmployeeProfile?.branch__name_ar || currentUser?.username || ""}</small></div>
-            <label className="theme-preference" aria-label="مظهر الواجهة"><span>المظهر</span><select className="theme-select" value={themePreference} onChange={event => void changeThemePreference(event.target.value as ThemePreference)}><option value="light">عادي</option><option value="dark">داكن</option><option value="system">حسب الجهاز</option></select></label>
+            <label className="theme-preference" aria-label="مظهر الواجهة"><span>المظهر</span><select className="theme-select" value={themePreference} disabled={themeSaving} aria-busy={themeSaving} onChange={event => void changeThemePreference(event.target.value as ThemePreference)}><option value="light">عادي</option><option value="dark">داكن</option><option value="system">حسب الجهاز</option></select></label>
             <button className="icon-button" aria-label="البحث" onClick={() => document.getElementById("global-search")?.focus()}>⌕</button>
             <a className="admin-shortcut" href="/admin/" target="_blank" rel="noreferrer">الإدارة</a>
             <button type="button" className="subtle-button" onClick={() => void logoutCurrentUser()}>تسجيل الخروج</button></div></header>
