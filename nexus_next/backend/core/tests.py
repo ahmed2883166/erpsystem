@@ -102,6 +102,31 @@ class UserThemePreferenceTests(TestCase):
         self.assertEqual(response.json()["user"]["theme_preference"], "system")
 
 
+    def test_theme_preference_is_isolated_between_users(self):
+        other_user = get_user_model().objects.create_user(
+            username="another-theme-user", password="strong-theme-password",
+        )
+        response = self.client.patch(
+            "/api/auth/preferences/",
+            data=json.dumps({"theme_preference": "dark"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.user.refresh_from_db()
+        other_user.refresh_from_db()
+        self.assertEqual(self.user.theme_preference, "dark")
+        self.assertEqual(other_user.theme_preference, "system")
+
+    def test_theme_preference_requires_an_authenticated_user(self):
+        self.client.logout()
+        response = self.client.patch(
+            "/api/auth/preferences/",
+            data=json.dumps({"theme_preference": "dark"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 401)
+
+
 class PlatformOwnerSessionTests(TestCase):
     def test_session_identifies_platform_owner_without_granting_company_membership(self):
         user = get_user_model().objects.create_user(

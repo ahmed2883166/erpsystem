@@ -1,6 +1,6 @@
-/* AdmRail personal appearance system.
-   One source of truth for light, dark and system-resolved themes.
-   The active preference belongs to the signed-in user, not the company. */
+/* AdmRail per-user appearance system.
+   The preference is stored on the signed-in user and resolved by App.tsx.
+   Keep all shared screens on the same semantic color tokens. */
 :root,
 html[data-theme="light"] {
   color-scheme: light;
@@ -16,7 +16,19 @@ html[data-theme="light"] {
   --ui-focus: rgba(40,101,199,.2);
   --ui-danger: #b54747;
   --ui-danger-soft: #fff1f0;
+  --ui-success: #237a55;
+  --ui-success-soft: #eaf7f0;
+  --ui-warning: #95651c;
+  --ui-warning-soft: #fff6e5;
   --ui-shadow: 0 8px 24px rgba(15,35,65,.055);
+  --admrail-ink: #172b45;
+  --admrail-blue: var(--ui-primary);
+  --admrail-blue-soft: #eaf2ff;
+  --admrail-border: var(--ui-border);
+  --admrail-muted: var(--ui-muted);
+  --surface: var(--ui-surface);
+  --text: var(--ui-text);
+  --text-muted: var(--ui-muted);
 }
 html[data-theme="dark"] {
   color-scheme: dark;
@@ -32,80 +44,128 @@ html[data-theme="dark"] {
   --ui-focus: rgba(121,170,242,.24);
   --ui-danger: #ffaaaa;
   --ui-danger-soft: #482b31;
+  --ui-success: #83d5ad;
+  --ui-success-soft: #1e3c36;
+  --ui-warning: #f0c779;
+  --ui-warning-soft: #453923;
   --ui-shadow: 0 8px 24px rgba(0,0,0,.18);
+  --admrail-ink: #e6edf7;
+  --admrail-blue: var(--ui-primary);
+  --admrail-blue-soft: #263d5b;
+  --admrail-border: var(--ui-border);
+  --admrail-muted: var(--ui-muted);
+  --surface: var(--ui-surface);
+  --text: var(--ui-text);
+  --text-muted: var(--ui-muted);
 }
 html, body, #root { min-height:100%; background:var(--ui-bg); color:var(--ui-text); }
+html { scrollbar-width:thin; scrollbar-color:#8293a9 transparent; }
 body { transition:background-color .18s ease,color .18s ease; }
-.app-shell { background:var(--ui-bg)!important; color:var(--ui-text)!important; }
+* { scrollbar-width:thin; scrollbar-color:#8293a9 transparent; }
+*::-webkit-scrollbar { width:7px; height:7px; }
+*::-webkit-scrollbar-track { background:transparent; border-radius:8px; }
+*::-webkit-scrollbar-thumb { background:#8293a9; border:2px solid transparent; border-radius:8px; background-clip:padding-box; }
+*::-webkit-scrollbar-thumb:hover { background:#a1afc1; background-clip:padding-box; }
+
+.app-shell { background:var(--ui-bg)!important; color:var(--ui-text)!important; color-scheme:inherit; }
 .app-shell :where(h1,h2,h3,h4,h5,h6,strong,b,legend) { color:var(--ui-text); }
-.app-shell :where(p,small,.muted,.muted-text,.help-text,.field-hint,.form-hint) { color:var(--ui-muted); }
+.app-shell :where(p,small,.muted,.muted-text,.help-text,.field-hint,.form-hint,.eyebrow,
+  .welcome-copy,.section-heading p,.activity-title p,.work-panel-head p,.empty-state,
+  .empty-message,.table-empty,.party-empty,.page-footer,.metric-top,.module-card small,
+  .table-secondary-text) { color:var(--ui-muted); }
+.app-shell :where(label,.breadcrumb,.period-select,.theme-preference,.form-label,.field-label,
+  .journal-form label,.customer-form label,.inventory-form label,.asset-report-filters label) { color:var(--ui-text); }
+.app-shell :where(.main-area,.page-content) { background:var(--ui-bg); color:var(--ui-text); }
+
+.app-shell :where(.work-panel,.activity-panel,.metric-card,.module-card,.review-panel,.panel,
+  .settings-panel,.report-panel,.form-section,.list-panel,.detail-panel,.data-table-wrap,
+  .journal-lines-wrap,.table-scroll,.table-responsive,.journal-modal,.journal-entry-workspace,
+  .inventory-form,.customer-form,.customer-statement,.expense-month-chart,.asset-report-filters,
+  .table-toolbar,.customer-toolbar,.filter-bar,.party-toolbar,[class$="-panel"],[class$="-card"],
+  [class$="-toolbar"],[class$="-form"],[class$="-section"],[class$="-modal"],
+  [class$="-dialog"],[class$="-filters"],[class$="-table-wrap"]) {
+  background-color:var(--ui-surface)!important; border-color:var(--ui-border)!important;
+  color:var(--ui-text); box-shadow:var(--ui-shadow);
+}
+.app-shell :where(.work-panel h1,.work-panel h2,.work-panel h3,.work-panel h4,
+  .activity-panel h1,.activity-panel h2,.activity-panel h3,.activity-panel h4,
+  .metric-card strong,.module-card strong,.party-identity strong,.account-tree-name,
+  .account-tree-code,.welcome-row h1,.section-heading h2,.activity-title h2,
+  .work-panel-head h2,.accounts-stat-grid strong,.account-import-heading strong,
+  .account-role-manager-heading h3) { color:var(--ui-text)!important; }
+
 .app-shell :where(input:not([type=checkbox]):not([type=radio]),select,textarea) {
   background:var(--ui-surface)!important; color:var(--ui-text)!important;
   border-color:var(--ui-border)!important; color-scheme:inherit;
 }
-.app-shell :where(input::placeholder,textarea::placeholder) { color:var(--ui-muted)!important; }
-.app-shell :where(.work-panel,.activity-panel,.metric-card,.module-card,.review-panel,
-  .panel,.settings-panel,.report-panel,.form-section,.list-panel,.detail-panel,
-  .data-table-wrap,.journal-lines-wrap,.table-scroll,.table-responsive,
-  .journal-modal,.journal-entry-workspace,.inventory-form,.customer-form,
-  .customer-statement,.expense-month-chart,.asset-report-filters,
-  .table-toolbar,.customer-toolbar,.filter-bar,.party-toolbar,
-  [class$="-panel"],[class$="-card"],[class$="-toolbar"],[class$="-form"],
-  [class$="-section"],[class$="-modal"],[class$="-dialog"],[class$="-filters"],
-  [class$="-table-wrap"]) {
-  background-color:var(--ui-surface)!important;
-  border-color:var(--ui-border)!important;
-  color:var(--ui-text);
+.app-shell input::placeholder,.app-shell textarea::placeholder { color:var(--ui-muted)!important; opacity:.85; }
+.app-shell :where(input:focus,select:focus,textarea:focus) {
+  border-color:var(--ui-primary)!important; box-shadow:0 0 0 3px var(--ui-focus);
 }
-.app-shell :where(.work-panel h1,.work-panel h2,.work-panel h3,.work-panel h4,
-  .activity-panel h1,.activity-panel h2,.activity-panel h3,.activity-panel h4,
-  .metric-card strong,.module-card strong,.party-identity strong,
-  .account-tree-name,.account-tree-code) { color:var(--ui-text)!important; }
+.app-shell :where(input:disabled,select:disabled,textarea:disabled) {
+  background:var(--ui-surface-muted)!important; color:var(--ui-muted)!important;
+}
 .app-shell :where(.data-table-wrap th,.journal-lines-table th,.table-scroll th,
-  .table-responsive th,.dashboard-kpi-table th) {
-  background:var(--ui-surface-muted)!important;
-  color:var(--ui-text)!important;
+  .table-responsive th,.dashboard-kpi-table th,.account-tree-header) {
+  background:var(--ui-surface-muted)!important; color:var(--ui-text)!important;
   border-color:var(--ui-border)!important;
 }
 .app-shell :where(.data-table-wrap td,.journal-lines-table td,.table-scroll td,
-  .table-responsive td,.dashboard-kpi-table td) {
-  color:var(--ui-text)!important; border-color:var(--ui-border)!important;
-}
+  .table-responsive td,.dashboard-kpi-table td) { color:var(--ui-text)!important; border-color:var(--ui-border)!important; }
 .app-shell :where(tbody tr:nth-child(even)) { background:var(--ui-surface-raised)!important; }
-.app-shell :where(tbody tr:hover) { background:var(--ui-surface-muted)!important; }
-.app-shell :where(.topbar,.period-select,.theme-select,.table-toolbar,.filter-bar) {
-  background:var(--ui-surface)!important; border-color:var(--ui-border)!important;
-  color:var(--ui-text)!important;
+.app-shell :where(tbody tr:hover,.account-tree-row:hover) { background:var(--ui-surface-muted)!important; }
+.app-shell :where(.topbar,.period-select,.theme-select,.table-toolbar,.filter-bar,
+  .customer-toolbar,.party-toolbar) {
+  background:var(--ui-surface)!important; border-color:var(--ui-border)!important; color:var(--ui-text)!important;
 }
 .app-shell :where(.subtle-button,.icon-button,.admin-shortcut,.secondary-button) {
-  background:var(--ui-surface)!important; border-color:var(--ui-border)!important;
-  color:var(--ui-text)!important;
+  background:var(--ui-surface)!important; border-color:var(--ui-border)!important; color:var(--ui-text)!important;
 }
-.app-shell :where(.primary-button) {
-  background:var(--ui-primary)!important; border-color:var(--ui-primary)!important; color:#fff!important;
+.app-shell :where(.subtle-button:hover:not(:disabled),.icon-button:hover:not(:disabled),
+  .admin-shortcut:hover,.secondary-button:hover:not(:disabled)) {
+  background:var(--ui-surface-muted)!important; border-color:var(--ui-primary)!important;
 }
-.app-shell :where(.primary-button:hover:not(:disabled)) {
-  background:var(--ui-primary-hover)!important; border-color:var(--ui-primary-hover)!important;
-}
+.app-shell :where(.primary-button) { background:var(--ui-primary)!important; border-color:var(--ui-primary)!important; color:#fff!important; }
+.app-shell :where(.primary-button:hover:not(:disabled)) { background:var(--ui-primary-hover)!important; border-color:var(--ui-primary-hover)!important; }
 .app-shell :where(.danger-button,.delete-button,button.danger) {
   background:var(--ui-danger-soft)!important; border-color:var(--ui-danger)!important; color:var(--ui-danger)!important;
 }
 .app-shell :where(.error-banner) { background:var(--ui-danger-soft)!important; color:var(--ui-danger)!important; border-color:var(--ui-danger)!important; }
-.app-shell :where(.success-banner) { background:var(--ui-surface-muted)!important; color:var(--ui-text)!important; border-color:var(--ui-border)!important; }
+.app-shell :where(.success-banner) { background:var(--ui-success-soft)!important; color:var(--ui-success)!important; border-color:var(--ui-border)!important; }
+.app-shell :where(.warning-banner) { background:var(--ui-warning-soft)!important; color:var(--ui-warning)!important; border-color:var(--ui-border)!important; }
 .app-shell :where(.empty-state,.empty-message,.table-empty) { color:var(--ui-muted)!important; }
-.app-shell :where(.sidebar) { background:#14243a!important; color:#e6edf7!important; border-color:#263b56!important; }
+
+.app-shell :where(.sidebar) { background:#14243a!important; color:#e6edf7!important; border-color:#263b56!important; box-shadow:none!important; }
 .app-shell :where(.sidebar .brand-lockup strong,.sidebar .user-profile strong) { color:#f1f6fd!important; }
-.app-shell :where(.sidebar .workspace) { background:#1b304b!important; border-color:#2a405b!important; color:#e6edf7!important; }
-.app-shell :where(.sidebar .workspace strong,.sidebar .workspace small,
-  .sidebar .user-profile small,.sidebar .nav-item) { color:#b6c4d6!important; }
+.app-shell :where(.sidebar .workspace) { background:#1b304b!important; border-color:#2a405b!important; color:#e6edf7!important; box-shadow:none!important; }
+.app-shell :where(.sidebar .workspace strong,.sidebar .workspace small,.sidebar .user-profile small,
+  .sidebar .nav-item,.sidebar .nav-group-toggle) { color:#b6c4d6!important; }
 .app-shell :where(.sidebar .workspace select) { background:#203650!important; color:#e6edf7!important; border-color:#40536c!important; }
 .app-shell :where(.nav-item:hover,.nav-group-toggle:hover,.nav-group-active) { background:#203650!important; color:#fff!important; }
 .app-shell :where(.nav-active) { background:#294f7d!important; color:#fff!important; }
-.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,.navigation) {
-  scrollbar-color:var(--ui-muted) transparent; scrollbar-width:thin;
+.app-shell :where(.nav-group-short) { color:#d8e7f8; }
+.app-shell :where(.navigation,.sidebar) { scrollbar-color:#536982 transparent; scrollbar-width:thin; }
+.app-shell .navigation::-webkit-scrollbar { width:6px; }
+.app-shell .navigation::-webkit-scrollbar-track { background:transparent; }
+.app-shell .navigation::-webkit-scrollbar-thumb { background:#536982; border:1px solid #14243a; border-radius:8px; }
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,.journal-lines-wrap,
+  .account-tree-shell,.modal-backdrop,.journal-modal) { scrollbar-color:#8293a9 transparent; scrollbar-width:thin; }
+.app-shell .data-table-wrap::-webkit-scrollbar,.app-shell .table-scroll::-webkit-scrollbar,
+.app-shell .table-responsive::-webkit-scrollbar,.app-shell .journal-lines-wrap::-webkit-scrollbar {
+  width:7px; height:7px;
 }
-.app-shell :where(*::-webkit-scrollbar-track) { background:var(--ui-surface-muted); }
-.app-shell :where(*::-webkit-scrollbar-thumb) { background:#718198; border-color:var(--ui-surface-muted); }
-@media (prefers-reduced-motion:reduce) {
-  body,.app-shell,.app-shell * { transition:none!important; }
+
+.auth-screen {
+  background:radial-gradient(circle at 12% 15%,var(--ui-surface-muted) 0,transparent 34%),var(--ui-bg)!important;
+  color:var(--ui-text);
+}
+.auth-card { background:var(--ui-surface)!important; color:var(--ui-text)!important; border-color:var(--ui-border)!important; box-shadow:var(--ui-shadow)!important; }
+.auth-card :where(h1,h2,h3,strong,label,p,small) { color:var(--ui-text); }
+.auth-card :where(input,select,textarea) { background:var(--ui-surface)!important; color:var(--ui-text)!important; border-color:var(--ui-border)!important; }
+.auth-card input::placeholder { color:var(--ui-muted)!important; }
+
+@media(prefers-reduced-motion:reduce) {
+  body,.app-shell,.app-shell *,.auth-screen,.auth-card {
+    transition:none!important; animation:none!important; scroll-behavior:auto!important;
+  }
 }
