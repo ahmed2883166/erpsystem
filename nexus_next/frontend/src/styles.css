@@ -74,7 +74,7 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none!important}
 
 /* القيود اليومية: النافذة المنبثقة ونموذج بيانات القيد وحقول الإدخال. */
 .modal-backdrop{position:fixed;inset:0;z-index:1000;background:rgba(10,20,36,.58);backdrop-filter:blur(5px);display:grid;place-items:center;padding:20px;overflow:auto}
-.journal-modal{width:min(760px,100%);max-height:min(92vh,900px);overflow:auto;background:var(--surface,#fff);color:var(--text,#17243a);border:1px solid var(--nx-border,#e5eaf1);border-radius:18px;padding:24px;box-shadow:0 24px 80px #081a3340}
+.journal-modal{width:min(760px,100%);max-height:min(92vh,900px);overflow:auto;background:var(--ui-surface,var(--surface,#fff));color:var(--text,#17243a);border:1px solid var(--nx-border,#e5eaf1);border-radius:18px;padding:24px;box-shadow:0 24px 80px #081a3340}
 .modal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:22px}
 .modal-heading h2{margin:0 0 6px;font-size:20px}.modal-heading p{margin:0;color:var(--muted,#7b8798);font-size:13px}
 .journal-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
@@ -87,11 +87,11 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none!important}
 /* استجابة شاشة قيود اليومية ونموذج القيد للأجهزة اللوحية والهواتف. */
 @media(max-width:600px){.modal-backdrop{padding:8px;align-items:end}.journal-modal{max-height:94vh;border-radius:16px 16px 10px 10px;padding:17px}.journal-form{grid-template-columns:1fr;gap:12px}.form-wide{grid-column:auto}.balance-preview{min-height:76px}.form-actions{grid-column:auto}}
 /* محرر أطراف القيد: إضافة وحذف السطور، جدول الحسابات والمدين والدائن. */
-.journal-modal{width:min(1040px,100%);background:var(--surface,#fff);border:1px solid var(--nx-border,#e5eaf1);box-shadow:0 28px 90px #07172e45}
+.journal-modal{width:min(1040px,100%);background:var(--ui-surface,var(--surface,#fff));border:1px solid var(--nx-border,#e5eaf1);box-shadow:0 28px 90px #07172e45}
 .journal-form{grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}.journal-form label{font-size:12px}.journal-form label:nth-child(5){grid-column:1/-1}
 .journal-lines-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;border:0;padding:8px 0 2px}.journal-lines-head>div{display:flex;align-items:baseline;gap:8px}.journal-lines-head span{font-size:12px;color:var(--muted,#8190a3)}
 .add-line-button{border:1px solid #c8d8ef;background:#f2f7ff;color:#245ba7;border-radius:9px;padding:9px 13px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}.add-line-button:hover{background:#e6f0ff}
-.journal-lines-wrap{grid-column:1/-1;overflow:auto;border:1px solid var(--nx-border,#e2e8f0);border-radius:12px;background:var(--surface,#fff)}.journal-lines-table{width:100%;min-width:760px;border-collapse:separate;border-spacing:0;font-size:12px}.journal-lines-table th{background:#f4f7fb;color:#63738a;font-weight:700;text-align:right;padding:12px 10px;white-space:nowrap;border-bottom:1px solid #e4eaf2}.journal-lines-table td{padding:8px 9px;border-bottom:1px solid #edf1f6;vertical-align:middle}.journal-lines-table tr:last-child td{border-bottom:0}.journal-lines-table td:first-child{width:38px;color:#8290a3;text-align:center;font-variant-numeric:tabular-nums}.journal-lines-table select,.journal-lines-table input{width:100%;min-width:100px;min-height:38px;border:1px solid #e0e6ef;border-radius:8px;padding:7px 9px;background:var(--input-bg,#fff);color:inherit;font:inherit;font-size:12px;outline:none}.journal-lines-table td:nth-child(2){min-width:230px}.journal-lines-table td:nth-child(3){min-width:150px}.journal-lines-table td:nth-child(4),.journal-lines-table td:nth-child(5){min-width:125px}.journal-lines-table input[type=number]{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}.journal-lines-table select:focus,.journal-lines-table input:focus{border-color:#4b83d1;box-shadow:0 0 0 3px #4b83d120}
+.journal-lines-wrap{grid-column:1/-1;overflow:auto;border:1px solid var(--nx-border,#e2e8f0);border-radius:12px;background:var(--ui-surface,var(--surface,#fff))}.journal-lines-table{width:100%;min-width:760px;border-collapse:separate;border-spacing:0;font-size:12px}.journal-lines-table th{background:#f4f7fb;color:#63738a;font-weight:700;text-align:right;padding:12px 10px;white-space:nowrap;border-bottom:1px solid #e4eaf2}.journal-lines-table td{padding:8px 9px;border-bottom:1px solid #edf1f6;vertical-align:middle}.journal-lines-table tr:last-child td{border-bottom:0}.journal-lines-table td:first-child{width:38px;color:#8290a3;text-align:center;font-variant-numeric:tabular-nums}.journal-lines-table select,.journal-lines-table input{width:100%;min-width:100px;min-height:38px;border:1px solid #e0e6ef;border-radius:8px;padding:7px 9px;background:var(--input-bg,#fff);color:inherit;font:inherit;font-size:12px;outline:none}.journal-lines-table td:nth-child(2){min-width:230px}.journal-lines-table td:nth-child(3){min-width:150px}.journal-lines-table td:nth-child(4),.journal-lines-table td:nth-child(5){min-width:125px}.journal-lines-table input[type=number]{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}.journal-lines-table select:focus,.journal-lines-table input:focus{border-color:#4b83d1;box-shadow:0 0 0 3px #4b83d120}
 .remove-line-button{width:30px;height:30px;border:0;border-radius:8px;background:#fff0f0;color:#c44b54;font-size:19px;cursor:pointer}.remove-line-button:disabled{opacity:.25;cursor:not-allowed}
 .balance-preview.form-wide{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:14px;align-items:center;border:1px solid #dce7f5;background:linear-gradient(115deg,#f5f9ff,#f8fbff);color:#294261;padding:14px 16px}.balance-preview.form-wide>div{display:flex;flex-direction:column;gap:4px}.balance-preview.form-wide strong{font-size:18px}.balance-preview.form-wide .balance-ok small{color:#17845b;font-weight:700}.balance-preview.form-wide .balance-warn small{color:#c05a38;font-weight:700}.balance-preview.form-wide .balance-warn strong{color:#c05a38}.balance-preview.form-wide>small{font-size:11px;color:#7c8da5}
 .form-actions.form-wide{grid-column:1/-1}
@@ -641,7 +641,7 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none!important}
 @media(max-width:760px){.theme-preference span{display:none}.theme-select{max-width:82px;padding:6px}}
 
 /* كشف حساب العميل داخل شاشة العملاء */
-.customer-statement{margin-top:18px;padding:18px;border:1px solid var(--nx-border);border-radius:14px;background:var(--surface,#fff);display:grid;gap:14px}
+.customer-statement{margin-top:18px;padding:18px;border:1px solid var(--nx-border);border-radius:14px;background:var(--ui-surface,var(--surface,#fff));display:grid;gap:14px}
 .customer-statement-head,.customer-statement-filters,.customer-statement-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .customer-statement-head h3{margin:0 0 5px;color:var(--text,#263449);font-size:15px}
 .customer-statement-head p{margin:0;color:var(--muted,#718096);font-size:12px}
@@ -2277,3 +2277,40 @@ html { scrollbar-width: thin; scrollbar-color: #aebdd0 #f2f5f9; }
   .account-settings-grid { grid-template-columns: minmax(0, 1fr); }
   .account-settings-grid > .journal-form:last-child { grid-column: auto; }
 }
+
+
+/* Searchable Odoo-like pickers used by HR and other operational forms. */
+.adm-search-picker{position:relative;display:block;width:100%;min-width:0}
+.adm-search-picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:42px;padding:8px 12px;text-align:right;color:var(--ui-text,var(--text,#26364a));background:var(--ui-surface,var(--surface,#fff));border:1px solid var(--ui-border,var(--admrail-border,#dce4ee));border-radius:9px;cursor:pointer;transition:border-color .15s,box-shadow .15s,background .15s}
+.adm-search-picker-trigger:hover{border-color:var(--admrail-blue,#2865c7)}
+.adm-search-picker-trigger:focus-visible{outline:2px solid color-mix(in srgb,var(--admrail-blue,#2865c7) 40%,transparent);outline-offset:2px}
+.adm-search-picker-trigger:disabled{opacity:.55;cursor:not-allowed}
+.adm-search-picker-value,.adm-search-picker-placeholder{display:flex;flex-direction:column;gap:2px;min-width:0}
+.adm-search-picker-value strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:650}
+.adm-search-picker-value small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ui-muted,var(--text-muted,#718198));font-size:11px}
+.adm-search-picker-placeholder{color:var(--ui-muted,var(--text-muted,#7b899a));font-size:13px}
+.adm-search-picker-chevron{flex:0 0 auto;color:var(--ui-muted,var(--text-muted,#718198));font-size:18px;line-height:1}
+.adm-picker-required{position:absolute;inset-inline-start:8px;top:4px;color:#c64c55;font-size:10px;pointer-events:none}
+.adm-search-picker-popover{position:absolute;z-index:1000;inset-inline:0;top:calc(100% + 6px);display:flex;flex-direction:column;min-width:min(100%,260px);max-height:340px;overflow:hidden;color:var(--ui-text,var(--text,#26364a));background:var(--ui-surface,var(--surface,#fff));border:1px solid var(--ui-border,var(--admrail-border,#dce4ee));border-radius:12px;box-shadow:0 14px 36px rgba(17,34,57,.18),0 3px 9px rgba(17,34,57,.08)}
+.adm-search-picker-search{display:flex;align-items:center;gap:9px;flex:0 0 auto;padding:10px 12px;border-bottom:1px solid var(--ui-border,#e3e9f1);color:var(--ui-muted,var(--text-muted,#718198))}
+.adm-search-picker-search input{width:100%;min-width:0;min-height:32px;padding:4px 2px;border:0;outline:0;color:var(--ui-text,var(--text,#26364a));background:transparent;box-shadow:none}
+.adm-search-picker-search input:focus{outline:0;box-shadow:none}
+.adm-search-picker-options{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:5px;scrollbar-width:thin}
+.adm-search-picker-option{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:8px 10px;text-align:right;color:inherit;background:transparent;border:0;border-radius:8px;cursor:pointer}
+.adm-search-picker-option:hover,.adm-search-picker-option.is-active{background:var(--ui-surface-muted,var(--surface-hover,#f0f5fb))}
+.adm-search-picker-option.is-selected{color:var(--admrail-blue,#2865c7)}
+.adm-search-picker-option-copy{display:flex;flex:1;flex-direction:column;gap:2px;min-width:0}
+.adm-search-picker-option-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:650}
+.adm-search-picker-option-copy small{color:var(--ui-muted,var(--text-muted,#718198));font-size:10px}
+.adm-search-picker-check{color:var(--admrail-blue,#2865c7);font-weight:800}
+.adm-search-picker-empty{padding:18px 12px;color:var(--ui-muted,var(--text-muted,#718198));text-align:center;font-size:12px}
+.adm-search-picker-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto;padding:8px 10px;border-top:1px solid var(--ui-border,#e3e9f1);color:var(--ui-muted,var(--text-muted,#718198));font-size:10px}
+.adm-search-picker-footer button{min-height:28px;padding:4px 8px;border:1px solid var(--ui-border,#e3e9f1);border-radius:7px;color:var(--ui-text,var(--text,#26364a));background:var(--ui-surface,var(--surface,#fff));font-size:10px}
+.adm-search-picker-footer button:disabled{opacity:.45;cursor:not-allowed}
+.adm-search-picker-footer button.is-done{color:#fff;background:var(--admrail-blue,#2865c7);border-color:var(--admrail-blue,#2865c7)}
+.adm-search-picker-checkbox{display:grid;place-items:center;flex:0 0 17px;width:17px;height:17px;border:1px solid var(--ui-border,#bdc9d8);border-radius:5px;font-size:11px}
+.adm-search-picker-checkbox.is-checked{color:#fff;background:var(--admrail-blue,#2865c7);border-color:var(--admrail-blue,#2865c7)}
+.hr-employee-table-scroll{max-height:min(62vh,620px);overflow:auto!important;overscroll-behavior:contain;scrollbar-width:thin}
+.hr-employee-table-scroll thead th{position:sticky;top:0;z-index:2;background:var(--ui-surface,var(--surface,#f7f9fc));box-shadow:0 1px 0 var(--ui-border,#dfe6ef)}
+.hr-employee-table-scroll table{border-collapse:separate;border-spacing:0}
+@media(max-width:760px){.adm-search-picker-popover{max-height:min(320px,55vh)}.hr-employee-table-scroll{max-height:55vh}}
