@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import { authApi, type SessionUser } from "./api";
 
 // Self-service controls are scoped to the authenticated account; the API enforces ownership.
@@ -68,7 +68,7 @@ export default function AccountSettingsPanel({ user, onUserUpdated }: {
     finally { setBusy(false); }
   }
 
-  async function changeTheme(event: React.ChangeEvent<HTMLSelectElement>) {
+  async function changeTheme(event: ChangeEvent<HTMLSelectElement>) {
     const theme = event.target.value as SessionUser["theme_preference"];
     setBusy(true); setError(""); setNotice("");
     try {
