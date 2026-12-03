@@ -276,7 +276,7 @@ class HRRoleAPIPermissionTests(TestCase):
             {
                 "username": "new-hr-employee",
                 "email": "new-hr-employee@example.test",
-                "password": "Strong-Employee-Password-2026!",
+                "password": "unrelated-test-phrase-2026!",
             },
             format="json",
         )
@@ -301,7 +301,7 @@ class HRRoleAPIPermissionTests(TestCase):
             {
                 "username": "restricted-hr-employee",
                 "email": "",
-                "password": "Strong-Employee-Password-2026!",
+                "password": "unrelated-test-phrase-2026!",
             },
             format="json",
         )
