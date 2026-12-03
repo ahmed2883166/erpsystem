@@ -2324,3 +2324,6 @@ html { scrollbar-width: thin; scrollbar-color: #aebdd0 #f2f5f9; }
 .adm-search-native-picker .adm-search-picker-options{max-height:270px}
 .adm-search-native-picker .adm-search-picker-option{min-height:38px}
 .adm-search-native-picker .adm-search-picker-option-copy strong{font-size:12px}
+
+.adm-search-picker-more{flex:0 0 auto;margin:4px 8px;padding:7px 10px;border:1px solid var(--ui-border,#e3e9f1);border-radius:7px;background:var(--ui-surface,var(--surface,#fff));color:var(--admrail-blue,#2865c7);font-size:11px;cursor:pointer}
+.adm-search-picker-more:hover{background:var(--ui-surface-muted,var(--surface-hover,#f0f5fb))}

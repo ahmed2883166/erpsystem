@@ -60,6 +60,14 @@ describe("SearchableNativeSelect", () => {
     fireEvent.click(screen.getByRole("option", { name: "عميل الإسكندرية" }));
     expect(changes).toEqual(["2"]);
   });
+  it("limits rendered options for large lists and progressively reveals more", () => {
+    const many = Array.from({ length: 1250 }, (_, index) => ({ value: String(index), label: `عميل تجريبي ${index}` }));
+    render(<SearchableNativeSelect value="" onChange={() => {}}>{many.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</SearchableNativeSelect>);
+    fireEvent.click(screen.getByRole("combobox"));
+    expect(screen.getAllByRole("option")).toHaveLength(100);
+    fireEvent.click(screen.getByRole("button", { name: /عرض المزيد/ }));
+    expect(screen.getAllByRole("option")).toHaveLength(200);
+  });
   it("supports multiple selection and returns selectedOptions", () => {
     let selected: string[] = [];
     render(<SearchableNativeSelect multiple value={[]} onChange={(event) => { selected = Array.from(event.target.selectedOptions).map((option) => option.value); }}>
