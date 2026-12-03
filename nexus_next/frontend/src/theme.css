@@ -794,7 +794,7 @@ body { margin:0; background:var(--ui-bg); color:var(--ui-text); }
   overscroll-behavior:contain;
 }
 .app-shell .mobile-scrim {
-  display:block;
+  display:none;
   position:fixed;
   inset:0;
   z-index:25;
@@ -812,6 +812,7 @@ body { margin:0; background:var(--ui-bg); color:var(--ui-text); }
   .app-shell .topbar-actions { justify-content:flex-start; }
 }
 @media(max-width:760px) {
+  .app-shell .mobile-scrim { display:block; }
   .app-shell { display:block; }
   .app-shell .sidebar {
     position:fixed;
