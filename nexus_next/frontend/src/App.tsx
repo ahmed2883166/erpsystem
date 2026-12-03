@@ -790,7 +790,7 @@ export default function App() {
       customers: "customers", "sales-workflow": "sales", suppliers: "suppliers",
       purchasing: "purchasing", inventory: "inventory", treasury: "treasury",
       "fixed-assets": "fixed_assets", hr: "hr", reports: "reports", tax: "tax",
-      approvals: "approvals",
+      approvals: "approvals", setup: "setup",
     };
     return roleNavigation.filter((item) => {
       const module = sectionModules[item.id];
