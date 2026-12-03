@@ -2632,8 +2632,10 @@ html { scrollbar-width: thin; scrollbar-color: #aebdd0 #f2f5f9; }
 .nav-active { background: #294f7d; color: #fff; }
 .nav-active .nav-icon { color: #d6e7ff; }
 .nav-active i { background: #83b5ff; }
-.sidebar-collapsed .nav-group-toggle { justify-content: center; padding-inline: 4px; font-size: 0; }
-.sidebar-collapsed .nav-group-chevron { display: none; }
+.sidebar-collapsed .nav-group-toggle { justify-content: center; padding-inline: 4px; }
+.sidebar-collapsed .nav-group-label,.sidebar-collapsed .nav-group-chevron { display: none; }
+.nav-group-short { display: none; }
+.sidebar-collapsed .nav-group-short { display: inline-grid; place-items: center; width: 25px; height: 25px; border-radius: 7px; background: #203a58; color: #d8e7f8; font-size: 11px; font-weight: 800; }
 .sidebar-collapsed .nav-item { justify-content: center; }
 .sidebar-collapsed .nav-item>span:not(.nav-icon) { display: none; }
 .sidebar-collapsed .nav-group-items { padding-top: 0; }
@@ -2650,7 +2652,7 @@ html { scrollbar-width: thin; scrollbar-color: #aebdd0 #f2f5f9; }
   background: var(--admrail-blue-soft);
   color: var(--admrail-blue);
 }
-.data-table-wrap { overflow-x: auto; overflow-y: visible; scrollbar-width: thin; }
+.data-table-wrap { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .data-table-wrap::-webkit-scrollbar { height: 7px; width: 7px; }
 .modal-backdrop,.journal-modal { scrollbar-width: thin; scrollbar-color: #aebdd0 transparent; }
 @media (max-width: 760px) {
