@@ -16,7 +16,7 @@ function useFilteredOptions(options: SearchableOption[], query: string, excludeD
 }
 
 function normalizeSearch(value: string) {
-  return value.toLocaleLowerCase("ar").normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا").replace(/(^|\\s)ال(?=\\S{3,})/g, "$1").trim();
+  return value.toLocaleLowerCase("ar").normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا").replace(/(^|\s)ال(?=\S{3,})/g, "$1").trim();
 }
 function useDismiss(open: boolean, close: () => void, root: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
@@ -76,7 +76,7 @@ export function SearchableMultiSelect({ options, values, onChange, placeholder =
     </button>
     {open && <div className="adm-search-picker-popover" dir="rtl">
       <div className="adm-search-picker-search"><span aria-hidden="true">⌕</span><input ref={searchRef} type="search" value={query} placeholder="ابحث بالاسم أو الكود..." aria-label="ابحث داخل الموظفين" onChange={event => { setQuery(event.target.value); setActive(0); setVisibleCount(MAX_VISIBLE_OPTIONS); }} onKeyDown={event => {
-        if (event.key === "ArrowDown") { event.preventDefault(); setActive(index => Math.min(index + 1, filtered.length - 1)); }
+        if (event.key === "ArrowDown") { event.preventDefault(); setActive(index => { const next = Math.min(index + 1, filtered.length - 1); if (next >= visibleCount) setVisibleCount(Math.min(next + 1, filtered.length)); return next; }); }
         else if (event.key === "ArrowUp") { event.preventDefault(); setActive(index => Math.max(index - 1, 0)); }
         else if (event.key === "Enter" && filtered[active]) { event.preventDefault(); toggle(filtered[active]); }
         else if (event.key === "Escape") { event.preventDefault(); close(); triggerRef.current?.focus(); }
