@@ -794,7 +794,9 @@ export default function App() {
     };
     return roleNavigation.filter((item) => {
       const module = sectionModules[item.id];
-      return !module || !(membershipModuleDenials[module] || []).includes("view");
+      const moduleVisible = !module || !(membershipModuleDenials[module] || []).includes("view");
+      const screenVisible = !(membershipModuleDenials[`screen:${item.id}`] || []).includes("view");
+      return moduleVisible && screenVisible;
     });
   }, [membershipRole, membershipModuleDenials]);
   const current = useMemo(() => visibleNavigation.find((item) => item.id === active), [active, visibleNavigation]);
