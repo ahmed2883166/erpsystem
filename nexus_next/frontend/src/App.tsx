@@ -709,6 +709,7 @@ export default function App() {
   const [active, setActive] = useState<Section>("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [openNavGroups, setOpenNavGroups] = useState<string[]>(["الرئيسية", "المحاسبة", "المبيعات", "المشتريات", "المخزون", "المالية", "الموارد البشرية", "التقارير", "الإدارة"]);
 
   // Keep the mobile drawer modal to touch and keyboard users while it is open.
   useEffect(() => {
@@ -1030,11 +1031,25 @@ const postDraft = async (entry: Journal) => {
           <select aria-label="الشركة" value={companyId ?? ""} onChange={(event) => setCompanyId(Number(event.target.value) || null)}>
             <option value="">—</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.name_ar}</option>)}
           </select></div>
-        <nav className="navigation">
-          {["الرئيسية", "المحاسبة", "المبيعات", "المشتريات", "المخزون", "المالية", "الموارد البشرية", "التقارير", "الإدارة"].filter((group) => visibleNavigation.some((item) => item.group === group)).map((group) => <div className="nav-group" key={group}><p>{group}</p>
-            {visibleNavigation.filter((item) => item.group === group).map((item) => <button key={item.id} className={`nav-item ${active === item.id ? "nav-active" : ""}`} title={item.label} aria-label={item.label}
-              onClick={() => { setActive(item.id); setSearch(""); setJournalPage(1); setJournalCursor(null); setSidebarOpen(false); }}><span className="nav-icon"><AdmIcon name={item.icon as AdmIconName} size={18} /></span><span>{item.label}</span>{active === item.id && <i />}</button>)}
-          </div>)}
+        <nav className="navigation" aria-label="أقسام النظام">
+          {["الرئيسية", "المحاسبة", "المبيعات", "المشتريات", "المخزون", "المالية", "الموارد البشرية", "التقارير", "الإدارة"].filter((group) => visibleNavigation.some((item) => item.group === group)).map((group) => {
+            const groupItems = visibleNavigation.filter((item) => item.group === group);
+            const expanded = openNavGroups.includes(group);
+            const containsActive = groupItems.some((item) => item.id === active);
+            return <div className={`nav-group ${expanded ? "nav-group-open" : ""}`} key={group}>
+              <button type="button" className={`nav-group-toggle ${containsActive ? "nav-group-active" : ""}`}
+                aria-expanded={expanded}
+                onClick={() => setOpenNavGroups(current => current.includes(group) ? current.filter(item => item !== group) : [...current, group])}>
+                <span>{group}</span><span className="nav-group-chevron" aria-hidden="true">{expanded ? "⌃" : "⌄"}</span>
+              </button>
+              {expanded && <div className="nav-group-items">
+                {groupItems.map((item) => <button key={item.id} className={`nav-item ${active === item.id ? "nav-active" : ""}`} title={item.label} aria-label={item.label}
+                  onClick={() => { setActive(item.id); setSearch(""); setJournalPage(1); setJournalCursor(null); setSidebarOpen(false); }}>
+                  <span className="nav-icon"><AdmIcon name={item.icon as AdmIconName} size={18} /></span><span>{item.label}</span>{active === item.id && <i />}
+                </button>)}
+              </div>}
+            </div>;
+          })}
         </nav>
         <div className="sidebar-bottom"><a className="admin-link" href="/admin/" target="_blank" rel="noreferrer">فتح لوحة إدارة النظام ↗</a>
           <div className="user-profile"><div className="user-avatar">{(currentEmployeeProfile?.full_name_ar || currentUser?.display_name || "م").slice(0, 1)}</div><div><strong>{currentEmployeeProfile?.full_name_ar || currentUser?.display_name || "مستخدم النظام"}</strong><small>{currentEmployeeProfile ? `رقم وظيفي: ${currentEmployeeProfile.code}` : currentUser?.username || "حساب النظام"}</small></div><span>•••</span></div></div>
