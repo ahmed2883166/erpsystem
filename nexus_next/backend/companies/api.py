@@ -29,7 +29,10 @@ class ReadOnlyOrAdmin(permissions.BasePermission):
 class CompanyAdminOrReadOnly(permissions.BasePermission):
     def has_permission(self, request, view):
         """تنفيذ وظيفة has_permission ضمن واجهات api.py مع تطبيق ضوابط البيانات والصلاحيات الخاصة بها."""
-        return bool(request.user and request.user.is_authenticated)
+        if not (request.user and request.user.is_authenticated):
+            return False
+        from accounting.permissions import is_company_module_action_denied
+        return not is_company_module_action_denied(request.user, request, view)
 
 
 class CurrencyViewSet(viewsets.ModelViewSet):

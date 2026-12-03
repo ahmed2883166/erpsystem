@@ -732,6 +732,7 @@ export default function App() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [companyId, setCompanyId] = useState<number | null>(null);
   const [membershipRole, setMembershipRole] = useState<CompanyMembership["role"] | null>(null);
+  const [membershipModuleDenials, setMembershipModuleDenials] = useState<Record<string, string[]>>({});
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [costCenters, setCostCenters] = useState<CostCenter[]>([]);
   const [journals, setJournals] = useState<Journal[]>([]);
@@ -766,30 +767,45 @@ export default function App() {
   const [draft, setDraft] = useState({ branch: "", fiscal_year: "", entry_number: "", entry_date: localISODate(), description: "", source_type: "manual" as "manual" | "opening" | "closing" });
   const [journalLines, setJournalLines] = useState<DraftLine[]>([{ account: "", debit: "", credit: "", description: "", cost_center: "" }, { account: "", debit: "", credit: "", description: "", cost_center: "" }]);
   const visibleNavigation = useMemo(() => {
+    let roleNavigation = navigation;
     if (membershipRole === "warehouse_clerk") {
-      return navigation.filter((item) => item.id === "inventory" || item.id === "about" || item.id === "my-account");
-    }
-    if (membershipRole === "internal_auditor") {
-      return navigation.filter((item) => !["hr", "setup", "backup", "approvals", "access"].includes(item.id) || item.id === "my-account");
-    }
-    if (membershipRole === "purchasing_manager" || membershipRole === "purchasing_officer") {
-      return navigation.filter((item) => ["purchasing", "suppliers", "inventory", "about", "my-account"].includes(item.id));
-    }
-    if (membershipRole === "sales_manager" || membershipRole === "sales_officer") {
-      return navigation.filter((item) => ["sales-workflow", "customers", "inventory", "about", "my-account"].includes(item.id));
-    }
-    if (membershipRole === "warehouse_manager") {
-      return navigation.filter((item) => ["inventory", "about"].includes(item.id));
-    }
-    if (isHrOnlyRole(membershipRole)) {
+      roleNavigation = navigation.filter((item) => item.id === "inventory" || item.id === "about" || item.id === "my-account");
+    } else if (membershipRole === "internal_auditor") {
+      roleNavigation = navigation.filter((item) => !["hr", "setup", "backup", "approvals", "access"].includes(item.id) || item.id === "my-account");
+    } else if (membershipRole === "purchasing_manager" || membershipRole === "purchasing_officer") {
+      roleNavigation = navigation.filter((item) => ["purchasing", "suppliers", "inventory", "about", "my-account"].includes(item.id));
+    } else if (membershipRole === "sales_manager" || membershipRole === "sales_officer") {
+      roleNavigation = navigation.filter((item) => ["sales-workflow", "customers", "inventory", "about", "my-account"].includes(item.id));
+    } else if (membershipRole === "warehouse_manager") {
+      roleNavigation = navigation.filter((item) => ["inventory", "about", "my-account"].includes(item.id));
+    } else if (isHrOnlyRole(membershipRole)) {
       const canReviewHrAudit = membershipRole === "hr_manager" || membershipRole === "hr_auditor";
-      return navigation.filter((item) =>
+      roleNavigation = navigation.filter((item) =>
         item.id === "hr" || item.id === "about" || item.id === "my-account" || (canReviewHrAudit && item.id === "audit")
       );
     }
-    return navigation;
-  }, [membershipRole]);
+    const sectionModules: Partial<Record<Section, string>> = {
+      journals: "accounting", accounts: "accounting", "cost-centers": "accounting",
+      "fiscal-years": "accounting", accruals: "accounting",
+      customers: "customers", "sales-workflow": "sales", suppliers: "suppliers",
+      purchasing: "purchasing", inventory: "inventory", treasury: "treasury",
+      "fixed-assets": "fixed_assets", hr: "hr", reports: "reports", tax: "tax",
+      approvals: "approvals", setup: "setup",
+    };
+    return roleNavigation.filter((item) => {
+      const module = sectionModules[item.id];
+      const moduleVisible = !module || !(membershipModuleDenials[module] || []).includes("view");
+      const screenVisible = !(membershipModuleDenials[`screen:${item.id}`] || []).includes("view");
+      return moduleVisible && screenVisible;
+    });
+  }, [membershipRole, membershipModuleDenials]);
   const current = useMemo(() => visibleNavigation.find((item) => item.id === active), [active, visibleNavigation]);
+
+  useEffect(() => {
+    if (membershipRole && visibleNavigation.length && !visibleNavigation.some((item) => item.id === active)) {
+      setActive(visibleNavigation[0].id);
+    }
+  }, [active, membershipRole, visibleNavigation]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -843,12 +859,14 @@ export default function App() {
   }, [authRefresh]);
 
   useEffect(() => {
-    if (!companyId) { setMembershipRole(null); return; }
+    if (!companyId) { setMembershipRole(null); setMembershipModuleDenials({}); return; }
     let cancelled = false;
     setMembershipRole(null);
+    setMembershipModuleDenials({});
     api.currentMembership(companyId).then((membership) => {
       if (cancelled) return;
       setMembershipRole(membership.role);
+      setMembershipModuleDenials(membership.module_denials || {});
       if (membership.role === "warehouse_clerk" || membership.role === "warehouse_manager") setActive("inventory");
       else if (membership.role === "purchasing_manager" || membership.role === "purchasing_officer") setActive("purchasing");
       else if (membership.role === "sales_manager" || membership.role === "sales_officer") setActive("sales-workflow");
@@ -1088,7 +1106,7 @@ const postDraft = async (entry: Journal) => {
             {companyId !== null && membershipRole !== null && !isOperationalOnlyRole(membershipRole) && membershipRole !== "internal_auditor" && !isHrOnlyRole(membershipRole) && active !== "customers" && active !== "suppliers" && active !== "purchasing" && active !== "inventory" && <button className="primary-button" onClick={() => { setActive("journals"); setReviewingJournal(false); setJournalLines([{ account: "", debit: "", credit: "", description: "", cost_center: "" }, { account: "", debit: "", credit: "", description: "", cost_center: "" }]); setJournalModal(true); setJournalError(""); }}><span>＋</span> قيد جديد</button>}</section>
 
           {error && <div className="error-banner"><strong>تعذر تحميل البيانات</strong><span>{error}</span></div>}
-          {active === "overview" && <Suspense fallback={panelFallback}><DashboardPanel key={companyId ?? "none"} companyId={companyId} currency={selectedCompany?.base_currency_code || ""} branches={branches} onNavigate={(section) => setActive(section)} /></Suspense>}
+          {active === "overview" && <Suspense fallback={panelFallback}><DashboardPanel key={companyId ?? "none"} companyId={companyId} currency={selectedCompany?.base_currency_code || ""} branches={branches} onNavigate={(section) => { if (visibleNavigation.some((item) => item.id === section)) setActive(section); }} /></Suspense>}
           {active === "overview" && <>
             <div className="section-heading"><div><h2>ملخص البيانات</h2><p>الأرقام التالية مبنية على السجلات المحملة من قاعدة البيانات</p></div><span className="module-count">{loading ? "جارٍ التحديث…" : "تحديث مباشر"}</span></div>
             <div className="metrics-grid">
@@ -1117,7 +1135,7 @@ const postDraft = async (entry: Journal) => {
               </button>
             </div>
             <div className="section-heading module-heading"><div><h2>وحدات النظام</h2><p>البنية الأساسية للوحدات الرئيسية</p></div><span className="module-count">7 وحدات أساسية</span></div>
-            <div className="modules-grid">{modules.map((module) => <button className="module-card" key={module.title} onClick={() => setActive(module.section)}>
+            <div className="modules-grid">{modules.filter((module) => visibleNavigation.some((item) => item.id === module.section)).map((module) => <button className="module-card" key={module.title} onClick={() => setActive(module.section)}>
               <i className={`module-icon ${module.tone}`}><AdmIcon name={module.icon as AdmIconName} size={20} /></i><div><strong>{module.title}</strong><small>{module.detail}</small></div><span className="module-arrow">←</span></button>)}</div>
             <section className="activity-panel"><div className="activity-title"><div><h2>أحدث قيود اليومية</h2><p>آخر خمس حركات مسجلة</p></div><button className="subtle-button" onClick={() => setActive("journals")}>عرض الكل ←</button></div>
               {journals.slice(0, 5).length ? <div className="data-table-wrap"><table><thead><tr><th>رقم القيد</th><th>التاريخ</th><th>البيان</th><th>الحالة</th></tr></thead><tbody>{journals.slice(0, 5).map((entry) => <tr key={entry.id}><td>{entry.entry_number}</td><td>{entry.entry_date}</td><td>{entry.description}</td><td><span className={`status-pill ${entry.status}`}>{statusNames[entry.status] || entry.status}</span></td></tr>)}</tbody></table></div>
@@ -1167,7 +1185,7 @@ const postDraft = async (entry: Journal) => {
           {active === "access" && <Suspense fallback={panelFallback}><CompanyAccessPanel companyId={companyId} /></Suspense>}
           {active === "setup" && <Suspense fallback={panelFallback}><CompanySetupPanel companies={companies} companyId={companyId} onCompanyCreated={(company) => { setCompanies((rows) => [...rows, company]); setCompanyId(company.id); setActive("setup"); }} onCompanyUpdated={(company) => setCompanies((rows) => rows.map((row) => row.id === company.id ? company : row))} onStructureChanged={async () => { if (!companyId) return; try { const [branchRows, yearRows] = await Promise.all([api.branches(companyId), api.fiscalYears(companyId)]); setBranches(branchRows.filter((row) => row.company === companyId)); setFiscalYears(yearRows.filter((row) => row.company === companyId)); setDraft((old) => ({ ...old, branch: String(branchRows.find((row) => row.is_active)?.id || ""), fiscal_year: String(yearRows.find((row) => row.status === "open")?.id || "") })); } catch (reason) { setJournalError(reason instanceof Error ? reason.message : "تعذر تحديث إعدادات الفرع والسنة المالية."); } }} /></Suspense>}
           {active === "about" && <AboutPanel />}
-          {active === "my-account" && currentUser && <AccountSettingsPanel user={currentUser} onUserUpdated={setCurrentUser} />}
+          {active === "my-account" && currentUser && <AccountSettingsPanel user={currentUser} onUserUpdated={(user) => { setCurrentUser(user); setThemePreference(user.theme_preference); }} />}
           {journalModal && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setJournalModal(false); }}>
             <section className="journal-modal journal-entry-workspace" role="dialog" aria-modal="true" aria-labelledby="journal-title">
               <div className="modal-heading"><div><h2 id="journal-title">{reviewingJournal ? "مراجعة القيد قبل الحفظ" : "إنشاء قيد يومية"}</h2><p>{reviewingJournal ? "راجع بيانات القيد وإجمالياته، ثم احفظه كمسودة دون ترحيل." : "أدخل البيانات والتفاصيل ثم انتقل إلى المراجعة قبل الحفظ."}</p></div><button type="button" className="icon-button" onClick={() => setJournalModal(false)} aria-label="إغلاق">×</button></div>

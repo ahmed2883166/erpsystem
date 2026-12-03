@@ -152,7 +152,30 @@ _MODULE_PREFIXES = (
     ("customers.", "customers"),
     ("suppliers.", "suppliers"),
     ("hr.", "hr"),
+    ("approvals.", "approvals"),
+    ("tax.", "tax"),
+    ("taxes.", "tax"),
+    ("companies.", "setup"),
 )
+
+
+_REPORT_SCREEN_PATHS = {
+    "trial-balance": "trial-balance",
+    "balance-sheet": "balance-sheet",
+    "income-statement": "income-statement",
+    "general-ledger": "general-ledger",
+    "changes-in-equity": "equity-changes",
+    "direct-cash-flow": "cash-flow-direct",
+    "indirect-cash-flow": "cash-flow-indirect",
+    "expense-analysis": "expense-analysis",
+}
+
+
+def _report_screen_key_from_request(request):
+    """Resolve report permissions from the routed URL as well as the DRF action name."""
+    path = getattr(request, "path_info", None) or getattr(request, "path", "")
+    endpoint = path.rstrip("/").rsplit("/", 1)[-1]
+    return _REPORT_SCREEN_PATHS.get(endpoint)
 
 
 def _module_action_for_request(request, view):
@@ -161,6 +184,13 @@ def _module_action_for_request(request, view):
     module = next((key for prefix, key in _MODULE_PREFIXES if module_path.startswith(prefix)), None)
     if module is None:
         return None, None
+    class_name = view.__class__.__name__
+    if module == "accounting" and class_name == "TaxCodeViewSet":
+        module = "tax"
+    elif module == "accounting" and ("Report" in class_name or class_name.startswith(("TrialBalance", "IncomeStatement", "BalanceSheet", "CashFlow", "GeneralLedger", "EquityChanges"))):
+        module = "reports"
+    elif module == "setup" and class_name == "FiscalYearViewSet":
+        module = "accounting"
     if request.method in SAFE_METHODS:
         return module, "view"
     action = getattr(view, "action", None)
@@ -177,6 +207,50 @@ def _module_action_for_request(request, view):
     if action == "destroy" or request.method == "DELETE":
         return module, "delete"
     return module, "create"
+
+
+def _screen_key_for_view(view, module, request=None):
+    """Resolve the navigation screen controlled by an endpoint, when it is more specific than its module."""
+    name = view.__class__.__name__
+    if module == "tax":
+        return "tax"
+    if module == "accounting":
+        if "Accrual" in name:
+            return "accruals"
+        return {
+            "JournalEntryViewSet": "journals",
+            "ChartOfAccountViewSet": "accounts",
+            "CostCenterViewSet": "cost-centers",
+            "TaxCodeViewSet": "tax",
+            "FiscalYearViewSet": "fiscal-years",
+        }.get(name)
+    if module == "setup":
+        return {
+            "CompanyMembershipViewSet": "access",
+        }.get(name, "setup")
+    if module == "customers":
+        return "customers"
+    if module == "suppliers":
+        return "suppliers"
+    if module == "sales":
+        return "sales-workflow"
+    if module == "purchasing":
+        return "purchasing"
+    if module == "inventory":
+        return "inventory"
+    if module == "treasury":
+        return "treasury"
+    if module == "fixed_assets":
+        return "fixed-assets"
+    if module == "hr":
+        return "hr"
+    if module == "approvals":
+        return "approvals"
+    if module == "reports":
+        return "reports"
+    if module == "audit":
+        return "audit"
+    return None
 
 
 def is_company_module_action_denied(user, request, view, company_id=None):
@@ -200,8 +274,12 @@ def is_company_module_action_denied(user, request, view, company_id=None):
     )
     if company_id is not None:
         memberships = memberships.filter(company_id=company_id)
+    screen = _screen_key_for_view(view, module, request)
     for denials in memberships.values_list("module_denials", flat=True):
-        if action in (denials or {}).get(module, []):
+        rules = denials or {}
+        if action in rules.get(module, []):
+            return True
+        if screen and action in rules.get(f"screen:{screen}", []):
             return True
     return False
 

@@ -11,6 +11,12 @@ on:
     branches:
       - admrail-v2
   workflow_dispatch:
+    inputs:
+      build_windows_packages:
+        description: "Build the portable package and EXE installer (normally disabled)"
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   powershell-validation:
@@ -115,6 +121,7 @@ jobs:
           Write-Host "Single setup entry, resumable first-time setup, Existing Client guard, owner PIN, and embedded-runtime checks passed."
 
   portable-package-build:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_windows_packages == true
     needs: powershell-validation
     runs-on: windows-latest
     steps:

@@ -232,6 +232,7 @@ class PayrollTaxPipelineTests(TestCase):
             company=company, code="EMP-TAX", full_name_ar="موظف ضريبة",
             branch=branch, hire_date=date(2026, 1, 1),
             basic_salary=Decimal("50000"), currency=currency,
+            is_insured=True, insurance_wage=Decimal("10000"),
         )
         rule_set = PayrollRuleSet.objects.create(
             company=company, country="EG", name="قواعد مصر 2026",
@@ -257,6 +258,11 @@ class PayrollTaxPipelineTests(TestCase):
             kind=PayrollComponent.Kind.DEDUCTION,
             method=PayrollComponent.Method.EMPLOYEE_INSURANCE,
         )
+        employer_insurance = PayrollComponent.objects.create(
+            company=company, code="ER-INS", name_ar="حصة صاحب العمل",
+            kind=PayrollComponent.Kind.EMPLOYER_SHARE,
+            method=PayrollComponent.Method.EMPLOYER_INSURANCE,
+        )
         tax = PayrollComponent.objects.create(
             company=company, code="TAX", name_ar="ضريبة المرتبات",
             kind=PayrollComponent.Kind.DEDUCTION,
@@ -269,14 +275,34 @@ class PayrollTaxPipelineTests(TestCase):
         EmployeeComponent.objects.create(
             employee=employee, component=insurance, effective_from=date(2026, 1, 1),
         )
+        EmployeeComponent.objects.create(
+            employee=employee, component=employer_insurance, effective_from=date(2026, 1, 1),
+        )
+        uninsured = Employee.objects.create(
+            company=company, code="EMP-NO-INS", full_name_ar="موظف غير خاضع",
+            branch=branch, hire_date=date(2026, 1, 1),
+            basic_salary=Decimal("50000"), currency=currency, is_insured=False,
+        )
+        EmployeeComponent.objects.create(
+            employee=uninsured, component=insurance, effective_from=date(2026, 1, 1),
+        )
+        EmployeeComponent.objects.create(
+            employee=uninsured, component=employer_insurance, effective_from=date(2026, 1, 1),
+        )
 
         calculate_payroll_cycle(cycle.pk)
 
         result = cycle.results.get(employee=employee)
         insurance_line = result.lines.get(code_snapshot="INS")
         tax_line = result.lines.get(code_snapshot="TAX")
-        self.assertEqual(insurance_line.amount, Decimal("1837.00"))
-        self.assertEqual(tax_line.calculation_snapshot["taxable_base"], "48163.00")
+        employer_line = result.lines.get(code_snapshot="ER-INS")
+        self.assertEqual(insurance_line.amount, Decimal("1100.00"))
+        self.assertEqual(insurance_line.calculation_snapshot["insurance_base"], "10000.0000")
+        self.assertEqual(employer_line.amount, Decimal("1875.00"))
+        self.assertEqual(employer_line.calculation_snapshot["insurance_base"], "10000.0000")
+        uninsured_result = cycle.results.get(employee=uninsured)
+        self.assertFalse(uninsured_result.lines.filter(code_snapshot__in=("INS", "ER-INS")).exists())
+        self.assertEqual(tax_line.calculation_snapshot["taxable_base"], "48900.00")
         self.assertEqual(tax_line.calculation_snapshot["taxable_base_before_employee_insurance"], "50000.00")
 
 

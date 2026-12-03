@@ -23,6 +23,7 @@ export default function HrEmployeeProfilePanel({
   const canEditContract = ["admin", "accountant", "hr_manager", "hr_officer"].includes(membershipRole || "");
   const canEditEvents = ["admin", "hr_manager"].includes(membershipRole || "");
   const canViewContractSalary = ["admin", "accountant", "hr_manager", "hr_auditor", "employee"].includes(membershipRole || "");
+  const canViewCompensation = ["admin", "accountant", "hr_manager", "payroll_officer", "hr_auditor", "employee"].includes(membershipRole || "");
   const [employeeId, setEmployeeId] = useState("");
   const [family, setFamily] = useState<HrEmployeeFamilyMember[]>([]);
   const [contracts, setContracts] = useState<HrEmployeeContract[]>([]);
@@ -148,6 +149,12 @@ export default function HrEmployeeProfilePanel({
     {notice && <p className="form-success" role="status">{notice}</p>}
     {!selected && <div className="table-empty">اختر موظفًا لعرض بيانات أسرته وعقوده وحركاته الوظيفية.</div>}
     {selected && <>
+      <div className="access-overview-grid" aria-label="ملخص بيانات الموظف">
+        <div className="access-overview-card"><div className="access-overview-copy"><span>اسم الموظف</span><strong>{selected.full_name_ar}</strong></div></div>
+        <div className="access-overview-card"><div className="access-overview-copy"><span>الرقم الوظيفي</span><strong>{selected.code}</strong></div></div>
+        <div className="access-overview-card"><div className="access-overview-copy"><span>حالة التأمينات</span><strong>{selected.is_insured ? "خاضع للتأمينات" : "غير خاضع للتأمينات"}</strong></div></div>
+        {canViewCompensation && selected.is_insured && <div className="access-overview-card"><div className="access-overview-copy"><span>الأجر التأميني</span><strong>{Number(selected.insurance_wage || 0).toLocaleString("ar-EG", {maximumFractionDigits: 2})} {selected.currency_code}</strong></div></div>}
+      </div>
       <div className="section-heading"><div><h3>بيانات الأسرة والمعالون</h3><p>الأرقام القومية محفوظة مشفرة وتخضع لصلاحيات الاطلاع.</p></div><span className="module-count">{family.length} فرد</span></div>
       {canEditFamily && (
       <form className="form-grid" onSubmit={submitFamily}>
