@@ -77,8 +77,24 @@ const refresh = async () => {
     if (!companyId) return;
     setBusy(true); setError("");
     try {
-      const [p, c, u, w, l, m, b, a, ar, ws, br, ct, sa, rs] = await Promise.all([inventoryApi.products(companyId), inventoryApi.categories(companyId), inventoryApi.units(companyId), inventoryApi.warehouses(companyId), inventoryApi.locations(companyId), stockApi.movements(companyId), stockApi.balances(companyId), api.accounts(companyId), accountRoleApi.list(companyId), inventoryApi.warehouseProductSettings(companyId), api.branches(companyId), stockApi.counts(companyId), stockApi.stockAging(companyId), stockApi.reorderSuggestions(companyId)]);
-      setProducts(p); setCategories(c); setUnits(u); setWarehouses(w); setLocations(l); setMovements(m); setBalances(b); setAccounts(a); setRoleAssignments(ar); setWarehouseSettings(ws); setBranches(br); setCounts(ct); setStockAging(sa); setReorderSuggestions(rs);
+      const [p, c, u, w, l, m, b, a, ar, ws, br, ct, sa, rs] = await Promise.all([
+        inventoryApi.products(companyId), inventoryApi.categories(companyId), inventoryApi.units(companyId), inventoryApi.warehouses(companyId), inventoryApi.locations(companyId),
+        tab === "movements" ? stockApi.movements(companyId) : Promise.resolve([] as StockMovement[]),
+        [ "balances", "reorder", "reports" ].includes(tab) ? stockApi.balances(companyId) : Promise.resolve([] as StockBalance[]),
+        api.accounts(companyId), accountRoleApi.list(companyId),
+        tab === "reorder" ? inventoryApi.warehouseProductSettings(companyId) : Promise.resolve([] as WarehouseProductSetting[]),
+        api.branches(companyId),
+        tab === "counts" ? stockApi.counts(companyId) : Promise.resolve([] as InventoryCount[]),
+        tab === "reports" ? stockApi.stockAging(companyId) : Promise.resolve(null as InventoryStockAging | null),
+        tab === "reorder" ? stockApi.reorderSuggestions(companyId) : Promise.resolve(null as InventoryReorderSuggestions | null),
+      ]);
+      setProducts(p); setCategories(c); setUnits(u); setWarehouses(w); setLocations(l);
+      if (tab === "movements") setMovements(m);
+      if ([ "balances", "reorder", "reports" ].includes(tab)) setBalances(b);
+      setAccounts(a); setRoleAssignments(ar); setBranches(br);
+      if (tab === "reorder") { setWarehouseSettings(ws); setReorderSuggestions(rs); }
+      if (tab === "counts") setCounts(ct);
+      if (tab === "reports") setStockAging(sa);
       setSelectedCountId((old) => old && ct.some((item) => item.id === old) ? old : (ct[0]?.id ?? null));
       setReconciliationBranch((old) => old && br.some((item) => String(item.id) === old) ? old : "");
       setRoleForm((old) => ({ ...old, account: String(ar.find((item) => item.role === old.role)?.account || "") }));
@@ -93,7 +109,10 @@ const refresh = async () => {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تحميل بيانات المخزون."); }
     finally { setBusy(false); }
   };
-  useEffect(() => { void refresh(); }, [companyId]);
+  useEffect(() => {
+    setMovements([]); setBalances([]); setWarehouseSettings([]); setCounts([]); setStockAging(null); setReorderSuggestions(null);
+  }, [companyId]);
+  useEffect(() => { void refresh(); }, [companyId, tab]);
   // تصدير بطاقة حركة الصنف إلى CSV متوافق مع Excel مع حماية الصيغ.
   const exportStockCard = () => {
     if (!stockCard) return;
