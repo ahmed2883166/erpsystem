@@ -27,20 +27,66 @@ function Get-LanHost {
     }
     return $null
 }
+function Test-OwnedAdmrailProcess($ProcessInfo) {
+    if (-not $ProcessInfo) { return $false }
+    $expectedRunner = [IO.Path]::GetFullPath($script:Runner)
+    if ($ProcessInfo.Name -ieq "powershell.exe" -and $ProcessInfo.CommandLine -and
+        $ProcessInfo.CommandLine.IndexOf($expectedRunner, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        return $true
+    }
+    $expectedPython = [IO.Path]::GetFullPath((Join-Path $script:AppRoot "runtime\\python.exe"))
+    if ($ProcessInfo.Name -ieq "python.exe" -and $ProcessInfo.ExecutablePath -and
+        [IO.Path]::GetFullPath($ProcessInfo.ExecutablePath).Equals($expectedPython, [StringComparison]::OrdinalIgnoreCase) -and
+        $ProcessInfo.CommandLine -match '(?i)(?:^|\\s)-m\\s+waitress(?:\\s|$)' -and
+        $ProcessInfo.CommandLine -match '127\\.0\\.0\\.1:8000') {
+        return $true
+    }
+    return $false
+}
 function Get-TrackedProcess {
-    if (-not (Test-Path -LiteralPath $script:StateFile)) { return $null }
-    try { $state = Get-Content -LiteralPath $script:StateFile -Raw | ConvertFrom-Json }
-    catch { throw "ملف حالة التشغيل تالف. لن يتم إيقاف أي عملية تلقائيًا؛ راجع $script:StateFile" }
-    $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$state.pid)" -ErrorAction SilentlyContinue
-    if (-not $proc) {
+    if (Test-Path -LiteralPath $script:StateFile) {
+        try { $state = Get-Content -LiteralPath $script:StateFile -Raw | ConvertFrom-Json }
+        catch { throw "ملف حالة التشغيل تالف. لن يتم إيقاف أي عملية تلقائيًا؛ راجع $script:StateFile" }
+        $savedId = 0
+        if (-not [int]::TryParse([string]$state.pid, [ref]$savedId) -or $savedId -le 0) {
+            throw "ملف حالة التشغيل لا يحتوي رقم عملية صحيحًا. لن يتم إيقاف أي عملية تلقائيًا."
+        }
+        $savedProcess = Get-CimInstance Win32_Process -Filter "ProcessId = $savedId" -ErrorAction SilentlyContinue
+        if ($savedProcess) {
+            if (-not (Test-OwnedAdmrailProcess $savedProcess)) {
+                throw "رقم العملية المحفوظ لم يعد يطابق مشغل Admrail. لن يتم إيقاف عملية غير معروفة."
+            }
+            return $savedProcess
+        }
         Remove-Item -LiteralPath $script:StateFile -Force -ErrorAction SilentlyContinue
-        return $null
     }
-    $expected = [IO.Path]::GetFullPath($script:Runner)
-    if (-not $proc.CommandLine -or $proc.CommandLine.IndexOf($expected, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
-        throw "رقم العملية المحفوظ لم يعد يطابق مشغل Admrail. لن يتم إيقاف عملية غير معروفة."
+    # Recover safely if the Control Center was closed or its state file was lost.
+    # Only the exact packaged runner or its embedded Waitress process can be adopted.
+    $owned = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object { Test-OwnedAdmrailProcess $_ })
+    if ($owned.Count -gt 1) {
+        throw "تم العثور على أكثر من عملية تشغيل مطابقة لـ Admrail. لن يتم اختيار عملية أو إيقافها تلقائيًا."
     }
-    return $proc
+    if ($owned.Count -eq 1) {
+        $recovered = $owned[0]
+        $state = [ordered]@{ pid = [int]$recovered.ProcessId; started = (Get-Date).ToString("o"); runner = [IO.Path]::GetFullPath($script:Runner) }
+        $state | ConvertTo-Json | Set-Content -LiteralPath $script:StateFile -Encoding ASCII
+        return $recovered
+    }
+    return $null
+}
+function Get-PortListenerDetails([int]$Port) {
+    $connections = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+    $details = @()
+    foreach ($ownerId in @($connections | Select-Object -ExpandProperty OwningProcess -Unique)) {
+        $owner = Get-CimInstance Win32_Process -Filter "ProcessId = $ownerId" -ErrorAction SilentlyContinue
+        if ($owner) {
+            $details += [pscustomobject]@{ ProcessId = [int]$owner.ProcessId; Name = [string]$owner.Name; CommandLine = [string]$owner.CommandLine }
+        } else {
+            $details += [pscustomobject]@{ ProcessId = [int]$ownerId; Name = "غير معروف"; CommandLine = "" }
+        }
+    }
+    return $details
 }
 function Test-ListeningPort([int]$Port) {
     return [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1)
@@ -50,9 +96,12 @@ function Test-AppReady {
     # Accept normal and redirect responses; reject connection failures and HTTP 5xx.
     $request = [System.Net.HttpWebRequest]::Create("http://127.0.0.1:8000/")
     $request.Method = "GET"
-    $request.Timeout = 2500
-    $request.ReadWriteTimeout = 2500
+    $request.Timeout = 5000
+    $request.ReadWriteTimeout = 5000
     $request.AllowAutoRedirect = $false
+    # Health checks must connect directly to loopback, never through a configured system proxy.
+    $request.Proxy = $null
+    $request.KeepAlive = $false
     try {
         $response = $request.GetResponse()
         try {
@@ -122,7 +171,14 @@ function Refresh-Status {
             $statusLabel.ForeColor = [System.Drawing.Color]::Firebrick
         }
         $backendState = if (-not $port8000) { "مغلق" } elseif ($appReady) { "التطبيق يستجيب" } else { "مفتوح لكن التطبيق لا يستجيب" }
-        $detailsLabel.Text = "PostgreSQL: $pg     |     Backend 8000: $backendState     |     HTTPS 443: غير مطلوب في التشغيل المحلي"
+        $listenerNote = ""
+        if ($port8000 -and -not $appReady) {
+            $listeners = @(Get-PortListenerDetails 8000)
+            if ($listeners.Count -gt 0) {
+                $listenerNote = "     |     مالك المنفذ: " + (($listeners | ForEach-Object { "PID $($_.ProcessId) ($($_.Name))" }) -join ", ")
+            }
+        }
+        $detailsLabel.Text = "PostgreSQL: $pg     |     Backend 8000: $backendState     |     HTTPS 443: غير مطلوب في التشغيل المحلي$listenerNote"
         $urlLabel.Text = "عنوان التشغيل المحلي: http://127.0.0.1:8000"
         $logBox.Text = Get-LogText
         $stopButton.Enabled = $running
