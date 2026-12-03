@@ -1,6 +1,6 @@
 import { Children, isValidElement, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactElement, type ReactNode, type RefObject, type SelectHTMLAttributes } from "react";
 
-export type SearchableOption = { value: string; label: string; description?: string };
+export type SearchableOption = { value: string; label: string; description?: string; disabled?: boolean };
 function normalizeSearch(value: string) {
   return value.toLocaleLowerCase("ar").normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا").trim();
 }
@@ -19,7 +19,7 @@ export function SearchableSelect({ options, value, onChange, placeholder = "اخ
   const [open, setOpen] = useState(false), [query, setQuery] = useState(""), [active, setActive] = useState(0);
   const root = useRef<HTMLDivElement>(null), searchRef = useRef<HTMLInputElement>(null), triggerRef = useRef<HTMLButtonElement>(null);
   const selected = options.find(option => option.value === value);
-  const filtered = useMemo(() => { const term = normalizeSearch(query); return term ? options.filter(option => normalizeSearch(option.label + " " + (option.description || "")).includes(term)) : options; }, [options, query]);
+  const filtered = useMemo(() => { const term = normalizeSearch(query); return (term ? options.filter(option => normalizeSearch(option.label + " " + (option.description || "")).includes(term)) : options).filter(option => !option.disabled); }, [options, query]);
   const close = () => { setOpen(false); setQuery(""); };
   useDismiss(open, close, root);
   useEffect(() => { if (open) { setActive(0); searchRef.current?.focus(); } }, [open]);
