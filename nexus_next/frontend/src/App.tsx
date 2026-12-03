@@ -777,7 +777,7 @@ export default function App() {
     } else if (membershipRole === "sales_manager" || membershipRole === "sales_officer") {
       roleNavigation = navigation.filter((item) => ["sales-workflow", "customers", "inventory", "about", "my-account"].includes(item.id));
     } else if (membershipRole === "warehouse_manager") {
-      roleNavigation = navigation.filter((item) => ["inventory", "about"].includes(item.id));
+      roleNavigation = navigation.filter((item) => ["inventory", "about", "my-account"].includes(item.id));
     } else if (isHrOnlyRole(membershipRole)) {
       const canReviewHrAudit = membershipRole === "hr_manager" || membershipRole === "hr_auditor";
       roleNavigation = navigation.filter((item) =>
