@@ -170,8 +170,8 @@ def _module_action_for_request(request, view):
         module = "tax"
     elif module == "accounting" and ("Report" in class_name or class_name.startswith(("TrialBalance", "IncomeStatement", "BalanceSheet", "CashFlow", "GeneralLedger", "EquityChanges"))):
         module = "reports"
-    elif module == "accounting" and "Accrual" in class_name:
-        module = "accruals"
+    elif module == "setup" and class_name == "FiscalYearViewSet":
+        module = "accounting"
     if request.method in SAFE_METHODS:
         return module, "view"
     action = getattr(view, "action", None)
@@ -194,15 +194,17 @@ def _screen_key_for_view(view, module):
     """Resolve the navigation screen controlled by an endpoint, when it is more specific than its module."""
     name = view.__class__.__name__
     if module == "accounting":
+        if "Accrual" in name:
+            return "accruals"
         return {
             "JournalEntryViewSet": "journals",
             "ChartOfAccountViewSet": "accounts",
             "CostCenterViewSet": "cost-centers",
             "TaxCodeViewSet": "tax",
+            "FiscalYearViewSet": "fiscal-years",
         }.get(name)
     if module == "setup":
         return {
-            "FiscalYearViewSet": "fiscal-years",
             "CompanyMembershipViewSet": "access",
         }.get(name, "setup")
     if module == "customers":
