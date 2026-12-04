@@ -1854,3 +1854,321 @@ body::-webkit-scrollbar-thumb:hover,
 .app-shell .sidebar > .sidebar-bottom {
   flex: 0 0 auto;
 }
+
+
+/* -------------------------------------------------------------------------
+   AdmRail v2 — final unified enterprise UI layer.
+   Shared design tokens and explicit scroll ownership for every ERP module.
+   Keep business logic, permissions, APIs and document workflows untouched.
+   ------------------------------------------------------------------------- */
+:root,
+html[data-theme="light"] {
+  color-scheme: light;
+  --ui-bg: #f3f6fa;
+  --ui-surface: #ffffff;
+  --ui-surface-raised: #f8fafc;
+  --ui-surface-muted: #eef2f6;
+  --ui-text: #243247;
+  --ui-muted: #68798e;
+  --ui-border: #dce4ed;
+  --ui-border-strong: #c8d3df;
+  --ui-primary: #2b64a8;
+  --ui-primary-hover: #234f88;
+  --ui-focus: rgba(43,100,168,.18);
+  --ui-danger: #b33f49;
+  --ui-danger-soft: #fff0f1;
+  --ui-success: #287650;
+  --ui-success-soft: #eaf6ef;
+  --ui-warning: #94641d;
+  --ui-warning-soft: #fff5e5;
+  --ui-shadow: 0 1px 3px rgba(20,39,64,.035), 0 7px 20px rgba(20,39,64,.025);
+  --ui-scrollbar-thumb: #b4c0ce;
+  --ui-scrollbar-hover: #8798ab;
+  --ui-scrollbar-size: 7px;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --ui-bg: #101a29;
+  --ui-surface: #172437;
+  --ui-surface-raised: #1c2c42;
+  --ui-surface-muted: #22344b;
+  --ui-text: #e7edf6;
+  --ui-muted: #a5b3c5;
+  --ui-border: #30435c;
+  --ui-border-strong: #415670;
+  --ui-primary: #80afeF;
+  --ui-primary-hover: #a0c5f5;
+  --ui-focus: rgba(128,175,239,.22);
+  --ui-danger: #ff9da4;
+  --ui-danger-soft: #482b35;
+  --ui-success: #83d2a7;
+  --ui-success-soft: #1d3d35;
+  --ui-warning: #f0c779;
+  --ui-warning-soft: #463923;
+  --ui-shadow: 0 1px 3px rgba(0,0,0,.16), 0 8px 24px rgba(0,0,0,.12);
+  --ui-scrollbar-thumb: #526983;
+  --ui-scrollbar-hover: #7189a5;
+}
+
+html, body, #root { min-width: 320px; }
+html { scrollbar-width: thin; scrollbar-color: var(--ui-scrollbar-thumb) transparent; }
+body { background: var(--ui-bg); color: var(--ui-text); }
+.app-shell {
+  min-height: 100dvh;
+  background: var(--ui-bg) !important;
+  color: var(--ui-text) !important;
+  font-family: "IBM Plex Sans Arabic", Tahoma, Arial, sans-serif;
+  line-height: 1.6;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+.app-shell .sidebar {
+  min-height: 0;
+  overflow: hidden !important;
+  background: #14243a !important;
+  border-color: #263b56 !important;
+}
+.app-shell > .sidebar > .navigation,
+.app-shell .sidebar > .navigation {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.app-shell .sidebar > .sidebar-bottom { flex: 0 0 auto; }
+.app-shell .main-area { flex: 1 1 auto; min-width: 0; min-height: 100dvh; }
+.app-shell .page-content { width: 100%; min-width: 0; max-width: 1720px; margin-inline: auto; }
+.app-shell .topbar {
+  min-width: 0;
+  background: var(--ui-surface) !important;
+  border-bottom: 1px solid var(--ui-border) !important;
+  box-shadow: 0 1px 4px rgba(20,39,64,.025);
+}
+.app-shell .topbar-actions { min-width: 0; }
+.app-shell .breadcrumb { color: var(--ui-text) !important; }
+.app-shell .period-select,
+.app-shell .theme-preference,
+.app-shell .user-identity { color: var(--ui-text) !important; }
+
+.app-shell :where(.work-panel,.activity-panel,.report-panel,.settings-panel,
+  .list-panel,.detail-panel,.review-panel,.form-section,.panel,.asset-reports) {
+  min-width: 0;
+  color: var(--ui-text);
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+  border-radius: 10px;
+  box-shadow: var(--ui-shadow);
+}
+.app-shell :where(.work-panel-head,.section-heading,.activity-title) {
+  min-width: 0;
+  border-color: var(--ui-border);
+}
+.app-shell :where(.work-panel-head h2,.section-heading h2,.activity-title h2) {
+  color: var(--ui-text) !important;
+  font-weight: 700;
+}
+.app-shell :where(.work-panel-head p,.section-heading p,.activity-title p,
+  .welcome-copy,.eyebrow,.metric-top,.field-hint,.help-text) {
+  color: var(--ui-muted) !important;
+}
+.app-shell :where(.metric-card,.module-card,.dashboard-kpi,.finance-kpi-card) {
+  min-width: 0;
+  color: var(--ui-text);
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+  border-radius: 9px !important;
+  box-shadow: none !important;
+}
+.app-shell :where(.metric-value,.metric-card strong,.module-card strong) {
+  color: var(--ui-text) !important;
+  font-variant-numeric: tabular-nums;
+}
+.app-shell :where(.table-toolbar,.customer-toolbar,.party-toolbar,.filter-bar,
+  .asset-report-filters,.audit-filters,.customer-statement-filters,.stock-card-filters) {
+  min-width: 0;
+  color: var(--ui-text);
+  background: var(--ui-surface-muted) !important;
+  border-color: var(--ui-border) !important;
+  border-radius: 9px;
+}
+.app-shell :where(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {
+  max-width: 100%;
+  color: var(--ui-text) !important;
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border-strong) !important;
+  border-radius: 7px;
+  font: inherit;
+}
+.app-shell :where(input,select,textarea):focus-visible,
+.app-shell :where(button,a,[role="button"]):focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+.app-shell :where(input,select,textarea)::placeholder { color: var(--ui-muted) !important; opacity: .85; }
+.app-shell :where(button,.primary-button,.subtle-button,.secondary-button,
+  .danger-button,.delete-button) { touch-action: manipulation; }
+.app-shell :where(.primary-button,.add-line-button) {
+  border-radius: 7px;
+  font-weight: 700;
+}
+.app-shell :where(.subtle-button,.secondary-button,.icon-button) {
+  border-radius: 7px;
+  border-color: var(--ui-border-strong);
+}
+.app-shell button:disabled { opacity: .55; cursor: not-allowed; }
+
+/* Data tables scroll horizontally only; the page owns vertical scrolling. */
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,
+  .journal-lines-wrap,.inventory-table-wrap,.table-wrap,.customer-master-table,
+  .hr-employee-table-scroll,.account-tree-shell) {
+  min-width: 0;
+  max-width: 100%;
+  max-height: none !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-scrollbar-thumb) transparent;
+  border-color: var(--ui-border);
+  border-radius: 9px;
+}
+.app-shell .system-monitor .data-table-wrap,
+.app-shell .account-import-preview .data-table-wrap,
+.app-shell .custom-export-preview .data-table-wrap {
+  max-height: none !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  overscroll-behavior: auto;
+}
+.app-shell .hr-employee-table-scroll { max-height: none !important; }
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,
+  .journal-lines-wrap,.inventory-table-wrap,.table-wrap,.customer-master-table) table {
+  margin-block: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,
+  .journal-lines-wrap,.inventory-table-wrap,.table-wrap,.customer-master-table) thead th {
+  position: static !important;
+  top: auto !important;
+  z-index: auto;
+  color: var(--ui-text) !important;
+  background: var(--ui-surface-muted) !important;
+  border-color: var(--ui-border) !important;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,
+  .journal-lines-wrap,.inventory-table-wrap,.table-wrap,.customer-master-table) tbody td {
+  color: var(--ui-text);
+  border-color: var(--ui-border);
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive) tbody tr:nth-child(even) {
+  background: var(--ui-surface-raised);
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive) tbody tr:hover {
+  background: var(--ui-surface-muted);
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,
+  .journal-lines-wrap,.inventory-table-wrap,.table-wrap,.customer-master-table)::-webkit-scrollbar {
+  width: var(--ui-scrollbar-size);
+  height: var(--ui-scrollbar-size);
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,
+  .journal-lines-wrap,.inventory-table-wrap,.table-wrap,.customer-master-table)::-webkit-scrollbar-track {
+  background: transparent;
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,
+  .journal-lines-wrap,.inventory-table-wrap,.table-wrap,.customer-master-table)::-webkit-scrollbar-thumb {
+  background: var(--ui-scrollbar-thumb);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background-clip: padding-box;
+}
+.app-shell :where(.data-table-wrap,.table-scroll,.table-responsive,
+  .journal-lines-wrap,.inventory-table-wrap,.table-wrap,.customer-master-table)::-webkit-scrollbar-thumb:hover {
+  background: var(--ui-scrollbar-hover);
+  background-clip: padding-box;
+}
+
+/* Intentional bounded scrollers: one owner inside each overlay/popover. */
+.app-shell .modal-backdrop {
+  overflow: hidden !important;
+  overscroll-behavior: contain;
+}
+.app-shell .journal-modal {
+  max-height: calc(100dvh - 32px);
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-scrollbar-thumb) transparent;
+}
+.app-shell .journal-entry-workspace {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+.app-shell .sales-print-overlay {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.app-shell .adm-search-picker-popover {
+  overflow: hidden;
+}
+.app-shell .adm-search-picker-options {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-scrollbar-thumb) transparent;
+}
+.app-shell :where(.inventory-tabs,.module-tabs,.hr-tabs,.monitor-tabs,.asset-report-tabs) {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.app-shell .topbar-actions {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-scrollbar-thumb) transparent;
+}
+.app-shell .status-pill,
+.app-shell .status-badge,
+.app-shell .status-label { font-weight: 650; }
+
+@media (max-width: 760px) {
+  .app-shell .page-content { padding: 16px 12px 22px; }
+  .app-shell .sidebar { max-height: 100dvh; }
+  .app-shell .topbar { gap: 8px; }
+  .app-shell .topbar-actions { min-width: 0; }
+  .app-shell :where(.work-panel,.activity-panel,.report-panel,.settings-panel,
+    .list-panel,.detail-panel,.review-panel,.form-section,.asset-reports) {
+    border-radius: 9px;
+  }
+  .app-shell .work-panel-head { gap: 9px; }
+  .app-shell :where(.table-toolbar,.customer-toolbar,.party-toolbar,.filter-bar,
+    .asset-report-filters,.audit-filters,.customer-statement-filters,.stock-card-filters) {
+    align-items: stretch;
+  }
+  .app-shell .data-table-wrap table { min-width: 620px; }
+  .app-shell .list-pagination { flex-wrap: wrap; }
+}
+@media (max-width: 420px) {
+  .app-shell .page-content { padding-inline: 9px; }
+  .app-shell .work-panel { padding: 12px; }
+  .app-shell .metrics-grid { gap: 8px; }
+  .app-shell .topbar-actions { gap: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell,.app-shell * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+@media print {
+  .app-shell .sidebar,.app-shell .topbar,.app-shell .mobile-scrim { display: none !important; }
+  .app-shell .main-area,.app-shell .page-content { width: 100%; max-width: none; min-height: 0; padding: 0; }
+}
