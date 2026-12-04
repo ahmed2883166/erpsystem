@@ -1,9 +1,20 @@
 import json
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from companies.models import Company, CompanyMembership, Currency, PlatformOwner
+
+class CacheBackendConfigurationTests(TestCase):
+    def test_offline_cache_avoids_database_cache_unique_key_races(self):
+        if settings.REDIS_URL:
+            self.skipTest("Redis provides the shared cache backend when configured.")
+        self.assertEqual(
+            settings.CACHES["default"]["BACKEND"],
+            "django.core.cache.backends.locmem.LocMemCache",
+        )
+
 
 class HealthEndpointTests(TestCase):
     def test_health_reports_database_connection(self):
