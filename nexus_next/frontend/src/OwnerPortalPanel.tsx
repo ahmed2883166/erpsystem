@@ -252,7 +252,7 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
       </header>
       <div className="page-content">
         {showAbout && <AboutPanel onClose={() => setShowAbout(false)} />}
-        <section className="welcome-row"><div><p className="eyebrow">إدارة المنصة · Platform Owner</p><h1>لوحة مالك المنصة</h1><p className="welcome-copy">إدارة سجل الشركات وتعيين مديريها دون فتح دفاترها أو الاطلاع على معاملاتها المالية.</p></div></section>
+        <section className="welcome-row"><div><p className="eyebrow">إدارة المنصة · Platform Owner</p><h1>لوحة مالك المنصة</h1><p className="welcome-copy">إدارة سجل الشركات وتعيين مديريها دون فتح دفاترها أو الاطلاع على معاملاتها المالية. لإضافة العملاء واستخدام شجرة الحسابات، افتح إدارة الشركة وأنشئ حساب مديرها، ثم سجّل الخروج وادخل بحساب المدير.</p></div></section>
         {error && <div className="error-banner">{error}</div>}
         {notice && <div className="success-banner">{notice}</div>}
         <div className="metrics-grid">
