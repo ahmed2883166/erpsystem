@@ -1222,7 +1222,7 @@ class JournalEntryViewSet(AccountingViewSet):
     pagination_class = JournalEntryPagination
     serializer_class = JournalEntrySerializer
     queryset = JournalEntry.objects.select_related(
-        "company", "branch", "fiscal_year", "created_by"
+        "company", "branch", "fiscal_year", "created_by", "posted_by", "reversed_by"
     ).prefetch_related("lines__account", "lines__cost_center").all()
     filterset_fields = ("company", "branch", "fiscal_year", "status", "source_type")
     search_fields = ("entry_number", "description")
