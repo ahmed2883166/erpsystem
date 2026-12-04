@@ -77,7 +77,10 @@ DATABASES = {"default": {
 }}
 
 # Redis is preferred for shared, low-latency report caching.
-# DatabaseCache remains the safe multi-process fallback for offline/LAN deployments.
+# Offline/LAN installations without Redis use process-local memory cache.
+# Django DatabaseCache can race on concurrent INSERTs for the same cache key
+# (unique-key violations under concurrent journal-summary requests), so it is
+# intentionally not used as the fallback. Summary entries have a short TTL.
 REDIS_URL = env.str("REDIS_URL", default="")
 if REDIS_URL:
     CACHES = {
@@ -90,8 +93,8 @@ if REDIS_URL:
 else:
     CACHES = {
         "default": {
-            "BACKEND": "django.core.cache.backends.db.DatabaseCache",
-            "LOCATION": "admrail_cache",
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "admrail-default-cache",
             "TIMEOUT": 300,
             "OPTIONS": {"MAX_ENTRIES": 10000, "CULL_FREQUENCY": 3},
         }
