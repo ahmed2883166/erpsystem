@@ -1186,19 +1186,15 @@ def _aggregate_journal_summary(queryset):
 
 
 def _get_or_compute_journal_summary(cache_key, queryset):
-    """Use Redis atomic locks when configured; keep DatabaseCache free of lock races."""
+    """Compute one summary per cache key while an atomic cache lock is held."""
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
 
-    # Django's DatabaseCache is a safe shared fallback for ordinary get/set,
-    # but its concurrent add() path can race on the cache table's unique key.
-    # Only Redis provides the atomic lock operation used for stampede protection.
-    if not getattr(settings, "REDIS_URL", ""):
-        cached = _aggregate_journal_summary(queryset)
-        cache.set(cache_key, cached, timeout=5)
-        return cached
-
+    # Redis coordinates this lock across processes. LocMemCache's add() is also
+    # atomic for threads in one process, which is the supported offline Waitress
+    # deployment. Without Redis, separate application processes have separate
+    # local caches and therefore cannot share this lock.
     lock_key = f"{cache_key}:building"
     if cache.add(lock_key, True, timeout=10):
         try:
@@ -1210,15 +1206,16 @@ def _get_or_compute_journal_summary(cache_key, queryset):
         finally:
             cache.delete(lock_key)
 
-    # Other workers are building this same company/branch summary. Wait briefly
-    # for the shared result rather than issuing another million-row aggregate.
-    for _ in range(20):
-        time.sleep(0.02)
+    # Wait for the process-local/shared builder instead of stampeding the
+    # million-row aggregate. If the builder fails or stalls, fail open.
+    for _ in range(100):
+        time.sleep(0.05)
         cached = cache.get(cache_key)
         if cached is not None:
             return cached
+        if not cache.get(lock_key):
+            break
 
-    # Fail open for availability if the builder disappeared or exceeded the wait.
     return _aggregate_journal_summary(queryset)
 
 
