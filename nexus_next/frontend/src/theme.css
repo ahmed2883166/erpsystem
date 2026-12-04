@@ -2172,3 +2172,6 @@ body { background: var(--ui-bg); color: var(--ui-text); }
   .app-shell .sidebar,.app-shell .topbar,.app-shell .mobile-scrim { display: none !important; }
   .app-shell .main-area,.app-shell .page-content { width: 100%; max-width: none; min-height: 0; padding: 0; }
 }
+
+/* All ERP list tables follow the page's vertical scroll, not sticky nested headers. */
+.app-shell table thead th { position: static !important; top: auto !important; }
