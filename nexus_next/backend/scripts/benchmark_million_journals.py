@@ -71,7 +71,8 @@ def main():
             entry_number=f"BENCH-{number:07d}",
             entry_date=date(2026, 1, 1) + timedelta(days=(number - 1) % 365),
             description="Synthetic balanced benchmark journal", source_type=JournalEntry.Source.MANUAL,
-            status=JournalEntry.Status.POSTED) for number in range(first, last)]
+            status=JournalEntry.Status.POSTED, created_by=user, posted_by=user)
+            for number in range(first, last)]
         JournalEntry.objects.bulk_create(entries, batch_size=args.batch_size)
         lines = []
         for number, entry in zip(range(first, last), entries, strict=True):
