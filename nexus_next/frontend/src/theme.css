@@ -1822,3 +1822,18 @@ body::-webkit-scrollbar-thumb:hover,
     width: 100%;
   }
 }
+
+
+/* List screens should use the page scroll, not a second vertical scrollbar. */
+.app-shell .hr-employee-table-scroll {
+  max-height: none !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  overscroll-behavior-y: auto;
+}
+.app-shell .system-monitor .data-table-wrap {
+  max-height: none !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  overscroll-behavior-y: auto;
+}
