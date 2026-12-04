@@ -177,7 +177,7 @@ const createCompany = async (event: FormEvent) => {
       });
       onCompanyCreated(result.company);
       setNotice(
-        `تم إنشاء الشركة ومديرها بنجاح. اسم دخول مدير الشركة: ${result.manager.username}. سجّل الخروج من حساب مالك المنصة، ثم ادخل بهذا الحساب وكلمة المرور التي أدخلتها للوصول إلى العملاء وشجرة الحسابات وباقي العمليات.`,
+        `تم إنشاء الشركة ومديرها بنجاح. اسم دخول مدير الشركة: ${result.manager.username}. سجّل الخروج من حساب مالك المنصة، ثم ادخل بهذا الحساب وكلمة المرور التي أدخلتها للوصول إلى العملاء وشجرة الحسابات وباقي العمليات. قد يطلب منك إعداد المصادقة الثنائية عند أول دخول.`,
       );
       setCompanyCode(""); setCompanyName(""); setCompanyNameEn(""); setTaxNumber(""); setAddress(""); setPhone(""); setEmail("");
       setManagerUsername(""); setManagerDisplayName(""); setManagerEmail(""); setManagerPassword("");
@@ -201,7 +201,7 @@ const createExistingCompanyAdmin = async (event: FormEvent) => {
         password: existingManagerPassword,
       });
       setNotice(
-        `تم إنشاء مدير تشغيلي للشركة ${targetCompany.name_ar}. اسم الدخول: ${membership.username}. سجّل الخروج من مالك المنصة ثم ادخل بحساب المدير وكلمة المرور التي أدخلتها.`,
+        `تم إنشاء مدير تشغيلي للشركة ${targetCompany.name_ar}. اسم الدخول: ${membership.username}. سجّل الخروج من مالك المنصة ثم ادخل بحساب المدير وكلمة المرور التي أدخلتها. قد يطلب منك إعداد المصادقة الثنائية عند أول دخول.`,
       );
       setExistingManagerUsername(""); setExistingManagerDisplayName(""); setExistingManagerEmail(""); setExistingManagerPassword("");
     } catch (reason) {
