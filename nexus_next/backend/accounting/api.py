@@ -14,7 +14,6 @@ from decimal import Decimal
 from uuid import uuid4
 import os
 
-from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import DatabaseError, connection, transaction
