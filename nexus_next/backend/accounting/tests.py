@@ -1,7 +1,9 @@
 from datetime import date
 from decimal import Decimal
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.test import RequestFactory, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.contrib.auth.models import Permission
 from rest_framework.test import APIClient
 
@@ -134,6 +136,46 @@ class PostingEngineTests(TestCase):
         self.assertIsNone(third.data["next"])
         self.assertEqual(len(set(first_ids + second_ids + third_ids)), 205)
         self.assertEqual(set(first_ids + second_ids + third_ids), set(expected_ids))
+
+    def test_journal_list_eager_loads_posted_and_reversed_users(self):
+        user = User.objects.create_user(username="journal-list-user-relations", password="test-password")
+        CompanyMembership.objects.create(
+            user=user, company=self.company, role="accountant", all_branches=True,
+        )
+        expected_ids = []
+        for index in range(5):
+            entry = JournalEntry.objects.create(
+                company=self.company, branch=self.branch, fiscal_year=self.year,
+                entry_number=f"JV-USER-{index:03d}", entry_date=date(2026, 1, 2),
+                description="اختبار تحميل علاقات مستخدمي القيد",
+            )
+            JournalLine.objects.create(entry=entry, account=self.cash, debit=Decimal("10"))
+            JournalLine.objects.create(entry=entry, account=self.capital, credit=Decimal("10"))
+            JournalEntry.objects.filter(pk=entry.pk).update(
+                status=JournalEntry.Status.REVERSED if index == 0 else JournalEntry.Status.POSTED,
+                posted_by=user,
+                reversed_by=user if index == 0 else None,
+            )
+            expected_ids.append(entry.pk)
+
+        client = APIClient()
+        client.force_authenticate(user)
+        with CaptureQueriesContext(connection) as captured:
+            result = client.get(
+                f"/api/accounting/journal-entries/?company={self.company.pk}&page_size=100"
+            )
+
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual({row["id"] for row in result.data["results"]}, set(expected_ids))
+        self.assertTrue(all(row["posted_by_name"] == user.display_name for row in result.data["results"]))
+        reversed_row = next(row for row in result.data["results"] if row["id"] == expected_ids[0])
+        self.assertEqual(reversed_row["reversed_by_name"], user.display_name)
+        user_lookup_queries = [
+            query["sql"] for query in captured.captured_queries
+            if 'FROM "accounts_user"' in query["sql"]
+            and 'WHERE "accounts_user"."id" =' in query["sql"]
+        ]
+        self.assertEqual(user_lookup_queries, [])
 
     def test_balanced_entry_posts(self):
         entry = self.make_entry()
