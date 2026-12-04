@@ -360,11 +360,11 @@ jobs:
             throw "The scheduled backup script must remove its temporary plaintext dump in a finally block."
           }
       - name: Build Windows trial package
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_windows_packages }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_windows_packages) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-windows]')) }}
         shell: pwsh
         run: ./nexus_next/scripts/package-trial.ps1 -OutputDirectory "$env:RUNNER_TEMP/nexus-trial"
       - name: Upload Windows trial package
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_windows_packages }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_windows_packages) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-windows]')) }}
         uses: actions/upload-artifact@v4
         with:
           name: Admrail-ERP-v2-Trial-Windows
@@ -372,12 +372,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Build embedded Python Windows package
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_windows_packages }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_windows_packages) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-windows]')) }}
         shell: pwsh
         run: ./nexus_next/scripts/package-portable-windows.ps1 -OutputDirectory "$env:RUNNER_TEMP/nexus-portable"
 
       - name: Upload portable Windows package
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_windows_packages }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_windows_packages) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-windows]')) }}
         uses: actions/upload-artifact@v4
         with:
           name: Admrail-ERP-v2-Portable-Windows
@@ -386,7 +386,7 @@ jobs:
           retention-days: 14
 
       - name: Build Arabic/English Windows EXE installer
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_windows_packages }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_windows_packages) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-windows]')) }}
         shell: pwsh
         run: |
           choco install innosetup --yes --no-progress
@@ -408,7 +408,7 @@ jobs:
           $hash = (Get-FileHash "$env:RUNNER_TEMP/admrail-exe/AdmRail-ERP-v2-Setup.exe" -Algorithm SHA256).Hash
           Set-Content "$env:RUNNER_TEMP/admrail-exe/AdmRail-ERP-v2-Setup.exe.sha256" "$hash  AdmRail-ERP-v2-Setup.exe"
       - name: Upload AdmRail EXE installer
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_windows_packages }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_windows_packages) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-windows]')) }}
         uses: actions/upload-artifact@v4
         with:
           name: AdmRail-ERP-v2-Setup-EXE
