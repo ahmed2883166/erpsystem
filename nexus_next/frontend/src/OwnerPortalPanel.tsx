@@ -126,7 +126,7 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
       setMembers([created.manager]);
       setCode(""); setName("");
       setNewAdminUsername(""); setNewAdminName(""); setNewAdminEmail(""); setNewAdminPassword("");
-      setNotice("تم حفظ الشركة وإنشاء حساب مديرها وربطه بها بنجاح.");
+      setNotice("تم إنشاء الشركة وحساب مديرها بنجاح. اسم دخول المدير: " + created.manager.username + ". سجّل الخروج من مالك المنصة ثم ادخل بهذا الحساب وكلمة المرور التي أدخلتها؛ وقد يطلب منك إعداد المصادقة الثنائية عند أول دخول.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر حفظ الشركة ومديرها."); }
     finally { setBusy(false); }
   };
@@ -177,14 +177,14 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
     if (!selected || !newAdminUsername.trim() || !newAdminPassword) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      await api.createCompanyAdmin({
+      const created = await api.createCompanyAdmin({
         company: selected.id, username: newAdminUsername.trim(),
         display_name: newAdminName.trim(), email: newAdminEmail.trim(),
         password: newAdminPassword,
       });
       await refreshMembers(selected.id);
       setNewAdminUsername(""); setNewAdminName(""); setNewAdminEmail(""); setNewAdminPassword("");
-      setNotice("تم إنشاء حساب مدير الشركة وربطه بالشركة. الحساب ليس Superuser ولا يملك صلاحيات منصة.");
+      setNotice("تم إنشاء حساب مدير الشركة. اسم الدخول: " + created.username + ". سجّل الخروج من مالك المنصة ثم ادخل بهذا الحساب وكلمة المرور التي أدخلتها؛ وقد يطلب منك إعداد المصادقة الثنائية عند أول دخول.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر إنشاء حساب مدير الشركة."); }
     finally { setBusy(false); }
   };
@@ -276,8 +276,8 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
             <label>اسم المستخدم<input required maxLength={150} autoComplete="off" value={newAdminUsername} onChange={event => setNewAdminUsername(event.target.value)} /></label>
             <label>اسم صاحب الشركة / المدير<input required maxLength={160} value={newAdminName} onChange={event => setNewAdminName(event.target.value)} /></label>
             <label>البريد الإلكتروني<input required type="email" maxLength={254} value={newAdminEmail} onChange={event => setNewAdminEmail(event.target.value)} /></label>
-            <label>كلمة المرور<input required type="password" autoComplete="new-password" value={newAdminPassword} onChange={event => setNewAdminPassword(event.target.value)} /></label>
-            <div className="form-actions form-wide"><button type="submit" className="primary-button" disabled={busy || currencyLoading || !currencies.length || !currencyId || !newAdminUsername.trim() || !newAdminName.trim() || !newAdminEmail.trim() || !newAdminPassword}>{busy?"جارٍ الحفظ…":<><AdmIcon name="save" size={16} /> حفظ الشركة وإنشاء حساب المدير</>}</button></div>
+            <label>كلمة المرور<input required type="password" minLength={12} autoComplete="new-password" value={newAdminPassword} onChange={event => setNewAdminPassword(event.target.value)} /></label>
+            <div className="form-actions form-wide"><button type="submit" className="primary-button" disabled={busy || currencyLoading || !currencies.length || !currencyId || !newAdminUsername.trim() || !newAdminName.trim() || !newAdminEmail.trim() || newAdminPassword.length < 12}>{busy?"جارٍ الحفظ…":<><AdmIcon name="save" size={16} /> حفظ الشركة وإنشاء حساب المدير</>}</button></div>
           </form>
         </section>
         <section className="work-panel">
@@ -310,8 +310,8 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
               <label>اسم المستخدم<input required maxLength={150} autoComplete="off" value={newAdminUsername} onChange={event => setNewAdminUsername(event.target.value)} /></label>
               <label>الاسم الظاهر<input maxLength={160} value={newAdminName} onChange={event => setNewAdminName(event.target.value)} /></label>
               <label>البريد الإلكتروني<input type="email" maxLength={254} value={newAdminEmail} onChange={event => setNewAdminEmail(event.target.value)} /></label>
-              <label>كلمة المرور<input required type="password" autoComplete="new-password" value={newAdminPassword} onChange={event => setNewAdminPassword(event.target.value)} /></label>
-              <div className="form-actions form-wide"><button type="submit" className="primary-button" disabled={busy || !newAdminUsername.trim() || !newAdminPassword}><AdmIcon name="add" size={16} /> إنشاء الحساب وتعيينه مديرًا</button></div>
+              <label>كلمة المرور<input required type="password" minLength={12} autoComplete="new-password" value={newAdminPassword} onChange={event => setNewAdminPassword(event.target.value)} /></label>
+              <div className="form-actions form-wide"><button type="submit" className="primary-button" disabled={busy || !newAdminUsername.trim() || newAdminPassword.length < 12}><AdmIcon name="add" size={16} /> إنشاء الحساب وتعيينه مديرًا</button></div>
             </form>}
             <h3>المديرون والعضويات الحالية</h3>
             <div className="data-table-wrap"><table><thead><tr><th>المستخدم</th><th>الدور</th><th>النطاق</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
