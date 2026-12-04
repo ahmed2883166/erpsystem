@@ -1200,7 +1200,7 @@ def _get_or_compute_journal_summary(cache_key, queryset):
             cached = cache.get(cache_key)
             if cached is None:
                 cached = _aggregate_journal_summary(queryset)
-                cache.set(cache_key, cached, timeout=5)
+                cache.set(cache_key, cached, timeout=300)
             return cached
         finally:
             cache.delete(lock_key)
