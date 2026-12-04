@@ -49,6 +49,11 @@ export default function CompanySetupPanel({ companies, companyId, onCompanyCreat
   const [managerDisplayName, setManagerDisplayName] = useState("");
   const [managerEmail, setManagerEmail] = useState("");
   const [managerPassword, setManagerPassword] = useState("");
+  const [managerTargetCompanyId, setManagerTargetCompanyId] = useState("");
+  const [existingManagerUsername, setExistingManagerUsername] = useState("");
+  const [existingManagerDisplayName, setExistingManagerDisplayName] = useState("");
+  const [existingManagerEmail, setExistingManagerEmail] = useState("");
+  const [existingManagerPassword, setExistingManagerPassword] = useState("");
   const [country, setCountry] = useState<"EG" | "SA">("EG");
   const [activity, setActivity] = useState<NonNullable<Company["activity"]>>("commercial");
   const [enabledActivities, setEnabledActivities] = useState<NonNullable<Company["activity"]>[]>(["commercial"]);
@@ -178,6 +183,29 @@ const createCompany = async (event: FormEvent) => {
       setManagerUsername(""); setManagerDisplayName(""); setManagerEmail(""); setManagerPassword("");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "تعذر إنشاء الشركة ومديرها. راجع بيانات الحساب وكلمة المرور.");
+    } finally { setBusy(false); }
+  };
+
+  // إنشاء حساب مدير تشغيلي لشركة موجودة من لوحة مالك المنصة.
+const createExistingCompanyAdmin = async (event: FormEvent) => {
+    event.preventDefault();
+    const targetCompany = companies.find(item => item.id === Number(managerTargetCompanyId));
+    if (!targetCompany || !existingManagerUsername.trim() || !existingManagerDisplayName.trim() || existingManagerPassword.length < 12) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const membership = await api.createCompanyAdmin({
+        company: targetCompany.id,
+        username: existingManagerUsername.trim(),
+        display_name: existingManagerDisplayName.trim(),
+        email: existingManagerEmail.trim(),
+        password: existingManagerPassword,
+      });
+      setNotice(
+        `تم إنشاء مدير تشغيلي للشركة ${targetCompany.name_ar}. اسم الدخول: ${membership.username}. سجّل الخروج من مالك المنصة ثم ادخل بحساب المدير وكلمة المرور التي أدخلتها.`,
+      );
+      setExistingManagerUsername(""); setExistingManagerDisplayName(""); setExistingManagerEmail(""); setExistingManagerPassword("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "تعذر إنشاء حساب مدير الشركة.");
     } finally { setBusy(false); }
   };
 
@@ -346,6 +374,17 @@ const createYear = async (event: FormEvent) => {
       <p>أنشئ الشركة وحساب مديرها التشغيلي في خطوة واحدة. حساب مالك المنصة مخصص لإدارة الشركات ولا يدخل إلى دفاترها؛ استخدم حساب مدير الشركة بعد الإنشاء لإضافة العملاء واستخدام شجرة الحسابات وباقي العمليات.</p>
     </div>}
 
+    {!companyId && companies.length > 0 && <div className="setup-section-title"><div><h3>تفعيل الوصول التشغيلي للشركات الموجودة</h3><p>إذا أُنشئت الشركة من قبل دون حساب مدير، أنشئ لها حساب مدير هنا. حساب مالك المنصة لا يملك صلاحية القيود والعملاء والمخزون؛ هذا الفصل يحمي بيانات الشركة.</p></div></div>}
+    {!companyId && companies.length > 0 && <form className="journal-form" onSubmit={createExistingCompanyAdmin}>
+      <h3 className="form-wide">إنشاء حساب مدير لشركة موجودة</h3>
+      <label>الشركة<select required value={managerTargetCompanyId} onChange={e => setManagerTargetCompanyId(e.target.value)}><option value="">اختر الشركة</option>{companies.filter(item => item.is_active !== false).map(item => <option key={item.id} value={item.id}>{item.name_ar} · {item.code}</option>)}</select></label>
+      <label>اسم المستخدم<input required maxLength={150} autoComplete="off" value={existingManagerUsername} onChange={e => setExistingManagerUsername(e.target.value)} /></label>
+      <label>اسم المدير<input required maxLength={160} value={existingManagerDisplayName} onChange={e => setExistingManagerDisplayName(e.target.value)} /></label>
+      <label>بريد المدير الإلكتروني<input type="email" maxLength={254} value={existingManagerEmail} onChange={e => setExistingManagerEmail(e.target.value)} /></label>
+      <label>كلمة مرور المدير<input required type="password" minLength={12} autoComplete="new-password" value={existingManagerPassword} onChange={e => setExistingManagerPassword(e.target.value)} /></label>
+      <p className="asset-report-note form-wide">سيحصل الحساب الجديد على دور مدير الشركة وصلاحية جميع الفروع النشطة. احفظ كلمة المرور بأمان؛ لن يعرضها البرنامج مرة أخرى.</p>
+      <div className="form-actions form-wide"><button className="primary-button" type="submit" disabled={busy || !managerTargetCompanyId || !existingManagerUsername.trim() || !existingManagerDisplayName.trim() || existingManagerPassword.length < 12}>{busy ? "جارٍ إنشاء الحساب…" : <><AdmIcon name="add" size={16} /> إنشاء حساب المدير</>}</button></div>
+    </form>}
     {!companyId && <form className="journal-form" onSubmit={createCompany}>
       <h3 className="form-wide">بيانات الشركة الأساسية</h3>
       <label>كود الشركة<input required maxLength={30} value={companyCode} onChange={e => setCompanyCode(e.target.value)} placeholder="COMP-001" /></label>
