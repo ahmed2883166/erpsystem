@@ -276,7 +276,7 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
             <fieldset className="form-wide activity-selection"><legend>الأنشطة المفعّلة للشركة</legend><p className="asset-report-note">يمكن للشركة ممارسة أكثر من نشاط. اختر كل الأنشطة المطلوبة، ويجب أن يكون النشاط الأساسي ضمنها.</p><div className="activity-checkbox-grid">{activities.map(([key,label]) => <label key={key}><input type="checkbox" checked={enabledActivities.includes(key)} onChange={event => toggleEnabledActivity(key, event.target.checked)} />{label}</label>)}</div></fieldset>
             <label>العملة الأساسية<select required value={currencyId} onChange={event => setCurrencyId(event.target.value)} disabled={currencyLoading || !currencies.length}><option value="">{currencyLoading ? "جارٍ تحميل العملات…" : "اختر العملة"}</option>{currencies.map(row=><option key={row.id} value={row.id}>{row.code} · {row.name_ar}</option>)}</select></label>
             {currencyError && <div className="asset-report-note form-wide" role="alert">{currencyError} <button type="button" className="text-action-button" onClick={() => void loadCurrencies()} disabled={currencyLoading}><AdmIcon name="refresh" size={16} /> إعادة تحميل العملات</button></div>}
-            <div className="setup-section-title form-wide"><div><h3>بيانات صاحب الشركة / مدير الشركة</h3><p>سيتم إنشاء حساب مستقل له وربطه بالشركة كمدير لجميع فروعها.</p></div></div>
+            <div className="setup-section-title form-wide"><div><h3>حساب مدير الشركة التشغيلي</h3><p>سيتم إنشاء حساب تشغيل مستقل وربطه بالشركة كمدير لجميع فروعها. هذا الحساب هو المستخدم اليومي؛ حساب مالك المنصة يظل منفصلًا.</p></div></div>
             <label>اسم المستخدم<input required maxLength={150} autoComplete="off" value={newCompanyAdminUsername} onChange={event => setNewCompanyAdminUsername(event.target.value)} /></label>
             <label>اسم صاحب الشركة / المدير<input required maxLength={160} value={newCompanyAdminName} onChange={event => setNewCompanyAdminName(event.target.value)} /></label>
             <label>البريد الإلكتروني<input required type="email" maxLength={254} value={newCompanyAdminEmail} onChange={event => setNewCompanyAdminEmail(event.target.value)} /></label>
@@ -308,7 +308,7 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
               {matches.length > 0 && <div className="form-actions form-wide"><button type="button" className="primary-button" disabled={busy || !userId} onClick={() => void assignAdmin()}><AdmIcon name="users" size={16} /> تعيين مدير الشركة</button></div>}
             </form>
             {selected.is_active !== false && <section className="setup-section-title">
-              <div><h3>إنشاء حساب مدير جديد</h3><p>إنشاء حساب عادي غير إداري للمنصة وربطه بهذه الشركة مباشرة.</p></div>
+              <div><h3>إنشاء حساب مدير جديد</h3><p>إنشاء حساب تشغيل مستقل بدور مدير الشركة دون منحه صلاحيات مالك المنصة. بعد الإنشاء سجّل الخروج من مالك المنصة ثم ادخل بالحساب الجديد.</p></div>
             </section>}
             {selected.is_active !== false && <form className="journal-form" onSubmit={createAdminAccount}>
               <label>اسم المستخدم<input required maxLength={150} autoComplete="off" value={newAdminUsername} onChange={event => setNewAdminUsername(event.target.value)} /></label>
