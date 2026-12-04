@@ -370,7 +370,7 @@ const createYear = async (event: FormEvent) => {
     {notice && <div className="success-banner">{notice}</div>}
 
     {!companies.length && <div className="setup-intro">
-      <strong>مرحبًا بك في NEXUS ERP</strong>
+      <strong>مرحبًا بك في AdmRail ERP</strong>
       <p>أنشئ الشركة وحساب مديرها التشغيلي في خطوة واحدة. حساب مالك المنصة مخصص لإدارة الشركات ولا يدخل إلى دفاترها؛ استخدم حساب مدير الشركة بعد الإنشاء لإضافة العملاء واستخدام شجرة الحسابات وباقي العمليات.</p>
     </div>}
 
