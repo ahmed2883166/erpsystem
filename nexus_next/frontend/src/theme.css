@@ -778,8 +778,7 @@ body { margin:0; background:var(--ui-bg); color:var(--ui-text); }
   text-decoration:none;
 }
 .app-shell .modal-backdrop {
-  overflow-x:hidden!important;
-  overflow-y:auto!important;
+  overflow:hidden!important;
   overscroll-behavior:contain;
   scrollbar-width:thin;
   scrollbar-color:var(--ui-scrollbar-thumb) transparent;
