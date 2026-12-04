@@ -828,8 +828,11 @@ export default function App() {
         const items = await api.companies();
         if (cancelled) return;
         setCompanies(items);
-        if (items.length && !session.user?.is_platform_owner) setCompanyId(items[0].id);
-        else if (!session.user?.is_platform_owner) setActive("setup");
+        if (session.user?.is_platform_owner) {
+          setCompanyId(null);
+          setActive("setup");
+        } else if (items.length) setCompanyId(items[0].id);
+        else setActive("setup");
       } catch (reason) {
         if (cancelled) return;
         const failure = reason as Error & { status?: number };
