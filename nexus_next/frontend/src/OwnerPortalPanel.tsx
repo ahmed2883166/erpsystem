@@ -178,7 +178,7 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
 
   const createAdminAccount = async (event: FormEvent) => {
     event.preventDefault();
-    if (!selected || !newAdminUsername.trim() || !newAdminPassword) return;
+    if (!selected || !newAdminUsername.trim() || newAdminPassword.length < 12) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const created = await api.createCompanyAdmin({
