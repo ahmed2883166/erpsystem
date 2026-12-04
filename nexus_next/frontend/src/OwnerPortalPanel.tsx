@@ -227,13 +227,14 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
     if (!selected || !userId) return;
     setBusy(true); setError(""); setNotice("");
     try {
+      const assignedUser = matches.find(item => item.id === Number(userId));
       await api.createMembership({
         company: selected.id, user: Number(userId), role: "admin",
         all_branches: true, branches: [], is_active: true,
       });
       await refreshMembers(selected.id);
       setMatches([]); setQuery(""); setUserId("");
-      setNotice("تم تعيين مدير الشركة. مالك المنصة لم يُضف إلى عضويات الشركة أو دفاترها.");
+      setNotice("تم تعيين " + (assignedUser?.username || "المستخدم المحدد") + " مديرًا للشركة. سجّل الخروج من مالك المنصة ثم ادخل بحساب المدير؛ وقد يطلب منك إعداد المصادقة الثنائية عند أول دخول.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تعيين مدير الشركة."); }
     finally { setBusy(false); }
   };
