@@ -1837,3 +1837,21 @@ body::-webkit-scrollbar-thumb:hover,
   overflow-y: hidden !important;
   overscroll-behavior-y: auto;
 }
+
+
+/* Keep one vertical scroll owner in the sidebar.
+   Header, workspace selector and account footer stay fixed; navigation alone scrolls. */
+.app-shell .sidebar {
+  min-height: 0;
+  overflow: hidden !important;
+}
+.app-shell .sidebar > .navigation {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+.app-shell .sidebar > .sidebar-bottom {
+  flex: 0 0 auto;
+}
