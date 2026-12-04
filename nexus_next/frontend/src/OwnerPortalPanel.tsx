@@ -31,6 +31,10 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
   const [newAdminName, setNewAdminName] = useState("");
   const [newAdminEmail, setNewAdminEmail] = useState("");
   const [newAdminPassword, setNewAdminPassword] = useState("");
+  const [newCompanyAdminUsername, setNewCompanyAdminUsername] = useState("");
+  const [newCompanyAdminName, setNewCompanyAdminName] = useState("");
+  const [newCompanyAdminEmail, setNewCompanyAdminEmail] = useState("");
+  const [newCompanyAdminPassword, setNewCompanyAdminPassword] = useState("");
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [country, setCountry] = useState<"EG" | "SA">("EG");
@@ -107,7 +111,7 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
 
   const createCompany = async (event: FormEvent) => {
     event.preventDefault();
-    if (!code.trim() || !name.trim() || !currencyId || !newAdminUsername.trim() || !newAdminPassword) return;
+    if (!code.trim() || !name.trim() || !currencyId || !newCompanyAdminUsername.trim() || !newCompanyAdminName.trim() || !newCompanyAdminEmail.trim() || newCompanyAdminPassword.length < 12) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const created = await api.createCompanyWithAdmin({
@@ -117,15 +121,15 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
           base_currency: Number(currencyId), is_active: true,
         },
         manager: {
-          username: newAdminUsername.trim(), display_name: newAdminName.trim(),
-          email: newAdminEmail.trim(), password: newAdminPassword,
+          username: newCompanyAdminUsername.trim(), display_name: newCompanyAdminName.trim(),
+          email: newCompanyAdminEmail.trim(), password: newCompanyAdminPassword,
         },
       });
       await refreshCompanies();
       setSelectedId(created.company.id);
       setMembers([created.manager]);
       setCode(""); setName("");
-      setNewAdminUsername(""); setNewAdminName(""); setNewAdminEmail(""); setNewAdminPassword("");
+      setNewCompanyAdminUsername(""); setNewCompanyAdminName(""); setNewCompanyAdminEmail(""); setNewCompanyAdminPassword("");
       setNotice("تم إنشاء الشركة وحساب مديرها بنجاح. اسم دخول المدير: " + created.manager.username + ". سجّل الخروج من مالك المنصة ثم ادخل بهذا الحساب وكلمة المرور التي أدخلتها؛ وقد يطلب منك إعداد المصادقة الثنائية عند أول دخول.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر حفظ الشركة ومديرها."); }
     finally { setBusy(false); }
@@ -273,11 +277,11 @@ export default function OwnerPortalPanel({ companies, onCompaniesChanged, onLogo
             <label>العملة الأساسية<select required value={currencyId} onChange={event => setCurrencyId(event.target.value)} disabled={currencyLoading || !currencies.length}><option value="">{currencyLoading ? "جارٍ تحميل العملات…" : "اختر العملة"}</option>{currencies.map(row=><option key={row.id} value={row.id}>{row.code} · {row.name_ar}</option>)}</select></label>
             {currencyError && <div className="asset-report-note form-wide" role="alert">{currencyError} <button type="button" className="text-action-button" onClick={() => void loadCurrencies()} disabled={currencyLoading}><AdmIcon name="refresh" size={16} /> إعادة تحميل العملات</button></div>}
             <div className="setup-section-title form-wide"><div><h3>بيانات صاحب الشركة / مدير الشركة</h3><p>سيتم إنشاء حساب مستقل له وربطه بالشركة كمدير لجميع فروعها.</p></div></div>
-            <label>اسم المستخدم<input required maxLength={150} autoComplete="off" value={newAdminUsername} onChange={event => setNewAdminUsername(event.target.value)} /></label>
-            <label>اسم صاحب الشركة / المدير<input required maxLength={160} value={newAdminName} onChange={event => setNewAdminName(event.target.value)} /></label>
-            <label>البريد الإلكتروني<input required type="email" maxLength={254} value={newAdminEmail} onChange={event => setNewAdminEmail(event.target.value)} /></label>
-            <label>كلمة المرور<input required type="password" minLength={12} autoComplete="new-password" value={newAdminPassword} onChange={event => setNewAdminPassword(event.target.value)} /></label>
-            <div className="form-actions form-wide"><button type="submit" className="primary-button" disabled={busy || currencyLoading || !currencies.length || !currencyId || !newAdminUsername.trim() || !newAdminName.trim() || !newAdminEmail.trim() || newAdminPassword.length < 12}>{busy?"جارٍ الحفظ…":<><AdmIcon name="save" size={16} /> حفظ الشركة وإنشاء حساب المدير</>}</button></div>
+            <label>اسم المستخدم<input required maxLength={150} autoComplete="off" value={newCompanyAdminUsername} onChange={event => setNewCompanyAdminUsername(event.target.value)} /></label>
+            <label>اسم صاحب الشركة / المدير<input required maxLength={160} value={newCompanyAdminName} onChange={event => setNewCompanyAdminName(event.target.value)} /></label>
+            <label>البريد الإلكتروني<input required type="email" maxLength={254} value={newCompanyAdminEmail} onChange={event => setNewCompanyAdminEmail(event.target.value)} /></label>
+            <label>كلمة المرور<input required type="password" minLength={12} autoComplete="new-password" value={newCompanyAdminPassword} onChange={event => setNewCompanyAdminPassword(event.target.value)} /></label>
+            <div className="form-actions form-wide"><button type="submit" className="primary-button" disabled={busy || currencyLoading || !currencies.length || !currencyId || !newCompanyAdminUsername.trim() || !newCompanyAdminName.trim() || !newCompanyAdminEmail.trim() || newCompanyAdminPassword.length < 12}>{busy?"جارٍ الحفظ…":<><AdmIcon name="save" size={16} /> حفظ الشركة وإنشاء حساب المدير</>}</button></div>
           </form>
         </section>
         <section className="work-panel">
