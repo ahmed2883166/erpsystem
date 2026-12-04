@@ -1,15 +1,18 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+import threading
+import time
 from urllib.parse import urlsplit
 
 from django.core.cache import cache
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from accounts.models import User
 from companies.models import Branch, Company, CompanyMembership, Currency, FiscalYear
-from accounting.api import _invalidate_journal_summary
+from accounting.api import _get_or_compute_journal_summary, _invalidate_journal_summary
 from accounting.models import JournalEntry
 
 
@@ -183,3 +186,38 @@ class JournalEntryKeysetPaginationTests(TestCase):
         self.assertEqual(refreshed.data["total"], 2)
         peer_refreshed = peer_client.get(url)
         self.assertEqual(peer_refreshed.data["total"], 2)
+
+    @override_settings(CACHES={
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "journal-summary-concurrency-test",
+        }
+    }, REDIS_URL="")
+    def test_locmem_summary_cache_miss_is_single_flight_within_process(self):
+        cache.clear()
+        worker_count = 8
+        start = threading.Barrier(worker_count)
+        aggregate_calls = []
+        aggregate_guard = threading.Lock()
+        expected = {"total": 12, "drafts": 2, "posted": 10}
+
+        def slow_aggregate(_queryset):
+            with aggregate_guard:
+                aggregate_calls.append(True)
+            time.sleep(0.15)
+            return expected
+
+        def request_summary():
+            start.wait(timeout=5)
+            return _get_or_compute_journal_summary("journal-summary:locmem-concurrency", object())
+
+        from unittest.mock import patch
+        with patch("accounting.api._aggregate_journal_summary", side_effect=slow_aggregate):
+            with ThreadPoolExecutor(max_workers=worker_count) as executor:
+                results = list(executor.map(lambda _index: request_summary(), range(worker_count)))
+
+        self.assertEqual(results, [expected] * worker_count)
+        self.assertEqual(
+            len(aggregate_calls), 1,
+            "Concurrent LocMemCache misses in one process must share one aggregate computation.",
+        )
