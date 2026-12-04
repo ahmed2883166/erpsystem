@@ -1,11 +1,13 @@
 name: AdmRail Full Production Acceptance
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - admrail-v2
     paths:
       - .github/workflows/admrail-full-acceptance.yml
+      - nexus_next/backend/**
 
 permissions:
   contents: read
